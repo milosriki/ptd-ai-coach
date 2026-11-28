@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The media licence allows 180x180 px at most in this repository (Gym visual agreement, Part A).
+// The replacement exercise media are MIT-licensed and built locally at 360x360 px (NOTICE.md).
 // This reads the size straight out of every file's header (WebP and MP4, no ffmpeg needed) and
 // fails on anything larger, on a file that is not an exercise's, or on a format the app can't show.
 //
@@ -8,7 +8,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const MAX = 180
+const MAX = 360
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const MEDIA = path.join(ROOT, 'catalogue/media')
 
@@ -45,12 +45,14 @@ for (const [dir, ext, size] of [['still', '.webp', webpSize], ['clip', '.mp4', m
     const s = size(fs.readFileSync(path.join(d, f)))
     n++
     if (!s) problems.push(`${rel}: could not read the size, not a ${ext} file?`)
-    else if (s.w > MAX || s.h > MAX) problems.push(`${rel}: ${s.w}x${s.h}, the licence allows ${MAX}x${MAX} at most here`)
+    else if (s.w > MAX || s.h > MAX) problems.push(`${rel}: ${s.w}x${s.h}, PTD media are ${MAX}x${MAX} at most here`)
   }
 }
 for (const f of fs.existsSync(MEDIA) ? fs.readdirSync(MEDIA) : []) {
   if (!['still', 'clip', 'NOTICE.md'].includes(f)) problems.push(`catalogue/media/${f}: only still/, clip/ and NOTICE.md belong here`)
 }
-if (!fs.existsSync(path.join(MEDIA, 'NOTICE.md'))) problems.push('catalogue/media/NOTICE.md is missing (the licence requires it)')
+const notice = path.join(MEDIA, 'NOTICE.md')
+if (!fs.existsSync(notice)) problems.push('catalogue/media/NOTICE.md is missing (the licence requires it)')
+else if (!fs.readFileSync(notice, 'utf8').includes('MIT License')) problems.push('catalogue/media/NOTICE.md does not carry the MIT licence')
 if (problems.length) { console.error(problems.slice(0, 40).join('\n') + (problems.length > 40 ? `\n...and ${problems.length - 40} more` : '')); process.exit(1) }
 console.log(`media OK: ${n} files, all within ${MAX}x${MAX}`)

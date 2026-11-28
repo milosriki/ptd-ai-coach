@@ -331,7 +331,7 @@ jobs:
         run: node scripts/catalogue/validate.mjs
       - name: Generated files are up to date
         run: node scripts/catalogue/build.mjs --check
-      - name: Media stay within 180 px (licence)
+      - name: Media format, MIT licence and 360 px size
         run: node scripts/catalogue/check-media.mjs
       - name: The community library blocks every catalogue file (licence, by checksum)
         run: node scripts/catalogue/media-hashes.mjs --check

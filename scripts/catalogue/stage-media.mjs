@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Copies the exercise stills and animations next to a built app, as exercise-media/still and /clip:
 //
-//   node scripts/catalogue/stage-media.mjs frontend/dist                 web demo, 180 px from catalogue/media
+//   node scripts/catalogue/stage-media.mjs frontend/dist                 web app, 360 px from catalogue/media
 //   APP_MEDIA_DIR=/private/app node scripts/catalogue/stage-media.mjs frontend/dist
 //                                                                        Android package: larger animations
 //   VITE_CLIP_EXT=webp APP_MEDIA_DIR=/private/app-webp ...              ... as animated WebP (the release)

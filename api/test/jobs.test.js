@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import { tempData, writeState, sampleState } from './helpers.mjs';
 
 const DIR = tempData();
+process.env.COACH_MAX_CONCURRENT = '2';
 const cfg = await import('../coach/config.js');
 const jobs = await import('../coach/jobs.js');
 const payload = await import('../coach/core/payload.js');

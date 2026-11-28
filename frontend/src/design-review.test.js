@@ -9,7 +9,7 @@ import { resolve } from 'node:path'
 const css = readFileSync(resolve(process.cwd(), 'src/index.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
 const rule = sel => {
   const esc = sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  return css.match(new RegExp(`(?:^|[}\\s])${esc}\\s*\\{([^}]*)\\}`))?.[1] || ''
+  return [...css.matchAll(new RegExp(`(?:^|[}\\s])${esc}\\s*\\{([^}]*)\\}`, 'g'))].map(m => m[1]).join(';')
 }
 const token = (decls, name) => decls.match(new RegExp(`${name}:\\s*([^;}]+)`))?.[1]?.trim()
 const hex = h => { h = h.replace('#', ''); return [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16)) }
@@ -46,8 +46,10 @@ describe('design review 1.4.5: text inks', () => {
 describe('design review 1.4.5: shared rules', () => {
   it('raises the chosen segment in the dark theme (lighter than its track)', () => {
     const track = rule(':root:not([data-theme="light"]) .seg'), thumb = rule(':root:not([data-theme="light"]) .seg-sel')
-    expect(track).toMatch(/background:rgba\(118,118,128,\.24\)/)
-    expect(thumb).toMatch(/background:#636366/)
+    const trackRgb = over(parse(token(track, 'background')), hex(token(dark, '--bg')))
+    const selected = thumb.match(/#[0-9a-f]{6}/gi)?.map(hex)
+    expect(selected?.length).toBeGreaterThanOrEqual(2)
+    for (const rgb of selected || []) expect(lum(rgb)).toBeGreaterThan(lum(trackRgb))
   })
   it('styles a subtitle and the small line over a title wherever they sit', () => {
     expect(rule('.ss')).toMatch(/color:var\(--label-2\)/)
@@ -146,10 +148,12 @@ describe('Integrations pass', () => {
     // words never in the bare system colours; a glyph (3:1 is its bar) may match its red row's text
     for (const [sel, decls] of intg.map(m => [m[1], m[2]])) if (!/-i$/.test(sel.trim())) expect(decls, sel).not.toMatch(/(^|;)color:var\(--(green|orange|red|acc)\)/)
   })
-  it('the red ink reaches 4.5:1 in the light theme and is the system red in the dark', () => {
-    const ink = css.match(/:root\[data-theme="light"\]\{[^}]*--red-ink:(#[0-9a-f]{6})/i)[1]
-    for (const g of grounds(light)) expect(on(ink, g)).toBeGreaterThanOrEqual(4.5)
-    expect(css).toMatch(/--red-ink:var\(--red\)/)
+  it('the red ink reaches 4.5:1 in both themes', () => {
+    for (const [selector, decls] of [[':root', dark], [':root[data-theme="light"]', light]]) {
+      const ink = rule(selector).match(/--red-ink:\s*(#[0-9a-f]{6})/i)?.[1] || token(decls, '--red-ink')
+      expect(ink).toMatch(/^#[0-9a-f]{6}$/i)
+      for (const g of grounds(decls)) expect(on(ink, g)).toBeGreaterThanOrEqual(4.5)
+    }
   })
   it('text roles, logical properties, the row press tier', () => {
     for (const [sel, decls] of intg.map(m => [m[1], m[2]])) {

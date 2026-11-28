@@ -3,8 +3,8 @@
  * src/lib/app-icon-variants.js and the dumbbell in resources/icon.svg.
  *
  * The glyph is five rectangles, so this draws them itself (4x4 to 8x8 samples per pixel for the
- * edges) and writes the PNGs with node:zlib: no sharp or resvg to install, and the same bytes on
- * every machine, which the test checks. A variant with `art` (Halloween) is a hand-made SVG
+ * edges) and writes the PNGs with node:zlib: no sharp or resvg to install. Tests compare decoded
+ * dimensions and pixels, so a zlib change cannot make unchanged artwork look stale. A variant with `art` (Halloween) is a hand-made SVG
  * instead, drawn by the small renderer below (rect, circle, line, polyline, polygon, one radial
  * gradient). Written per variant:
  *   resources/icons/<id>.svg                                  the source (the glyph ones only)
@@ -21,7 +21,7 @@
  *
  * Usage: node scripts/app-icons.mjs            write everything
  *        node scripts/app-icons.mjs --check    exit 1 when a committed file differs from a fresh draw */
-import { deflateSync } from 'node:zlib'
+import { deflateSync, inflateSync } from 'node:zlib'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -220,6 +220,25 @@ export function pngInfo(buf) {
   return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20), alpha: buf[25] === 6 || buf[25] === 4 }
 }
 
+export function samePng(a, b) {
+  const content = buf => {
+    const header = buf.subarray(16, 29)
+    const idat = []
+    for (let o = 8; o < buf.length;) {
+      const size = buf.readUInt32BE(o)
+      if (buf.toString('ascii', o + 4, o + 8) === 'IDAT') idat.push(buf.subarray(o + 8, o + 8 + size))
+      o += size + 12
+    }
+    return { header, pixels: inflateSync(Buffer.concat(idat)) }
+  }
+  try {
+    const x = content(a), y = content(b)
+    return x.header.equals(y.header) && x.pixels.equals(y.pixels)
+  } catch {
+    return false
+  }
+}
+
 const svgOf = (v, rects) => `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 512 512">
   <!-- openGym app icon "${v.id}", written by scripts/app-icons.mjs (the glyph of resources/icon.svg). -->
   <rect width="512" height="512" fill="${v.bg}"/>
@@ -316,7 +335,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     const body = make()
     const buf = Buffer.isBuffer(body) ? body : Buffer.from(body)
     if (check) {
-      if (!existsSync(p) || !readFileSync(p).equals(buf)) bad.push(rel)
+      if (!existsSync(p)) bad.push(rel)
+      else if (rel.endsWith('.png') ? !samePng(readFileSync(p), buf) : !readFileSync(p).equals(buf)) bad.push(rel)
       continue
     }
     mkdirSync(dirname(p), { recursive: true })
