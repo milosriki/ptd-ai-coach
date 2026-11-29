@@ -81,6 +81,12 @@ export const getLang = () => lang
 export const dateLocale = () => DATE_LOCALES[lang] || 'en-GB'
 export const getVersion = () => version
 
+const ptdBrandText = v => (
+  (import.meta.env?.VITE_PTD_COACH === '1' || globalThis.location?.hostname === 'ptdcoach.ai') && typeof v === 'string'
+    ? v.replace(/\bopenGym\b/g, 'PTD AI Coach')
+    : v
+)
+
 // Translate a source string; {0},{1}… are replaced with args (also on the English fallback).
 export function t(s, ...args) {
   let v = dict[s] || s
@@ -91,7 +97,7 @@ export function t(s, ...args) {
     v = (typeof args[0] === 'number' && forms[pluralCategory(args[0])]) || forms.other || forms.many || forms.one || s
   }
   for (let i = 0; i < args.length; i++) v = v.replaceAll('{' + i + '}', args[i])
-  return v
+  return ptdBrandText(v)
 }
 
 /* ------------------------------------------------------------------ plurals --
@@ -128,7 +134,7 @@ export function tn(one, other, n, ...rest) {
       let v = form
       const args = [n, ...rest]
       for (let i = 0; i < args.length; i++) v = v.replaceAll('{' + i + '}', args[i])
-      return v
+      return ptdBrandText(v)
     }
   }
   return t(n === 1 ? one : other, n, ...rest)

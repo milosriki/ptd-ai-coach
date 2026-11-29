@@ -67,14 +67,19 @@ export const PAGE_IDS = Object.keys(PAGES)
 export const ROOT_GROUPS = [
   { title: 'Training', ids: ['workout', 'alerts', 'plan', 'reminders'] },
   { title: 'Set once', ids: ['units', 'equipment', 'look', 'modules'] },
-  { title: 'Connections', ids: ['watches', 'zepp', 'integrations', 'coach'] },
+  { title: 'Connections', ids: ['watches', 'zepp', 'apple-health', 'health-connect', 'integrations', 'coach'] },
   { ids: ['data', 'about'] },
 ]
 
 export const WATCH_PAGES = ['watch', 'wear', 'garmin', 'zepp']
 
-/** Whether a page has its own row on the root: Zepp sits inside Watches wherever Watches is. */
-export const onRoot = (page, ctx) => pageVisible(page, ctx) && !(page === 'zepp' && pageVisible('watches', ctx))
+const MEMBER_HIDDEN_PAGES = new Set(['modules', 'integrations', 'api-tokens', 'network', 'garmin', 'zepp', 'themes', 'trainer'])
+
+/** Whether a page has its own row on the root: Zepp sits inside Watches wherever Watches is;
+ *  Apple Health / Health Connect sit inside Integrations unless Integrations is hidden for PTD members. */
+export const onRoot = (page, ctx) => pageVisible(page, ctx)
+  && !(page === 'zepp' && pageVisible('watches', ctx))
+  && !((page === 'apple-health' || page === 'health-connect') && !ctx.member)
 
 /**
  * Whether a page exists for this device and profile. Reminders need a push server (signed in) or
@@ -82,6 +87,7 @@ export const onRoot = (page, ctx) => pageVisible(page, ctx) && !(page === 'zepp'
  * runs on the server, set up by its admin).
  */
 export function pageVisible(page, ctx) {
+  if (ctx.member && MEMBER_HIDDEN_PAGES.has(page)) return false
   // A page of a module that is off (ctx.mod answers isOn for this profile; absent: all on).
   if (PAGES[page]?.mod && ctx.mod && !ctx.mod(PAGES[page].mod)) return false
   if (page === 'reminders') return !!(ctx.user || ctx.mobile)
@@ -342,7 +348,7 @@ export const SEARCH = [
   { page: 'about', title: 'In Chrome or Edge: the install icon in the address bar', icon: 'share', tint: 'var(--blue)', kw: 'install app home screen tip pwa desktop', when: c => c.installTip && c.desktopWeb },
   // Account
   { page: 'account', title: 'Sync now', net: true, icon: 'reset', tint: 'var(--acc)', kw: 'server sync upload refresh status connection', when: c => !!c.user && !c.demo && c.synced },
-  { page: 'account', title: 'Cloudflare Access', net: true, icon: 'key', tint: 'var(--orange)', kw: 'cloudflare access zero trust service token header proxy', when: c => c.mobile && !!c.user && !c.demo && c.synced },
+  { page: 'account', title: 'Cloudflare Access', net: true, icon: 'key', tint: 'var(--orange)', kw: 'cloudflare access zero trust service token header proxy', when: c => c.mobile && !!c.user && !c.demo && c.synced && !c.member },
   { page: 'account', title: 'Passkeys', icon: 'fingerprint', tint: 'var(--acc)', kw: 'passkey security login', when: signedInWeb },
   { page: 'zepp', title: 'Pair a watch', net: true, icon: 'watch', tint: 'var(--orange)', kw: 'zepp amazfit watch pair balance gtr gts active t-rex bip cheetah falcon', when: c => !!c.user && !c.demo },
   { page: 'zepp', title: 'Connect to my server', net: true, icon: 'cloud', tint: 'var(--indigo)', kw: 'zepp server connect', when: c => !c.user },
@@ -373,7 +379,8 @@ export const SEARCH = [
   { page: 'account', title: 'Badges on your profile', icon: 'medal', tint: 'var(--yellow)', mod: 'motivation', kw: 'badges pin profile medals', when: c => !c.demo },
   { page: 'account', title: 'Account ID', icon: 'personCircle', tint: 'var(--grey)', kw: 'id uid admin account', when: c => !!c.user && !c.demo },
   { page: 'account', title: 'Admin dashboard', icon: 'crown', tint: 'var(--indigo)', kw: 'admin users dashboard', when: c => !!c.user?.admin && !c.demo },
-  { page: 'account', title: 'Disconnect', net: true, icon: 'signOut', tint: 'var(--red)', kw: 'disconnect server local', when: c => c.mobile && !!c.user },
+  { page: 'account', title: 'Disconnect', net: true, icon: 'signOut', tint: 'var(--red)', kw: 'disconnect server local', when: c => c.mobile && !!c.user && !c.member },
+  { page: 'account', title: 'Sign out', net: true, icon: 'signOut', tint: 'var(--red)', kw: 'log out logout sign out disconnect', when: c => c.mobile && !!c.user && !!c.member },
   { page: 'account', title: 'Connect to my server', net: true, icon: 'cloud', tint: 'var(--indigo)', kw: 'server sync self-hosted connect', when: c => c.mobile && !c.user },
   { page: 'account', title: 'Sign in with passkey', icon: 'fingerprint', tint: 'var(--blue)', kw: 'login sign in log in passkey', when: c => !c.mobile && !c.demo && !c.user && c.webauthn },
   { page: 'account', title: 'Sign in with password', icon: 'key', tint: 'var(--orange)', kw: 'login sign in log in password', when: c => !c.mobile && !c.demo && !c.user && c.pwOn },
@@ -422,16 +429,18 @@ export function searchSettings(query, ctx, tr = t) {
     const rank = ft.startsWith(q) ? 0 : ft.includes(q) ? 1 : isPage ? 2 : 3
     hits.push({ ...entry, label: title, trail: isPage ? tr('Settings') : pageTrail(entry.page, tr), isPage, rank })
   }
+  const promotedHealth = id => Boolean(ctx?.member && (id === 'apple-health' || id === 'health-connect'))
   for (const id of PAGE_IDS) {
     // The page itself too: Gym reminder hangs under Reminders, which the web has, but is the phone's.
     const top = PAGES[id].parent ? PAGES[id].parent : id
-    if (!pageVisible(top, ctx) || !pageVisible(id, ctx) || id === 'advanced') continue
-    consider({ page: id, title: PAGES[id].title, icon: PAGES[id].icon, tint: PAGES[id].tint, kw: PAGES[id].kw }, true)
+    if ((!promotedHealth(id) && !pageVisible(top, ctx)) || !pageVisible(id, ctx) || id === 'advanced') continue
+    const kw = id === 'watches' && ctx?.member ? 'watch watches apple wear wrist pair' : PAGES[id].kw
+    consider({ page: id, title: PAGES[id].title, icon: PAGES[id].icon, tint: PAGES[id].tint, kw }, true)
   }
   for (const e of SEARCH) {
-    if (!pageVisible(PAGES[e.page].parent || e.page, ctx)) continue
-    // A page under another that its own module hides (Look & Home → Seasonal themes).
-    if (PAGES[e.page].mod && !pageVisible(e.page, ctx)) continue
+    const parentId = PAGES[e.page].parent || e.page
+    if (!promotedHealth(e.page) && !pageVisible(parentId, ctx)) continue
+    if (!pageVisible(e.page, ctx)) continue
     if (e.when && !e.when(ctx)) continue
     // A row that needs the network is not there in openGym Offline (lib/build-caps.js).
     if (e.net && ctx.offline) continue
@@ -439,8 +448,8 @@ export function searchSettings(query, ctx, tr = t) {
     consider(e, false)
   }
   // The root's "Use your subscription" row (Connections) opens a screen of its own (views/Assistants.jsx), not a
-  // settings page; it is found like one. Not in openGym Offline or the demo, as on the root.
-  if (!ctx.offline && !ctx.demo) {
+  // settings page; it is found like one. Not in openGym Offline, the demo, or managed PTD member mode, as on the root.
+  if (!ctx.offline && !ctx.demo && !ctx.member) {
     consider({ page: 'look', route: '/assistants', title: 'Use your subscription', icon: 'chat', tint: 'var(--acc)',
       kw: 'claude chatgpt gemini mcp connector assistant ai plan subscription' }, true)   // a root row: its trail is Settings
   }

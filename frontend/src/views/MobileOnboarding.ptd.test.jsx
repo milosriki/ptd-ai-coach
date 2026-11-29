@@ -52,6 +52,7 @@ const clickAndFlush = async el => {
 
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  localStorage.clear()
   vi.clearAllMocks()
   vi.stubEnv('VITE_PTD_COACH', '1')
   vi.stubEnv('VITE_REVENUECAT_IOS_KEY', 'appl_test_key_123')
@@ -240,5 +241,41 @@ describe('PTD Auth-First MobileOnboarding (iOS dual-door, Android sign-in-only) 
     // Also verify setCoachLocal normalizes mode: 'byok' -> 'server' under VITE_PTD_COACH=1
     await useStore.getState().setCoachLocal({ mode: 'byok', provider: 'openai' })
     expect(useStore.getState().coachLocal.mode).toBe('server')
+  })
+
+  it('Build 77 polish: Forgot password opens reset-password, openGym strings scrub to PTD AI Coach, and Settings hides self-hoster pages while keeping Apple Health', async () => {
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null)
+    useStore.setState({ config: { ptdMode: true, brainUrl: 'https://my.ptdcoach.ai' } })
+
+    await act(async () => {
+      root.render(<MobileOnboarding platformOverride="ios" />)
+    })
+
+    const forgot = findBtn('Forgot password?')
+    expect(forgot).toBeTruthy()
+    await clickAndFlush(forgot)
+    await vi.waitFor(() => {
+      expect(openSpy).toHaveBeenCalledWith('https://my.ptdcoach.ai/reset-password', '_blank', 'noopener,noreferrer')
+    })
+    openSpy.mockRestore()
+
+    const { t } = await import('../lib/i18n-core.js')
+    expect(t('openGym syncs your workouts')).toBe('PTD AI Coach syncs your workouts')
+
+    const { pageVisible, searchSettings } = await import('./settings-pages.js')
+    const memberCtx = {
+      mobile: true, ios: true, android: false, user: { id: 'u1', name: 'Sam' },
+      demo: false, offline: false, synced: true, member: true,
+      coach: true, mod: () => true,
+    }
+    for (const hidden of ['modules', 'integrations', 'api-tokens', 'network', 'garmin', 'zepp', 'themes', 'trainer']) {
+      expect(pageVisible(hidden, memberCtx)).toBe(false)
+    }
+    expect(pageVisible('apple-health', memberCtx)).toBe(true)
+    expect(searchSettings('apple health', memberCtx).some(h => h.page === 'apple-health')).toBe(true)
+    expect(searchSettings('cloudflare', memberCtx)).toHaveLength(0)
+    expect(searchSettings('use your subscription', memberCtx)).toHaveLength(0)
+    expect(searchSettings('garmin', memberCtx)).toHaveLength(0)
+    expect(searchSettings('sign out', memberCtx).some(h => h.page === 'account')).toBe(true)
   })
 })

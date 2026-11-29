@@ -2108,6 +2108,24 @@ export const useStore = create((set, get) => {
       setSync({ server: pairedBase })
       await get().refreshConfig()   // what this server offers (the Coach, guest mode) — see boot()
       await get().adoptProfile(ask)
+      // Managed PTD accounts: enable smart opt-out coaching defaults on brand-new profiles so
+      // weekly Coach reviews and missed-workout nudges work out of the box without clutter.
+      const curState = get().S
+      const curCfg = get().config
+      const isManagedPtd = import.meta.env?.VITE_PTD_COACH === '1' || curCfg?.ptdMode === true
+      if (isManagedPtd && !curState.routines?.length && !curState.workouts?.length && !curState.coach?.profile) {
+        let localTz = 'UTC'
+        try { localTz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' } catch { /* fallback UTC */ }
+        get().update(s => {
+          s.modules = { ...(s.modules || {}), seasonal: false, checkin: false, coach: true }
+          if (!s.reminder?.on) {
+            s.reminder = { ...(s.reminder || DEF.reminder), on: true, nudge: true, tz: s.reminder?.tz || localTz }
+          }
+          if (!s.coach?.cadence || s.coach.cadence === 'off') {
+            s.coach = { ...(s.coach || {}), cadence: 'weekly' }
+          }
+        })
+      }
       await nativePersist(true)   // the file holds this account's copy before anything else can happen
       // Paired from the first-launch screen: the permission steps come next. From Settings later
       // on, nothing new is asked here.
@@ -2119,11 +2137,19 @@ export const useStore = create((set, get) => {
     async disconnectServer(opts) {
       const r = await get().signOut(opts)
       if (r.owed && !r.stashed) return r
+      const isPtdMobile = MOBILE && import.meta.env?.VITE_PTD_COACH === '1'
+      if (isPtdMobile) {
+        await import('../lib/ptd-mobile-auth.js').then(m => m.clearBrainSession()).catch(() => {})
+      }
       await forgetRemote()
       setPairedBase(null)
       setSync({ server: null })
-      get().setGuest(true)
-      set({ ready: true })
+      if (isPtdMobile) {
+        set({ isGuest: false, needsMobileOnboarding: true, permSteps: false, ready: true })
+      } else {
+        get().setGuest(true)
+        set({ ready: true })
+      }
       return r
     },
 
@@ -2169,11 +2195,16 @@ export const useStore = create((set, get) => {
       if (all[key]) { delete all[key]; await writeStashes(all) }
       await clearLocalSession()
       if (MOBILE) {
+        const isPtdMobile = import.meta.env?.VITE_PTD_COACH === '1'
         await forgetRemote()
         setPairedBase(null)
         setSync({ server: null })
-        get().setGuest(true)
-        set({ ready: true })
+        if (isPtdMobile) {
+          set({ isGuest: false, needsMobileOnboarding: true, permSteps: false, ready: true })
+        } else {
+          get().setGuest(true)
+          set({ ready: true })
+        }
       }
       return result
     },

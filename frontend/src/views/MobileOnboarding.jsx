@@ -28,6 +28,7 @@ import {
   restoreIosPurchases,
   syncRevenueCatEntitlement,
   clearBrainSession,
+  openBrainWebSurface,
 } from '../lib/ptd-mobile-auth.js'
 
 // Whether the server being typed in offers sign-in with an identity provider, asked once the
@@ -405,6 +406,17 @@ export function PtdMobileOnboarding({ platformOverride = null, authDeps = {} } =
           <Button type="submit" variant="primary" disabled={busy} style={primaryStyle}>
             {isIos && authMode === 'signup' ? 'Create account' : 'Sign in'}
           </Button>
+          {!(isIos && authMode === 'signup') && (
+            <Button
+              type="button"
+              variant="ghost"
+              style={secondaryStyle}
+              disabled={busy}
+              onClick={() => openBrainWebSurface(brainUrl, '/reset-password', authDeps).catch(() => {})}
+            >
+              Forgot password?
+            </Button>
+          )}
           {isIos ? (
             <Button type="button" variant="ghost" style={secondaryStyle} disabled={busy}
               onClick={() => { setError(''); setAuthMode(m => (m === 'signin' ? 'signup' : 'signin')) }}>
