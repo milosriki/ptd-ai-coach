@@ -17,6 +17,35 @@ const SECRET = 'a'.repeat(64);
 const HOOK_SECRET = 'ogwh_test_global_signing_secret_123456';
 const NOW = Date.parse('2026-11-29T08:00:00Z');
 
+test('a native missed workout survives retry with its original date and deduplicates per member', async t => {
+  const dataDir = tmp();
+  const sent = [];
+  let nowMs = NOW;
+  const hub = createIntegrations({ dataDir, secret: SECRET, now: () => nowMs,
+    env: { PTD_COACH_MODE: '1', GLOBAL_WEBHOOK_URL: 'https://my.ptdcoach.ai/api/webhooks/opengym', GLOBAL_WEBHOOK_SECRET: HOOK_SECRET },
+    fetchFn: async (_, req) => {
+      assert.ok(verifySignature(HOOK_SECRET, req.body, req.headers['X-OpenGym-Signature'], { now: nowMs }));
+      sent.push(JSON.parse(req.body));
+      return { status: sent.length === 1 ? 503 : 200, headers: new Headers() };
+    } });
+  t.after(() => { hub.stop(); fs.rmSync(dataDir, { recursive: true, force: true }); });
+  assert.ok(hub.remoteNudges);
+  assert.ok(hub.queueMissedWorkout('u1', '2026-11-29'));
+  assert.ok(hub.queueMissedWorkout('u1', '2026-11-29'));
+  assert.equal(hub._outbox().snapshot().jobs.length, 1);
+  await hub._outbox().run();
+  nowMs += BASE_MS * 2;
+  await hub._outbox().run();
+  assert.equal(sent.length, 2);
+  assert.deepEqual(sent[0], sent[1]);
+  assert.equal(sent[0].type, 'workout.missed');
+  assert.equal(sent[0].uid, 'u1');
+  assert.equal(sent[0].createdAt, new Date(NOW).toISOString());
+  assert.deepEqual(sent[0].data, { date: '2026-11-29' });
+  assert.ok(hub.queueMissedWorkout('u2', '2026-11-29'));
+  assert.equal(hub._outbox().snapshot().jobs.length, 1);
+});
+
 const workout = (id, endOffsetMs = -5000) => ({
   id,
   d: '2026-11-29',

@@ -5601,6 +5601,7 @@ export default {
   "Choose what it may read, and whether it may search the web": "Pilih apa yang boleh dibaca dan apakah boleh mencari di web",
   "Claude, with an API key": "Claude, dengan kunci API",
   "Code from OpenRouter": "Kode dari OpenRouter",
+  "Share up to 14 days of calorie and macro totals, targets and your nutrition check-in with the Coach’s AI provider.": "Bagikan total kalori dan makronutrien hingga 14 hari, target, dan laporan nutrisi Anda kepada penyedia AI Pelatih.",
   "Daily check-ins, sleep, resting heart rate, HRV and steps from your phone, and blood pressure. Off until you switch it on.": "Check-in harian, tidur, detak jantung istirahat, HRV dan langkah dari ponselmu, serta tekanan darah. Mati sampai kamu menyalakannya.",
   "Estimated one-rep maxes of your main lifts over the last twelve weeks.": "Perkiraan satu repetisi maksimal angkatan utamamu selama dua belas minggu terakhir.",
   "Find it for me": "Carikan untukku",

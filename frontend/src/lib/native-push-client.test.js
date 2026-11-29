@@ -7,9 +7,12 @@ import {
   deregisterNativePushToken,
   readStoredPushToken,
 } from './native-push-client.js'
+vi.mock('./mobile.js', async original => ({ ...(await original()), setRemoteMissedWorkout: vi.fn() }))
+import { setRemoteMissedWorkout } from './mobile.js'
 import { saveBrainSession, clearBrainSession } from './ptd-mobile-auth.js'
 
 beforeEach(async () => {
+  vi.clearAllMocks()
   localStorage.clear()
   await clearBrainSession()
 })
@@ -27,6 +30,35 @@ describe('lib/native-push-client', () => {
     expect(routeForPushAction({})).toBe('/coach')
   })
 
+  it('uses remote missed reminders only after the configured server confirms this token', async () => {
+    const args = { platform: 'ios', sessionToken: 'session', config: { remoteMissedWorkout: true } }
+    await registerNativePushToken('token', { ...args, fetchFn: async () => ({ ok: true, json: async () => ({}) }) })
+    expect(setRemoteMissedWorkout).toHaveBeenLastCalledWith(false)
+    await registerNativePushToken('token', { ...args, fetchFn: async () => ({
+      ok: true, json: async () => ({ ok: true, registered: true, platform: 'ios' })
+    }) })
+    expect(setRemoteMissedWorkout).toHaveBeenLastCalledWith(true)
+    await registerNativePushToken('token', { ...args, fetchFn: async () => ({ ok: false }) })
+    expect(setRemoteMissedWorkout).toHaveBeenLastCalledWith(false)
+    await registerNativePushToken('token', { ...args, config: {}, fetchFn: async () => ({ ok: true }) })
+    expect(setRemoteMissedWorkout).toHaveBeenLastCalledWith(false)
+  })
+
+  it('keeps local fallback when an outstanding registration returns after logout', async () => {
+    let finish
+    const fetchFn = vi.fn((url, init) => init.method === 'POST'
+      ? new Promise(resolve => { finish = resolve })
+      : Promise.resolve({ ok: true }))
+    const options = { platform: 'android', sessionToken: 'session', config: { remoteMissedWorkout: true }, fetchFn }
+    const registering = registerNativePushToken('token', options)
+    await vi.waitFor(() => expect(finish).toBeTypeOf('function'))
+    const logout = deregisterNativePushToken(options)
+    finish({ ok: true, status: 200, json: async () => ({ ok: true, registered: true, platform: 'android' }) })
+    await Promise.all([registering, logout])
+    expect(setRemoteMissedWorkout).not.toHaveBeenCalledWith(true)
+    expect(setRemoteMissedWorkout).toHaveBeenLastCalledWith(false)
+    expect(fetchFn.mock.calls.map(([, init]) => init.method)).toEqual(['POST', 'DELETE'])
+  })
   it('wires pushNotificationActionPerformed to nav(/coach) and registers/deregisters tokens against Zone B', async () => {
     await saveBrainSession({ userId: 'u1', email: 'm@example.com', sessionToken: 'sess_tok_1', brainUrl: 'https://my.ptdcoach.ai' })
 

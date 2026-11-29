@@ -156,7 +156,11 @@ The full-quality files only ever travel from the release machine to Apple, like 
    run a closed test with at least 12 testers for 14 days in a row before it can publish to
    production; the Discord community is the obvious tester pool. An *organisation* account
    (needs a D-U-N-S number) skips that.
-2. Create the app: name openGym, default language English, free, no ads.
+2. For the managed Android build, use the existing PTD AI Coach application
+   (`ai.ptdcoach.app`). Its English Google Play listing is in
+   [fastlane/metadata/android-play/en-US](../fastlane/metadata/android-play/en-US/).
+   It describes sign-in for existing members with an active membership. The
+   `fastlane/metadata/android/` collection describes the F-Droid distribution.
 3. **App signing:** choose to use your own key ("Use existing app signing key", Play's PEPK
    tool exports it encrypted). Then Play signs with the same key as the APK and people can
    switch from the APK to Play keeping their data. With a key Google generates, the two are

@@ -5602,6 +5602,7 @@ export default {
   "Choose what it may read, and whether it may search the web": "انتخاب کن چه چیزی را بخواند و آیا در وب جست‌وجو کند",
   "Claude, with an API key": "Claude، با کلید API",
   "Code from OpenRouter": "کد از OpenRouter",
+  "Share up to 14 days of calorie and macro totals, targets and your nutrition check-in with the Coach’s AI provider.": "مجموع کالری و درشت‌مغذی‌های حداکثر ۱۴ روز، اهداف و گزارش وضعیت تغذیه‌ات را با ارائه‌دهندهٔ هوش مصنوعی مربی به اشتراک بگذار.",
   "Daily check-ins, sleep, resting heart rate, HRV and steps from your phone, and blood pressure. Off until you switch it on.": "ثبت حال روزانه، خواب، ضربان استراحت، HRV و قدم‌ها از گوشی و فشار خون. تا روشنش نکنی خاموش است.",
   "Estimated one-rep maxes of your main lifts over the last twelve weeks.": "حداکثر یک‌تکرار تخمینی حرکت‌های اصلی‌ات در دوازده هفتهٔ اخیر.",
   "Find it for me": "برایم پیدایش کن",

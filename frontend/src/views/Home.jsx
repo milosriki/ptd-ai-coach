@@ -37,10 +37,12 @@ import RecoveryHint from '../components/RecoveryHint.jsx'
 import { FastingLine } from '../components/SisterApps.jsx'
 import { ChallengesCard } from '../components/Challenges.jsx'
 import { isOn } from '../lib/modules.js'
+import { ptdMember } from '../lib/ptd-member.js'
 import { offlineBuild } from '../lib/build-caps.js'
 import { MOBILE } from '../lib/mobile.js'
 import { loadLink, onNutritionChange, refresh as refreshNutrition } from '../lib/sister-nutrition.js'
 import { openBrainWebSurface, resolveBrainUrl } from '../lib/ptd-mobile-auth.js'
+import { useMemberFuel } from '../lib/use-member-fuel.js'
 
 // Home = what to do now + a quick glance. Deep charts & history live in Stats.
 export default function Home() {
@@ -48,10 +50,14 @@ export default function Home() {
   const S = useStore(s => s.S)
   const user = useStore(s => s.user)
   const config = useStore(s => s.config)
-  const [nutLink, setNutLink] = useState(() => loadLink())
+  const member = ptdMember(config, user)
+  const returningToCoach = !!(S.coach?.profile || S.routines.length || S.workouts.length)
+  const [memberFuel, reloadMemberFuel] = useMemberFuel(member ? user.id : null)
+  const [sisterLink, setNutLink] = useState(() => loadLink())
+  const nutLink = member ? memberFuel : sisterLink
   useEffect(() => onNutritionChange(setNutLink), [])
   useEffect(() => {
-    if (offlineBuild()) return
+    if (offlineBuild() || member) return
     const syncFuel = () => { if (loadLink()) refreshNutrition({ force: true }).catch(() => {}) }
     const onVis = () => { if (typeof document !== 'undefined' && document.visibilityState === 'visible') syncFuel() }
     window.addEventListener('focus', syncFuel)
@@ -60,7 +66,7 @@ export default function Home() {
       window.removeEventListener('focus', syncFuel)
       document.removeEventListener('visibilitychange', onVis)
     }
-  }, [])
+  }, [member])
   // The banner switched off and the sync stuck: a dot on the gear (Settings → Show connection status).
   const trouble = useConnectionTrouble()
   const [weekOffset, setWeekOffset] = useState(0)
@@ -158,6 +164,13 @@ export default function Home() {
       <div><h1>{user ? t('Hi {0}', user.name) : 'PTD AI Coach'}</h1><div className="sub">{today.toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long' })}</div></div>
       <button className="iconbtn" data-tour="settings-gear" onClick={() => nav('/settings')} aria-label={trouble ? t('Settings') + ', ' + t('Connection problem') : t('Settings')}><Icon name="gear" />{trouble && <span className="tab-dot" aria-hidden="true" />}</button>
     </div>
+    {member && <div className="card">
+      <CardHead icon="sparkles" title={t('Coach')} />
+      <Button variant="primary" icon="chat" disabled={!config?.coach?.enabled}
+        onClick={() => nav(S.coach?.intakeDraft || !returningToCoach ? '/coach/intake' : '/coach')}>
+        {config?.coach?.enabled ? S.coach?.intakeDraft ? t('Continue intake') : returningToCoach ? t('Open Coach') : t('Build my plan') : t('Coach unavailable')}
+      </Button>
+    </div>}
     <TrainerNotice />
 
     <div className="card">
@@ -233,14 +246,17 @@ export default function Home() {
           ? `${fmtNum(Math.round(fuelDay.kcal))}${fuelDay.target?.kcal ? ' / ' + fmtNum(Math.round(fuelDay.target.kcal)) : ''} kcal`
           : null
         const proteinText = fuelDay?.protein != null ? `${fmtNum(Math.round(fuelDay.protein))}g P` : null
-        const summaryText = hasFuel ? [kcalText, proteinText].filter(Boolean).join(' · ') : t('No meals logged today')
+        let summaryText = hasFuel ? [kcalText, proteinText].filter(Boolean).join(' · ') : t('No meals logged today')
+        if (member && !memberFuel) summaryText = t('Loading your nutrition…')
+        if (memberFuel?.status === 'unlinked') summaryText = t('Sign in again to connect your meal history')
+        if (memberFuel?.status === 'unavailable') summaryText = t('Your meal totals are unavailable right now')
         const brainBase = resolveBrainUrl(config)
         const fuelUrl = `${brainBase}/?tab=nutrition`
         const onFuelClick = MOBILE
           ? e => {
               e.preventDefault()
               openBrainWebSurface(brainBase, '/?tab=nutrition')
-                .then(() => { if (loadLink()) refreshNutrition({ force: true }).catch(() => {}) })
+                .then(() => { if (member) reloadMemberFuel(); else if (loadLink()) refreshNutrition({ force: true }).catch(() => {}) })
                 .catch(() => {})
             }
           : undefined
@@ -310,7 +326,7 @@ export default function Home() {
       </div>
     )}
 
-    {!S.routines.length && !S.active && (
+    {!member && !S.routines.length && !S.active && (
       <div className="card">
         <CardHead icon="calendar" title={t('Welcome!')} sub={t('Set up your weekly routine to get going, or grab a ready-made starter plan.')} />
         <Button variant="primary" icon="clipboard" onClick={starterPlanSheet}>{t('Load starter plan')}</Button>

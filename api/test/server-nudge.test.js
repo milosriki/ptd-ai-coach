@@ -24,13 +24,13 @@ function mintSession(uid) {
   return payload + '.' + crypto.createHmac('sha256', SECRET).update(payload).digest('base64url');
 }
 
-async function startServer(t, subs = [sub]) {
+async function startServer(t, subs = [sub], env = {}) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gym-nudge-'));
   fs.writeFileSync(path.join(dataDir, 'secret'), SECRET, { mode: 0o600 });
   fs.writeFileSync(path.join(dataDir, 'db.json'), JSON.stringify({ users: USERS, creds: [], subs, invites: [] }));
   const child = spawn(process.execPath, ['server.js'], {
     cwd: API, stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, PORT: '0', DATA_DIR: dataDir, ORIGIN: 'http://localhost:8080', RP_ID: 'localhost', REMINDER_TICK_MS: '200' }
+    env: { ...process.env, PORT: '0', DATA_DIR: dataDir, ORIGIN: 'http://localhost:8080', RP_ID: 'localhost', REMINDER_TICK_MS: '200', ...env }
   });
   const h = { dataDir, child, log: '' };
   child.stdout.on('data', d => h.log += d);
@@ -126,4 +126,27 @@ test('no push subscription, or a workout on screen right now: no nudge', async t
   await fetch(`${h.api}/api/activity`, { method: 'POST', headers: { Cookie: `gymsid=${mintSession(UID)}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ active: false }) });
   await until(() => firings(h.log) > 0);
   assert.equal(firings(h.log), 1, h.log);
+});
+
+test('a standalone member without a web subscription queues one native nudge on a missed day', async t => {
+  // Reserve the event for inspection in the durable outbox; the delivery retry and
+  // signed receiver have separate tests. No remote service is contacted.
+  const h = await startServer(t, [], {
+    PTD_COACH_MODE: '1', GLOBAL_WEBHOOK_URL: 'http://127.0.0.1:1', GLOBAL_WEBHOOK_SECRET: 'native-nudge-fixture',
+  });
+  const cfg = await (await fetch(h.api + '/api/config')).json();
+  assert.equal(cfg.remoteMissedWorkout, true);
+  const tz = zoneAt(20);
+  h.write(missedToday(tz, { week: {} }));
+  await wait(600);
+  assert.equal(firings(h.log), 0);
+  h.write(missedToday(tz));
+  await until(() => firings(h.log) === 1);
+  await wait(600);
+  assert.equal(firings(h.log), 1);
+  assert.equal(h.db().users[0].lastNudge, dateIn(tz));
+  const queue = JSON.parse(fs.readFileSync(path.join(h.dataDir, 'integrations', 'outbox.json')));
+  const events = queue.jobs.filter(j => j.uid === UID && j.ev === 'workout.missed');
+  assert.equal(events.length, 1);
+  assert.equal(events[0].payload.data.date, dateIn(tz));
 });

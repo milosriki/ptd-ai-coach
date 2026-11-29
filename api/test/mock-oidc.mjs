@@ -33,6 +33,12 @@ export async function startMockOidc({ clientId = 'opengym', clientSecret = 's3cr
   const server = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://x');
     const send = (code, obj, headers = {}) => { res.writeHead(code, { 'Content-Type': 'application/json', ...headers }); res.end(JSON.stringify(obj)); };
+    if (m.accountRequest && req.method === 'POST' && u.pathname.startsWith('/api/opengym/')) {
+      let raw = '';
+      req.on('data', chunk => { raw += chunk; });
+      req.on('end', () => m.accountRequest(u.pathname, raw, req.headers['x-opengym-signature'], send));
+      return;
+    }
     if (u.pathname === '/.well-known/openid-configuration') {
       return send(200, {
         issuer: m.issuer, authorization_endpoint: m.issuer + '/authorize', token_endpoint: m.issuer + '/token',

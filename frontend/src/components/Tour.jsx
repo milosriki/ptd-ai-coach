@@ -26,6 +26,7 @@ import {
 import { beginWorkout } from '../sheets.jsx'
 import { Button } from './ui.jsx'
 import Icon from './Icon.jsx'
+import { ptdMember } from '../lib/ptd-member.js'
 import { PRESETS, presetOf, applyPreset } from '../lib/modules.js'
 import { presetCopy } from '../lib/modules-copy.js'
 import './Tour.css'
@@ -292,12 +293,13 @@ function Question({ kind, at }) {
   const yes = () => openTour({ kind: 'run', at: resume ? at : null })
   useCardKeys(cardRef, no)
   const S = useStore(s => s.S)
+  const member = useStore(s => ptdMember(s.config, s.user))
   const preset = presetOf(S)
   const pick = id => { if (id !== preset) useStore.getState().update(s => applyPreset(s, id)) }
   return <div className="tour tour-ask">
     <div className="tour-block tour-dim" />
     <div className="tour-card tour-center" ref={cardRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="tour-t" aria-describedby="tour-b">
-      {!resume && <>
+      {!resume && !member && <>
         <h2 id="tour-m">{t('How much app do you want?')}</h2>
         <div className="tour-list tour-presets" role="radiogroup" aria-labelledby="tour-m">
           {PRESETS.map(p => <button key={p.id} type="button" role="radio" aria-checked={preset === p.id} className="tour-tut tour-pick" data-preset={p.id} onClick={() => pick(p.id)}>

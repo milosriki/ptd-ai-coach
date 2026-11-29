@@ -148,6 +148,37 @@ async function holdingProvider() {
   return { seen, held, until, answer, use, close };
 }
 const NOCHANGE = '{"coach_contract":1,"nochange":true,"reading":"Steady."}';
+
+test('nutrition lookup runs only with permission and respects withdrawal before the model request', async () => {
+  const p = await holdingProvider();
+  const fetched = [];
+  try {
+    p.use();
+    for (const choice of ['default', 'on', 'withdrawn']) {
+      const uid = 'u-nutrition-' + choice;
+      const state = sampleState();
+      if (choice !== 'default') state.coach.share = { nutrition: true };
+      writeState(DIR, uid, state);
+      jobs.setNutritionHook(async id => {
+        fetched.push(id);
+        if (choice === 'withdrawn') {
+          state.coach.share.nutrition = false;
+          writeState(DIR, uid, state);
+        }
+        return { days: [{ date: '2026-11-08', kcal: 365 }], checkin: { note: 'member-only-nutrition-marker' } };
+      });
+      jobs.enqueue(uid, { kind: 'review' });
+      await p.until(1);
+      assert.equal(fetched.includes(uid), choice !== 'default', choice);
+      assert.equal(JSON.stringify(p.seen.at(-1)).includes('member-only-nutrition-marker'), choice === 'on', choice);
+      p.answer(NOCHANGE);
+      await settle(uid);
+    }
+  } finally {
+    jobs.setNutritionHook(null);
+    p.close();
+  }
+});
 /** The job's own end, as opposed to status() going quiet: the instance log gains its line. */
 async function logged(n) {
   const t = Date.now() + 15000;

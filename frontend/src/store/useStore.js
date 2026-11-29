@@ -2159,7 +2159,10 @@ export const useStore = create((set, get) => {
     // proof, the last admin) or not answered, nothing here changes and the caller says why.
     async deleteAccount(name, proof = {}) {
       const uid = get().user?.id
-      await api('/api/account/delete', { method: 'POST', body: JSON.stringify({ name, ...proof }) })
+      const result = await api('/api/account/delete', { method: 'POST', body: JSON.stringify({ name, ...proof }) })
+      if (MOBILE && import.meta.env?.VITE_PTD_COACH === '1') {
+        await import('../lib/ptd-mobile-auth.js').then(m => m.clearBrainSession())
+      }
       await stopTimers()
       const all = await readStashes()
       const key = stashKey(serverBase(), uid)
@@ -2172,6 +2175,7 @@ export const useStore = create((set, get) => {
         get().setGuest(true)
         set({ ready: true })
       }
+      return result
     },
 
     // Demo build only: drop the seeded example profile back in (Settings → "Reset demo data").

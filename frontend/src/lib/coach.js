@@ -12,6 +12,7 @@
 // The screens that call it arrive in PR 4. Nothing in this file needs one to be tested, which
 // is the point of it being separate from them.
 
+import { ptdMember } from './ptd-member.js'
 import { offlineBuild } from './build-caps.js'
 import { EXIDX, canonicalExId } from './exercises.js'
 import { modeOf, isBw, isPerSide, cleanupSg } from './history.js'
@@ -67,7 +68,7 @@ const coachOf = s => (s.coach = s.coach || emptyCoach())
 // chosen means nothing shown — the same "invisible unless configured" promise the web keeps.
 // openGym Offline (lib/build-caps.js) has no network, so no Coach in any form.
 export const coachAvailable = (config, user, { demo, mobile, coachMode } = {}) => {
-  const allowByok = import.meta.env?.VITE_PTD_COACH !== '1' && coachMode === 'byok'
+  const allowByok = import.meta.env?.VITE_PTD_COACH !== '1' && !ptdMember(config, user) && coachMode === 'byok'
   return offlineBuild() ? false : mobile ? (allowByok || !!(config?.coach?.enabled && user))
     : demo ? true : !!(config?.coach?.enabled && user)
 }
@@ -88,7 +89,8 @@ export const CATEGORY_TEXT = {
 export const OPTIONAL_TEXT = {
   records: () => [t('Strength trends'), t('Estimated one-rep maxes of your main lifts over the last twelve weeks.')],
   measurements: () => [t('Body measurements'), t('Your latest measurements and the ones from about eight weeks before.')],
-  health: () => [t('Health and how you feel'), t('Daily check-ins, sleep, resting heart rate, HRV and steps from your phone, and blood pressure. Off until you switch it on.')]
+  health: () => [t('Health and how you feel'), t('Daily check-ins, sleep, resting heart rate, HRV and steps from your phone, and blood pressure. Off until you switch it on.')],
+  nutrition: () => [t('Nutrition'), t('Share up to 14 days of calorie and macro totals, targets and your nutrition check-in with the Coach’s AI provider.')]
 }
 export const hasConsent = S => !!S?.coach?.consent?.agreedAt && S.coach.consent.version === CONSENT_VERSION
 
@@ -459,7 +461,7 @@ export function applyCreatedPlan(s, proposal, { schedule } = {}) {
   const rotation = !!schedule && useInRotation(s, res.ids, bundle.name)
   res.logId = appendLog(s, {
     kind: 'create', at: Date.now(), proposalId: proposal.id,
-    summary: proposal.summary || '', routines: res.routines, iteration: proposal.iteration || 1,
+    summary: proposal.summary || '', routines: res.routines, routineIds: res.ids, iteration: proposal.iteration || 1,
     bundle: lightBundle(bundle), scheduled: !!schedule, ...(rotation ? { rotation: true } : {})
   })
   res.rotation = rotation

@@ -5602,6 +5602,7 @@ export default {
   "Choose what it may read, and whether it may search the web": "Chọn những gì nó được đọc và có được tìm trên web không",
   "Claude, with an API key": "Claude, với khóa API",
   "Code from OpenRouter": "Mã từ OpenRouter",
+  "Share up to 14 days of calorie and macro totals, targets and your nutrition check-in with the Coach’s AI provider.": "Chia sẻ với nhà cung cấp AI của huấn luyện viên tổng lượng calo và các chất dinh dưỡng đa lượng trong tối đa 14 ngày, mục tiêu và thông tin cập nhật về dinh dưỡng của bạn.",
   "Daily check-ins, sleep, resting heart rate, HRV and steps from your phone, and blood pressure. Off until you switch it on.": "Ghi nhận hằng ngày, giấc ngủ, nhịp tim nghỉ, HRV và số bước từ điện thoại, và huyết áp. Tắt cho đến khi bạn bật.",
   "Estimated one-rep maxes of your main lifts over the last twelve weeks.": "Mức tạ tối đa một lần ước tính của các bài chính trong mười hai tuần qua.",
   "Find it for me": "Tìm giúp tôi",

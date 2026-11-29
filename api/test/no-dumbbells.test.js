@@ -46,6 +46,6 @@ test('a plan with a dumbbell lift goes back for repair, even with no equipment s
   assert.equal(r.ok, false);
   assert.match(r.errors.join('\n'), /needs equipment the user does not have/);
   assert.equal(validatePlan(plan, { equipment: [], offered: new Set() }).ok, true);
-  // One they were offered (already in their training) stays allowed.
-  assert.equal(validatePlan(plan, { equipment: [], offered: new Set([aDumbbellLift]), noDumbbells: true }).ok, true);
+  // An older offer cannot override the explicit no-dumbbells setting.
+  assert.equal(validatePlan(plan, { equipment: [], offered: new Set([aDumbbellLift]), noDumbbells: true }).ok, false);
 });

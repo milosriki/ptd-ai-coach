@@ -5647,6 +5647,7 @@ export default {
   "Choose what it may read, and whether it may search the web": "เลือกว่าโค้ชอ่านอะไรได้บ้าง และค้นเว็บได้หรือไม่",
   "Claude, with an API key": "Claude ด้วยคีย์ API",
   "Code from OpenRouter": "รหัสจาก OpenRouter",
+  "Share up to 14 days of calorie and macro totals, targets and your nutrition check-in with the Coach’s AI provider.": "แชร์ยอดรวมแคลอรีและสารอาหารหลักย้อนหลังสูงสุด 14 วัน รวมถึงเป้าหมายและข้อมูลเช็กอินด้านโภชนาการของคุณกับผู้ให้บริการ AI ของโค้ช",
   "Daily check-ins, sleep, resting heart rate, HRV and steps from your phone, and blood pressure. Off until you switch it on.": "การเช็กอินรายวัน การนอน อัตราการเต้นหัวใจขณะพัก HRV และจำนวนก้าวจากโทรศัพท์ รวมถึงความดันโลหิต ปิดอยู่จนกว่าคุณจะเปิด",
   "Estimated one-rep maxes of your main lifts over the last twelve weeks.": "ค่า 1RM โดยประมาณของท่าหลักในสิบสองสัปดาห์ที่ผ่านมา",
   "Find it for me": "หาให้หน่อย",

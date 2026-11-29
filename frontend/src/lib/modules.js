@@ -93,20 +93,21 @@ export function moduleStates(S) {
 }
 
 /** The full modules map a preset stands for. */
-export function presetModules(presetId) {
+export function presetModules(presetId, keepCoach = false) {
   const p = PRESET[presetId]
   if (!p) return null
   const on = new Set(p.on)
+  if (keepCoach) on.add('coach')
   return Object.fromEntries(MODULE_IDS.map(id => [id, on.has(id)]))
 }
 
 /** 'training' | 'body' | 'all' when the modules match a preset exactly, else 'custom'. */
-export function presetOf(S) {
+export function presetOf(S, keepCoach = false) {
   const now = moduleStates(S)
   // A module this build lacks is left out of the comparison: "Everything" is still everything here.
   const ids = MODULE_IDS.filter(moduleBuilt)
   for (const p of PRESETS) {
-    const want = presetModules(p.id)
+    const want = presetModules(p.id, keepCoach)
     if (ids.every(id => now[id] === want[id])) return p.id
   }
   return 'custom'
@@ -119,8 +120,8 @@ export const onCount = S => MODULE_IDS.filter(id => isOn(S, id)).length
  * Writes a preset or one module into a draft state (useStore update). Every key is written
  * explicitly, so the choice syncs per module and an older default never decides later.
  */
-export function applyPreset(s, presetId) {
-  const m = presetModules(presetId)
+export function applyPreset(s, presetId, keepCoach = false) {
+  const m = presetModules(presetId, keepCoach)
   if (!m) return
   s.modules = { ...(isMap(s.modules) ? s.modules : {}), ...m }
 }

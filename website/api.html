@@ -328,7 +328,7 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
   <p class="api-facts">
     <span>OpenAPI 3.1.0</span>
     <span>openGym v1.4.5</span>
-    <span>177 endpoints</span>
+    <span>180 endpoints</span>
     <span>AGPL-3.0-or-later</span>
   </p>
 
@@ -438,6 +438,46 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
   <h2>Auth</h2>
   <p class="sub">Passkey (WebAuthn) registration and login, sessions</p>
   <div class="eps">
+
+<details class="ep" id="op-getMemberNutrition">
+  <summary>
+    <span class="m get">GET</span>
+    <span class="ep-path"><code>/api/me/nutrition</code></span>
+    <span class="ep-chev" aria-hidden="true"></span>
+    <span class="ep-sum">Read the signed-in member's latest daily nutrition totals</span>
+  </summary>
+  <div class="ep-body">
+
+    <p class="ep-auth"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Requires a session: the cookie set at sign-in, or <code>Authorization: Bearer &lt;token&gt;</code> from mobile-app pairing.</span></p>
+<p class="ep-h">Query parameters</p><div class="ptab">
+  <div class="prow">
+    <span class="p-name">date</span>
+    <span class="p-type">string <span class="p-hint">(date)</span></span>
+    <span class="p-desc">Current date in the member's timezone</span>
+  </div>
+</div>
+
+    <p class="ep-h">Responses</p>
+    <div class="ptab">
+  <div class="prow rrow">
+    <span class="r-code s2">200</span>
+    <span class="p-desc">Linked status and up to fourteen days of member nutrition<span class="r-sig">{ memberId: string, linked: boolean, days: object[] }</span></span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">400</span>
+    <span class="p-desc">Invalid calendar date</span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">401</span>
+    <span class="p-desc">A session is required</span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s5">503</span>
+    <span class="p-desc">Nutrition service unavailable</span>
+  </div>
+    </div>
+  </div>
+</details>
 
 <details class="ep" id="op-getMe">
   <summary>
@@ -699,6 +739,10 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
     <span class="p-desc">The account and everything of theirs is gone.<span class="r-sig"><a href="#schema-Ok">Ok</a> &middot; sets <code>Set-Cookie</code></span></span>
   </div>
   <div class="prow rrow">
+    <span class="r-code s2">202</span>
+    <span class="p-desc">The linked account deletion was accepted and will be retried.<span class="r-sig">{ ok: true, pending: true } &middot; sets <code>Set-Cookie</code></span></span>
+  </div>
+  <div class="prow rrow">
     <span class="r-code s4">400</span>
     <span class="p-desc"><code>confirm-name</code>: the name is missing or is not this account's.<span class="r-sig"><code>{&quot;error&quot;:&quot;type the account name to confirm&quot;}</code></span></span>
   </div>
@@ -712,7 +756,7 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
   </div>
   <div class="prow rrow">
     <span class="r-code s4">409</span>
-    <span class="p-desc"><code>last-admin</code>: the only admin, with other profiles still on the instance.<span class="r-sig"><code>{&quot;error&quot;:&quot;the last admin cannot leave while other profiles remain&quot;}</code></span></span>
+    <span class="p-desc"><code>last-admin</code> protects the remaining profiles on the instance. <code>account-conflict</code> means the linked member account requires support review.<span class="r-sig"><code>{&quot;error&quot;:&quot;the last admin cannot leave while other profiles remain&quot;}</code></span></span>
   </div>
   <div class="prow rrow">
     <span class="r-code s4">429</span>
@@ -818,7 +862,7 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
   </summary>
   <div class="ep-body">
 <p>A browser navigation, not a fetch. Answers 302 to the provider's authorization endpoint with the authorization code flow, PKCE (S256), a fresh <code>state</code> and <code>nonce</code>, and sets a 10-minute <code>gymoidc</code> cookie (<code>__Host-gymoidc</code> over https) that ties the callback to this browser. <code>mode</code>: <code>web</code> (default), <code>app</code> (the phone app, see below), <code>link</code> (Settings, with the <code>ticket</code> from POST /api/oidc/link, in the browser signed in as that profile), or <code>reauth</code> (sign in at the provider again, <code>prompt=login</code>, so the next change to a way in may use <code>provider: true</code> as its proof).</p>
-<p>For <code>mode=app</code>, <code>return</code> must be exactly <code>opengym://oidc</code>, <code>challenge</code> the base64url SHA-256 of a verifier only the app holds (43 characters), and <code>astate</code> the app's own state, which comes back unchanged. Anything else is a 400, never a redirect.</p>
+<p>For <code>mode=app</code>, <code>return</code> must be <code>ptdcoach://oidc</code> or <code>opengym://oidc</code>, <code>challenge</code> the base64url SHA-256 of a verifier only the app holds (43 characters), and <code>astate</code> the app's own state, which comes back unchanged. Anything else is a 400, never a redirect.</p>
     <p class="ep-auth"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Public: no authentication required.</span></p>
 <p class="ep-h">Query parameters</p><div class="ptab">
   <div class="prow">
@@ -833,7 +877,7 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
   </div>
   <div class="prow">
     <span class="p-name">return</span>
-    <span class="p-type">&quot;opengym://oidc&quot;</span>
+    <span class="p-type">&quot;ptdcoach://oidc&quot; | &quot;opengym://oidc&quot;</span>
     <span class="p-desc"></span>
   </div>
   <div class="prow">
@@ -937,6 +981,54 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
   <div class="prow rrow">
     <span class="r-code s4">429</span>
     <span class="p-desc">Too many tries from this address.</span>
+  </div>
+    </div>
+  </div>
+</details>
+
+<details class="ep" id="op-oidcAppExchange">
+  <summary>
+    <span class="m post">POST</span>
+    <span class="ep-path"><code>/api/oidc/app/exchange</code><span class="ep-chip public">public</span></span>
+    <span class="ep-chev" aria-hidden="true"></span>
+    <span class="ep-sum">Exchange a mobile identity token for a workout app session</span>
+  </summary>
+  <div class="ep-body">
+<p>The native app exchanges a short-lived, single-use ID token from the configured identity provider for a bearer session. The member must satisfy the same access rules as browser sign-in. No session cookie is issued.</p>
+    <p class="ep-auth"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Public: no authentication required.</span></p>
+
+<p class="ep-h">Request body <span class="p-hint">(JSON)</span></p><div class="ptab">
+  <div class="prow">
+    <span class="p-name">id_token<em class="p-req" title="required">required</em></span>
+    <span class="p-type">string</span>
+    <span class="p-desc"></span>
+  </div>
+</div>
+    <p class="ep-h">Responses</p>
+    <div class="ptab">
+  <div class="prow rrow">
+    <span class="r-code s2">200</span>
+    <span class="p-desc">Signed in.<span class="r-sig">{ token: string, user: <a href="#schema-SessionUser">SessionUser</a> }</span></span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">400</span>
+    <span class="p-desc">The request data is invalid or incomplete.</span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">403</span>
+    <span class="p-desc">Sign-in refused by the account or group access policy.</span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">409</span>
+    <span class="p-desc">The member account link requires support review (<code>account-conflict</code>).</span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">429</span>
+    <span class="p-desc">Paused by the sign-in throttle (see <i>Throttling</i> in the description). The request was not looked at; try again after <code>Retry-After</code> seconds.<span class="r-sig"><code>{&quot;error&quot;:&quot;too many attempts, try again later&quot;}</code></span></span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s5">503</span>
+    <span class="p-desc">The identity provider or the member account link is temporarily unavailable.</span>
   </div>
     </div>
   </div>
@@ -3097,6 +3189,11 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
     <span class="p-desc">The workout to read; null or absent means the latest.</span>
   </div>
   <div class="prow">
+    <span class="p-name">exactWorkout</span>
+    <span class="p-type">boolean</span>
+    <span class="p-desc">Require the named saved workout. The job reports noworkout if it is missing.</span>
+  </div>
+  <div class="prow">
     <span class="p-name">lang</span>
     <span class="p-type">string</span>
     <span class="p-desc">The language the app is showing, which the Coach writes in. Absent or not a language tag, the profile's stored <code>lang</code> is used.</span>
@@ -3292,6 +3389,62 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
   <div class="prow rrow">
     <span class="r-code s2">200</span>
     <span class="p-desc">Forgotten.<span class="r-sig"><a href="#schema-Ok">Ok</a></span></span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">401</span>
+    <span class="p-desc">No session, expired/revoked session, or a disabled account.<span class="r-sig"><code>{&quot;error&quot;:&quot;not signed in&quot;}</code></span></span>
+  </div>
+    </div>
+  </div>
+</details>
+
+<details class="ep" id="op-postCoachReport">
+  <summary>
+    <span class="m post">POST</span>
+    <span class="ep-path"><code>/api/coach/report</code></span>
+    <span class="ep-chev" aria-hidden="true"></span>
+    <span class="ep-sum">Report an AI Coach response for review</span>
+  </summary>
+  <div class="ep-body">
+<p>Records a member report about an AI Coach reply or proposal (<code>unsafe</code>, <code>wrong_exercise</code>, <code>off_topic</code>, or <code>other</code>) locally and forwards it signed with <code>X-OpenGym-Signature</code> when a companion review service (<code>PTD_BRAIN_URL</code>) is configured.</p>
+    <p class="ep-auth"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Requires a session: the cookie set at sign-in, or <code>Authorization: Bearer &lt;token&gt;</code> from mobile-app pairing.</span></p>
+
+<p class="ep-h">Request body <span class="p-hint">(JSON)</span></p><div class="ptab">
+  <div class="prow">
+    <span class="p-name">chatId</span>
+    <span class="p-type">string <span class="p-hint">(&le; 120 chars)</span></span>
+    <span class="p-desc"></span>
+  </div>
+  <div class="prow">
+    <span class="p-name">messageId</span>
+    <span class="p-type">string <span class="p-hint">(&le; 120 chars)</span></span>
+    <span class="p-desc"></span>
+  </div>
+  <div class="prow">
+    <span class="p-name">reason<em class="p-req" title="required">required</em></span>
+    <span class="p-type">&quot;unsafe&quot; | &quot;wrong_exercise&quot; | &quot;off_topic&quot; | &quot;other&quot;</span>
+    <span class="p-desc"></span>
+  </div>
+  <div class="prow">
+    <span class="p-name">note</span>
+    <span class="p-type">string <span class="p-hint">(&le; 1000 chars)</span></span>
+    <span class="p-desc"></span>
+  </div>
+  <div class="prow">
+    <span class="p-name">snippet</span>
+    <span class="p-type">string <span class="p-hint">(&le; 1000 chars)</span></span>
+    <span class="p-desc"></span>
+  </div>
+</div>
+    <p class="ep-h">Responses</p>
+    <div class="ptab">
+  <div class="prow rrow">
+    <span class="r-code s2">200</span>
+    <span class="p-desc">Report recorded.<span class="r-sig">{ ok: boolean, id: string, forwarded: boolean }</span></span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">400</span>
+    <span class="p-desc">The request data is invalid or incomplete.</span>
   </div>
   <div class="prow rrow">
     <span class="r-code s4">401</span>

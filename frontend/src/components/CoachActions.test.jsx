@@ -10,7 +10,10 @@ vi.mock('../sheets.jsx', () => sheets)
 const { useStore } = await import('../store/useStore.js')
 const { useUI } = await import('../store/useUI.js')
 const { ActionCards, Sources, runAction } = await import('./CoachActions.jsx')
-const { CoachSeesSection } = await import('./CoachSees.jsx')
+const { CoachSeesSection, OptionalRows } = await import('./CoachSees.jsx')
+const apiModule = await import('../lib/api.js')
+const sister = await import('../lib/sister-nutrition.js')
+const { todayISO } = await import('../lib/format.js')
 
 let host, root
 beforeEach(() => {
@@ -63,13 +66,42 @@ describe('what the Coach offers to do', () => {
 })
 
 describe('what the Coach sees', () => {
-  it('health starts off, a switch writes S.coach.share, web needs the admin', async () => {
+  it('health and nutrition start off, a switch writes the preference, web needs the admin', async () => {
     useStore.setState({ config: { coach: { web: false } } })
     await act(async () => { root.render(<CoachSeesSection />) })
     const sw = [...host.querySelectorAll('[role="switch"]')]
-    expect(sw.map(s => s.getAttribute('aria-checked'))).toEqual(['true', 'true', 'false', 'false'])
-    expect(sw[3].disabled).toBe(true)
+    expect(sw.map(s => s.getAttribute('aria-checked'))).toEqual(['true', 'true', 'false', 'false', 'false'])
+    expect(sw[4].disabled).toBe(true)
     await act(async () => { sw[2].click() })
     expect(useStore.getState().S.coach.share.health).toBe(true)
+  })
+
+  it('only fetches the signed member’s nutrition after opting in and hides it when withdrawn', async () => {
+    const request = vi.spyOn(apiModule, 'api').mockResolvedValue({ memberId: 'member-one', linked: true,
+      days: [{ date: todayISO(), kcal: 365, protein: 28 }] })
+    const deviceLink = vi.spyOn(sister, 'loadLink')
+    try {
+      useStore.setState({ config: { ptdMode: true }, user: { id: 'member-one' } })
+      await act(async () => { root.render(<OptionalRows />) })
+      const toggle = () => host.querySelector('[aria-label="Nutrition"]')
+      expect(toggle().getAttribute('aria-checked')).toBe('false')
+      expect(host.textContent).toContain('AI provider')
+      await act(async () => { root.render(<CoachSeesSection />) })
+      expect(request).not.toHaveBeenCalled()
+      expect(host.textContent).not.toContain('365 kcal')
+      await act(async () => { toggle().click() })
+      expect(request).toHaveBeenCalledWith('/api/me/nutrition?date=' + todayISO())
+      expect(host.textContent).toContain('365 kcal')
+      expect(host.textContent).toContain('28g P avg')
+      await act(async () => { useStore.setState({ user: { id: 'member-two' } }) })
+      expect(host.textContent).not.toContain('365 kcal')
+      await act(async () => { toggle().click() })
+      expect(useStore.getState().S.coach.share.nutrition).toBe(false)
+      expect(deviceLink).not.toHaveBeenCalled()
+    } finally {
+      deviceLink.mockRestore()
+      request.mockRestore()
+      useStore.setState({ config: null, user: null })
+    }
   })
 })

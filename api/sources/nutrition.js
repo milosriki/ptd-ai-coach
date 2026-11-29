@@ -52,19 +52,25 @@ export function openNutritionSource({ url, tokenFor = () => null, fetchImpl = gl
       if (!base || !tokenFor(memberId)) return 'not-linked';
       return errors.get(memberId) > now() - cacheMs ? 'error' : 'ok';
     },
-    async getSummary(memberId, { from, to } = {}) {
+    async getSummary(memberId, { from, to, fresh = false } = {}) {
       const token = base ? tokenFor(memberId) : null;
       if (!token) return null;
       const f = from || iso(now() - 13 * DAY), t2 = to || iso(now());
       const key = `${memberId}|${f}|${t2}`;
       const hit = cache.get(key);
-      if (hit && hit.at > now() - cacheMs) return hit.v;
+      if (!fresh && hit && hit.at > now() - cacheMs) return hit.v;
       try {
         const r = await fetchImpl(`${base}/api/v1/integration/summary?from=${f}&to=${t2}`, {
           headers: { Authorization: `Bearer ${token}`, 'X-Member-Id': String(memberId), Accept: 'application/json' }, signal: AbortSignal.timeout?.(5000)
         });
         if (!r.ok) throw new Error('status ' + r.status);
         const body = await r.json();
+        if (body?.linked === false) {
+          cache.delete(key);
+          errors.delete(memberId);
+          return { source: 'opennutrition', linked: false, days: [] };
+        }
+        if (!Array.isArray(body?.days)) throw new Error('invalid nutrition summary');
         const v = { source: 'opennutrition', days: (Array.isArray(body?.days) ? body.days : []).map(cleanDay).filter(Boolean).slice(0, 62),
           ...(body?.checkin && typeof body.checkin === 'object' ? { checkin: { trend: num(body.checkin.trend), expenditure: num(body.checkin.expenditure), note: String(body.checkin.note || '').slice(0, 300) } } : {}) };
         cache.set(key, { at: now(), v });

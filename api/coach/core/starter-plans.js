@@ -33,8 +33,8 @@ const FIVE_BY_FIVE = [
 // Away from the gym (1.4.5): no kit, a pair of dumbbells, a set of bands, a hotel room. Two
 // routines each, taken in turns, so a short week still covers the whole body.
 const HOME_BW = [
-  ['home-a', 'Bodyweight A', 'figureStrength', [['0662', 3, 10], ['1197', 3, 15], ['3381', 3, 8], ['2471', 3, 15], ['0463', 3, 40, 'time']]],
-  ['home-b', 'Bodyweight B', 'figureStrength', [['2921', 3, 8], ['0781', 3, 10], ['0815', 3, 10], ['0726', 3, 10], ['0715', 3, 30, 'time']]]
+  ['home-a', 'Bodyweight A', 'figureStrength', [['0662', 3, 10], ['1197', 3, 15], ['4939', 3, 8], ['2471', 3, 15], ['0463', 3, 40, 'time']]],
+  ['home-b', 'Bodyweight B', 'figureStrength', [['2921', 3, 8], ['0781', 3, 10], ['5110', 3, 10], ['0726', 3, 10], ['0715', 3, 30, 'time']]]
 ]
 const DUMBBELLS = [
   ['db-a', 'Dumbbells A', 'dumbbell', [['1760', 3, 10], ['2982', 3, 10], ['0293', 3, 10], ['0426', 3, 10], ['0294', 2, 12]]],
@@ -45,7 +45,7 @@ const BANDS = [
   ['band-b', 'Bands B', 'figureStrength', [['4618', 3, 12], ['0909', 3, 10], ['0905', 3, 12], ['1503', 3, 15], ['4143', 2, 15]]]
 ]
 const HOTEL = [
-  ['hotel', 'Hotel room', 'figureStrength', [['0662', 3, 12], ['1197', 3, 20], ['3387', 3, 10], ['0781', 3, 10], ['2471', 3, 15], ['0463', 3, 45, 'time']]]
+  ['hotel', 'Hotel room', 'figureStrength', [['0662', 3, 12], ['1197', 3, 20], ['4939', 3, 10], ['0781', 3, 10], ['2471', 3, 15], ['0463', 3, 45, 'time']]]
 ]
 
 // [weekday, routineKey] — weekday is a DAYN index, so 1 is Monday. Fixed weeks only: every

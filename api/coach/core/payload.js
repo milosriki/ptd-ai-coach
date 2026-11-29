@@ -11,10 +11,11 @@
  * and appearance settings, and every other profile's everything.
  */
 import { glyphStr } from './glyphs.js';
-import { LIBRARY, LIB_BY_ID, libraryHas, libraryName, librarySlice, swapSlice, isStretch, MAX_LIBRARY, ownsNoDumbbells, gymMachines } from './library.js';
+import { LIBRARY, LIB_BY_ID, libraryHas, libraryName, librarySlice, swapSlice, isStretch, MAX_LIBRARY, equipmentAllows, ownsNoDumbbells, gymMachines } from './library.js';
 import { muscleLoad, gymOf, challengesOf, recordsOf, measurementsOf, healthOf, rotationOf } from './context.js';
 import { shareOf } from './categories.js';
-import { asksForBodyweight, cleanHits } from './routine-library.js';
+import { statesFloorOnly } from './coach-equipment.js';
+import { questionEquipment, cleanHits } from './routine-library.js';
 
 export const CONTRACT = 1;
 // Bounds from FR-22. A review reads a training block, not a training career: more history
@@ -573,9 +574,10 @@ function cleanCohort(c) {
 }
 
 /* ---------- one workout, for a debrief ---------- */
-export function findWorkout(S, workoutId) {
+export function findWorkout(S, workoutId, exact = false) {
   const all = (S.workouts || []).filter(w => w && w.d);
-  return (workoutId && all.find(w => w.id === workoutId)) || all[all.length - 1] || null;
+  const match = workoutId && all.find(w => w.id === workoutId);
+  return match || (exact ? null : all[all.length - 1]) || null;
 }
 /** The little a debrief's card needs to name the session: id, date, name and four numbers. */
 export function workoutMeta(S, workoutId) {
@@ -652,8 +654,8 @@ export function build(S, opts = {}) {
   // The switchable categories (core/categories.js OPTIONAL_CATEGORIES): strength trends, body
   // measurements and, only when switched on, health. A review and a question read them; the loop
   // order goes along with the plan.
+  const share = shareOf(S);
   if (opts.kind === 'review' || opts.kind === 'ask') {
-    const share = shareOf(S);
     if (share.records) { const r = recordsOf(S, now); if (r.length) p.records = r; }
     if (share.measurements) { const m = measurementsOf(S, now); if (m.length) p.measurements = m; }
     if (share.health) { const h = healthOf(S, now, opts.vitals); if (h) p.health = h; }
@@ -664,7 +666,7 @@ export function build(S, opts = {}) {
   // question empty was handed the whole catalogue, leverage machines and all. The profile they
   // are filtering the app with is the better answer than "everything".
   if (p.coachProfile && !p.coachProfile.equipment.length) {
-    p.coachProfile.equipment = cleanProfile({ equipment: activeEquipment(S) }).equipment;
+    p.coachProfile.equipment = statesFloorOnly(p.coachProfile.notes) ? ['body weight'] : cleanProfile({ equipment: activeEquipment(S) }).equipment;
   }
   // Owning no dumbbells (the app's switch) wins over an equipment answer that lists them: they go
   // from what the model is told it has, and the validator turns a dumbbell lift away (noDumbbells).
@@ -736,10 +738,11 @@ export function build(S, opts = {}) {
     // What the Coach may do from the chat (core/ask-actions.js) names exercises by id, so the
     // question gets a library slice, leaning to what the question names. "Only bodyweight" narrows
     // it to exercises that need nothing.
-    const eq = asksForBodyweight(opts.note) ? ['body weight'] : p.coachProfile?.equipment;
+    const eq = questionEquipment(opts.note, p.coachProfile?.equipment);
+    if (eq?.length) p.workoutEquipment = eq;
     p.library = librarySlice(S, eq, { keep: trainedIds(S, workouts), max: ASK_LIBRARY, focus: focusTexts(p.coachProfile, opts.note) });
     // Routines from the library (core/routine-library.js) the app found for this question.
-    const hits = cleanHits(opts.routines);
+    const hits = cleanHits(opts.routines).filter(hit => hit.sessions.every(session => session.ex.every(id => equipmentAllows(eq, id))));
     if (hits.length) p.routineLibrary = hits;
   } else if (opts.kind === 'adapt') {
     // An exercise in the workout running now, and why it needs a rethink: pain, a busy rack, a
@@ -802,7 +805,7 @@ export function build(S, opts = {}) {
       p.userNote = String(opts.refine).slice(0, MAX_NOTE_CHARS);
     }
   }
-  if (opts.nutrition && typeof opts.nutrition === 'object' && Array.isArray(opts.nutrition.days) && opts.nutrition.days.length) {
+  if (share.nutrition && Array.isArray(opts.nutrition?.days) && opts.nutrition.days.length) {
     const cleanDays = opts.nutrition.days.slice(-14).map(d => ({
       date: day(d?.date),
       kcal: num(d?.kcal),

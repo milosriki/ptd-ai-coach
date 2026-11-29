@@ -64,6 +64,7 @@ import { currentConsent } from './consent.js';
 import { oidcConfig } from './oidc/config.js';
 import { createProvider } from './oidc/provider.js';
 import { oidcRoutes } from './oidc/routes.js';
+import { ptdAccountService } from './oidc/ptd-account.js';
 
 const PORT = +(process.env.PORT || 3000);
 const DATA = process.env.DATA_DIR || '/data';
@@ -594,10 +595,11 @@ function nudgeTick(user, S, now) {
   const rid = nudgeFor(S, now.date);
   if (!rid) return;
   const routine = (S.routines || []).find(r => r?.id === rid);
+  if (integrations.remoteNudges && !integrations.queueMissedWorkout(user.id, now.date)) return;
   console.log('nudge firing', user.id, rid);
   user.lastNudge = now.date;
   saveDb();
-  sendPush(user.id, nudgePush(S.lang, toneOf(S.reminder), routine, now.date));
+  sendPush(user.id, { ...nudgePush(S.lang, toneOf(S.reminder), routine, now.date), url: '#/coach' });
 }
 // What the tick needs to know before it reads a whole state: the reminder settings and whether
 // the Coach was agreed to, kept per user against the state file's mtime and size. The state cache
@@ -658,19 +660,20 @@ setInterval(() => {
   const wrappedYear = wrappedPushYear(new Date(Date.now()));
   for (const user of db.users) {
     if (user.disabled) continue;            // locked out everywhere, reminders included
-    if (!db.subs.some(s => s.userId === user.id)) continue;
+    const hasWebPush = db.subs.some(s => s.userId === user.id);
+    if (!hasWebPush && !integrations.remoteNudges) continue;
     // One user's state file is one user's problem: a shape this tick cannot read is logged and
     // skipped, not allowed to take the process — and everyone else's reminders — down with it.
     // PUT /api/data refuses the obvious shapes, but a file already on disk answers to nobody.
     try {
       const sum = stateSummary(user.id);
-      if (wrappedYear && sum && user.wrappedPush !== wrappedYear) wrappedTick(user, sum, wrappedYear);
-      if (sum?.chk?.on) checkinTick(user, sum);
+      if (hasWebPush && wrappedYear && sum && user.wrappedPush !== wrappedYear) wrappedTick(user, sum, wrappedYear);
+      if (hasWebPush && sum?.chk?.on) checkinTick(user, sum);
       if (!sum?.rem.on) continue;
       const now = userNow(sum.rem.tz || 'UTC');
       if (!now) continue;
       const late = minutesLate(sum.rem.time, now);
-      const reminderOpen = late >= 0 && late <= REMINDER_WINDOW_MIN && user.lastReminder !== now.date && sum.settled !== now.date;
+      const reminderOpen = hasWebPush && late >= 0 && late <= REMINDER_WINDOW_MIN && user.lastReminder !== now.date && sum.settled !== now.date;
       const nudgeOpen = sum.rem.nudge && user.lastNudge !== now.date && nudgeWindowOpen(sum.rem.time, now.hhmm);
       if (!reminderOpen && !nudgeOpen) continue;
       const S = readStateCached(user.id);
@@ -782,7 +785,7 @@ function sessionUser(tok) {
   if (!uid || +exp < Date.now()) return null;
   const user = db.users.find(u => u.id === uid) || null;
   if (!user) return null;
-  if (user.disabled) return null;           // disabled accounts are locked out everywhere
+  if (user.disabled || user.ptdDeletionRequested) return null;
   // Missing third field = pre-versioning cookie = version 0. Anything non-numeric is a malformed
   // payload (it still had to pass the HMAC, so this is belt-and-braces) and is refused outright.
   const claimed = ver === undefined ? 0 : Number(ver);
@@ -2361,6 +2364,37 @@ function dataWritable() {
 // The trainer feature's routes (docs/TRAINERS.md): roles and consent (trainers/routes.js) and the
 // dashboard on top of it (trainers/dashboard-routes.js), sharing one guard and one sharing log.
 const NUTRITION = nutritionSourceFrom(process.env);
+const syncPtdAccount = ptdAccountService(process.env);
+// Persist owner-confirmed requests before contacting the account service. A restart
+// or a lost response can safely repeat the same deletion without asking for new proof.
+const deletingPtdAccounts = new Map();
+function finishPtdDeletion(user) {
+  if (deletingPtdAccounts.has(user.id)) return deletingPtdAccounts.get(user.id);
+  const job = (async () => {
+    if (lastAdminLeaving(user)) {
+      delete user.ptdDeletionRequested;
+      saveDb();
+      return 'last-admin';
+    }
+    try {
+      await syncPtdAccount('account-deletion', user, OIDC.clientId);
+    } catch (e) {
+      if (e.code !== 'account-conflict') return 'pending';
+      delete user.ptdDeletionRequested;
+      saveDb();
+      return 'account-conflict';
+    }
+    removeAccount(user);
+    return 'done';
+  })().finally(() => deletingPtdAccounts.delete(user.id));
+  deletingPtdAccounts.set(user.id, job);
+  return job;
+}
+if (syncPtdAccount) setInterval(async () => {
+  for (const user of db.users.filter(u => u.ptdDeletionRequested)) {
+    await finishPtdDeletion(user).catch(() => {});
+  }
+}, 60000).unref();
 const trainerNotify = createNotify({ log: shareLog, sendPush: (uid, p) => sendPush(uid, p), langOf: uid => readStateCached(uid)?.lang || 'en' });
 const trainerRolesOf = uid => {
   const r = org.rolesOf(uid);
@@ -2378,7 +2412,7 @@ const OIDC_BURST = createWindow({ max: 30, windowMs: 60000 });
 setInterval(() => OIDC_BURST.sweep(), 60000).unref();
 if (OIDC.enabled) {
   oidcApi = oidcRoutes({
-    cfg: OIDC, provider: createProvider(OIDC), secure: !!SECURE,
+    cfg: OIDC, provider: createProvider(OIDC), secure: !!SECURE, syncPtdAccount,
     json, readBody, readSession, sessionOf, audit, auditFail, saveDb, publicUser, requireAdmin,
     db: () => db, sessionCookie, makeSession, claimFirstAdmin, isAdmin, nameTaken, normalizeEmail,
     inviteOnly: INVITE_ONLY, proveOwner, otherWaysIn: u => passkeyCount(u) + (passwordWayIn(u) ? 1 : 0),
@@ -2588,6 +2622,7 @@ const routes = {
       // block is how the app knows this server does not take photos and videos at all.
       ...(MEDIA_ON ? { media: mediaConfig(MEDIA_LIMITS) } : {}),
       ...(readSession(req) ? { coach: coachConfig.publicConfig() } : {}),
+      ...(integrations.remoteNudges ? { remoteMissedWorkout: true } : {}),
       // PTD deployment config: only exposed when PTD_COACH_MODE=1 or PTD_BRAIN_URL is explicitly
       // configured so ordinary self-hosted openGym instances keep /api/config byte-identical.
       ...(/^(1|true|yes|on)$/i.test(String(process.env.PTD_COACH_MODE || ''))
@@ -2620,6 +2655,21 @@ const routes = {
     const { user } = s;
     const renew = s.bearer && s.kind !== 'c' && s.exp - Date.now() < SESSION_DAYS * 86400000 / 2;
     json(res, 200, { user: publicUser(user), ...(renew ? { token: makeSession(user) } : {}) });
+  },
+
+  'GET /api/me/nutrition': async (req, res) => {
+    const user = readSession(req);
+    if (!user) return json(res, 401, { error: 'not signed in' });
+    // This profile is always taken from the authenticated session. Accept only a local
+    // calendar date to include a meal logged near midnight in the member's timezone.
+    const date = new URL(req.url, 'http://localhost').searchParams.get('date') || new Date().toISOString().slice(0, 10);
+    const end = Date.parse(date + 'T12:00:00Z');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(end) || new Date(end).toISOString().slice(0, 10) !== date
+        || Math.abs(end - Date.now()) > 2 * 86400000) return json(res, 400, { error: 'invalid local date' });
+    const from = new Date(end - 13 * 86400000).toISOString().slice(0, 10);
+    const summary = await NUTRITION.getSummary(user.id, { from, to: date, fresh: true });
+    if (!summary) return json(res, 503, { error: 'Nutrition is temporarily unavailable' });
+    json(res, 200, { memberId: user.id, linked: summary.linked !== false, days: summary.days }, { 'Cache-Control': 'private, no-store' });
   },
 
   'POST /api/register/options': async (req, res) => {
@@ -2830,6 +2880,16 @@ const routes = {
     // Everything above awaited: the session may have ended, and another admin may have left.
     if (readSession(req) !== user) return json(res, 401, { error: 'not signed in' });
     if (lastAdmin()) return refuseLastAdmin();
+    if (syncPtdAccount && user.oidc) {
+      user.ptdDeletionRequested = true;
+      saveDb();
+      const result = await finishPtdDeletion(user);
+      if (result === 'last-admin') return refuseLastAdmin();
+      if (result === 'account-conflict') return json(res, 409, { code: result, error: 'Contact account support to verify the linked member account.' });
+      const pending = result === 'pending';
+      audit(req, 'auth.account.delete', { user, msg: pending ? 'pending' : proof });
+      return json(res, pending ? 202 : 200, { ok: true, pending }, { 'Set-Cookie': clearCookie });
+    }
     removeAccount(user);
     audit(req, 'auth.account.delete', { user, msg: proof });
     json(res, 200, { ok: true }, { 'Set-Cookie': clearCookie });
@@ -3653,7 +3713,10 @@ coachJobs.setProposalHook((uid, pending) => {
     tag: 'coach-proposal', url: '#/coach'
   });
 });
-coachJobs.setNutritionHook(uid => NUTRITION.getSummary(uid));
+coachJobs.setNutritionHook(uid => {
+  const to = userNow(readStateCached(uid)?.reminder?.tz || 'UTC')?.date;
+  return NUTRITION.getSummary(uid, { to, fresh: !!process.env.NUTRITION_SERVICE_TOKEN });
+});
 integrations.start();
 startCadence({ users: () => db.users.filter(u => !u.disabled), userNow, skip: uid => !stateSummary(uid)?.consent });
 startWarmup();

@@ -8,7 +8,7 @@
 //
 // `?edit=1` reuses every screen as the profile editor: consent is skipped, answers are
 // prefilled, and the last button saves instead of building.
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
@@ -16,13 +16,15 @@ import { t } from '../lib/i18n.js'
 import { DAYN } from '../lib/format.js'
 import { EXDB } from '../lib/exercises.js'
 import { emptyCoach, coachAvailable, hasConsent, CONSENT_VERSION, CATEGORY_TEXT, appendChat, defaultTrainingDays } from '../lib/coach.js'
-import { requestPlan, disclosure, JOB_ERRORS, isDeclined, coachVia } from '../lib/coach-api.js'
+import { requestPlan, coachStatus, disclosure, JOB_ERRORS, isDeclined, coachVia } from '../lib/coach-api.js'
 import { consentTarget, allowAi } from '../lib/coach-consent.js'
 import { OptionalRows } from '../components/CoachSees.jsx'
 import { DEMO } from '../lib/demo.js'
 import { useCoachGate } from '../lib/use-coach-gate.js'
+import { ptdMember } from '../lib/ptd-member.js'
 import { MOBILE } from '../lib/mobile.js'
 import { activeProfile } from '../lib/equipment.js'
+import { COACH_ACCESSORIES } from '../../../api/coach/core/coach-equipment.js'
 import Icon from '../components/Icon.jsx'
 import { Button, TextArea } from '../components/ui.jsx'
 import { HourMinuteWheel } from '../components/DurationWheel.jsx'
@@ -50,7 +52,7 @@ const EXPERIENCE = [
 const EQUIPMENT = (() => {
   const count = {}
   EXDB.forEach(e => { if (e.eq) count[e.eq] = (count[e.eq] || 0) + 1 })
-  return Object.keys(count).sort((a, b) => count[b] - count[a]).slice(0, 14)
+  return [...new Set([...Object.keys(count).sort((a, b) => count[b] - count[a]).slice(0, 14), ...COACH_ACCESSORIES])]
 })()
 
 const QUICK_MIN = [30, 45, 60, 90]
@@ -73,15 +75,45 @@ export default function CoachIntake() {
   // this the redirect from the chat replayed all seven questions and ended in a new plan request.
   const [reconsentOnly] = useState(() => !editing && !hasConsent(S) && !!S.coach?.profile)
   const STEPS = reconsentOnly ? ['consent'] : [...(needConsent ? ['consent'] : []), 'goal', 'experience', 'days', 'length', 'equipment', 'limits', 'extras']
-  const [step, setStep] = useState(0)
+  const member = ptdMember(config, user)
+  const draft = member && !editing ? S.coach?.intakeDraft : null
+  const [step, setStep] = useState(() => needConsent ? 0 : Math.max(0, STEPS.indexOf(draft?.step)))
+  const stepBody = useRef(null)
+  const previousStep = useRef(step)
+  useLayoutEffect(() => {
+    if (previousStep.current === step) return
+    previousStep.current = step
+    // Steps share one route. Move focus to the new question and restore its top, even
+    // when the member advanced from a consent control below the fold.
+    stepBody.current?.querySelector('h1')?.focus({ preventScroll: true })
+    window.scrollTo(0, 0)
+  }, [step])
   const [busy, setBusy] = useState(false)
+  const submitting = useRef(false)
   const [p, setP] = useState(() => ({
     goal: null, experience: null, daysPerWeek: 3, preferredDays: defaultTrainingDays(3),
     // A home gym already set up under Settings → Equipment is the best first guess here.
     sessionMin: 60, equipment: (activeProfile(S)?.equipment || []).filter(e => EQUIPMENT.includes(e)), limitations: '', likes: '', dislikes: '', notes: '',
-    ...(S.coach?.profile || {})
+    ...(S.coach?.profile || {}), ...(draft?.answers || {})
   }))
-  const set = patch => setP(v => ({ ...v, ...patch }))
+  const saveDraft = (key, answers) => {
+    if (!member || editing || reconsentOnly || key === 'consent') return
+    update(s => {
+      const c = (s.coach = s.coach || emptyCoach())
+      c.intakeDraft = { step: key, answers }
+      delete c.intakeDeferred
+    })
+  }
+  const set = patch => {
+    const answers = { ...p, ...patch }
+    setP(answers)
+    saveDraft(STEPS[step], answers)
+  }
+  const move = i => { saveDraft(STEPS[i], p); setStep(i) }
+  const leave = () => {
+    if (member && !editing) update(s => { const c = (s.coach = s.coach || emptyCoach()); c.intakeDeferred = true })
+    nav(editing ? '/coach' : member ? '/home' : '/plan')
+  }
 
   const gate = useCoachGate()
   useEffect(() => { if (gate.known && !gate.ok) nav('/home', { replace: true }) }, [gate.known, gate.ok])
@@ -92,8 +124,8 @@ export default function CoachIntake() {
   const canNext = key === 'goal' ? !!p.goal : key === 'experience' ? !!p.experience : key === 'length' ? p.sessionMin >= 10 : true
   const optional = ['equipment', 'limits', 'extras'].includes(key)
 
-  const next = () => (last ? finish() : setStep(step + 1))
-  const back = () => (step ? setStep(step - 1) : nav(editing ? '/coach' : '/plan'))
+  const next = () => (last ? finish() : move(step + 1))
+  const back = () => (step ? move(step - 1) : leave())
 
   const agree = info => {
     // This screen just named the provider and listed what goes there, which is the question the
@@ -104,16 +136,20 @@ export default function CoachIntake() {
     if (target && !target.local) allowAi(target).catch(() => {})
     update(s => { s.coach = { ...(s.coach || emptyCoach()), consent: { agreedAt: new Date().toISOString(), version: CONSENT_VERSION } } })
     if (reconsentOnly) nav('/coach', { replace: true })
-    else setStep(step + 1)
+    else move(step + 1)
   }
 
   const finish = async () => {
+    if (submitting.current) return
+    submitting.current = true
+    const recovering = member && !editing && draft?.submitted
     // `??`, not `||`: only a missing answer takes the default. Nought is an answer, and the clamp
     // turns it into one day like every other count below the floor.
     const profile = { ...p, daysPerWeek: Math.min(7, Math.max(1, p.daysPerWeek ?? 3)) }
     update(s => {
       const c = (s.coach = s.coach || emptyCoach())
       c.profile = profile
+      if (member && !editing) c.intakeDraft = { step: 'extras', answers: profile, submitted: true }
       // The conversation opens with the answers — rendered from the profile, so an edit later
       // is reflected rather than duplicated. One intake line whoever is writing it: a first-timer
       // whose plan request failed presses the button again, and must not open the thread with
@@ -123,13 +159,17 @@ export default function CoachIntake() {
     if (editing) { toast(t('Saved')); nav('/coach'); return }
     setBusy(true)
     try {
-      await requestPlan(profile)
+      const previous = recovering ? await coachStatus() : null
+      if (previous?.pending?.kind !== 'create' && previous?.job?.kind !== 'create') await requestPlan(profile)
+      if (member) update(s => { delete s.coach.intakeDraft; delete s.coach.intakeDeferred })
       nav('/coach', { replace: true })
     } catch (e) {
       // The server's refusal is English with its class beside it; the class picks the line.
       // "Not now" on the data-sharing question sends nothing and says nothing; the answers are saved.
       if (!isDeclined(e)) toast(JOB_ERRORS[e.data?.code] || e.message || t('Could not ask the Coach'))
       setBusy(false)
+    } finally {
+      submitting.current = false
     }
   }
 
@@ -153,19 +193,19 @@ export default function CoachIntake() {
 
   return <div className="narrow ob">
     <div className="ob-top">
-      <button className="iconbtn" data-back={step ? '' : editing ? '/coach' : '/plan'} onClick={back} aria-label={t('Back')}><Icon name="chevronLeft" /></button>
+      <button className="iconbtn" data-back={step ? '' : editing ? '/coach' : member ? '/home' : '/plan'} onClick={back} aria-label={t('Back')}><Icon name="chevronLeft" /></button>
       {key !== 'consent' && <div className="ob-dots">
         {dots.map((s, i) => <span key={s} className={'ob-dot' + (i === dotIndex ? ' on' : i < dotIndex ? ' done' : '')} />)}
       </div>}
       {optional && !last ? <button className="ob-skip" onClick={next}>{t('Skip')}</button> : <span style={{ width: 36 }} />}
     </div>
 
-    <div className="ob-body">
-      {key === 'consent' && <Consent onAgree={agree} onDecline={() => nav('/plan')} />}
+    <div className="ob-body" ref={stepBody}>
+      {key === 'consent' && <Consent onAgree={agree} onDecline={leave} />}
 
       {key === 'goal' && <>
         <div className="ob-eyebrow">{t('Your goal')}</div>
-        <h1 className="ob-h">{t('What are you training for?')}</h1>
+        <h1 tabIndex={-1} className="ob-h">{t('What are you training for?')}</h1>
         <p className="ob-p">{t('The Coach builds the whole plan around this.')}</p>
         <div className="ob-choices">
           {GOALS.map(([v, text, icon]) => { const [title, sub] = text(); return <Choice key={v} on={p.goal === v} icon={icon} title={title} sub={sub} onClick={() => set({ goal: v })} /> })}
@@ -174,7 +214,7 @@ export default function CoachIntake() {
 
       {key === 'experience' && <>
         <div className="ob-eyebrow">{t('Experience')}</div>
-        <h1 className="ob-h">{t('Where are you starting from?')}</h1>
+        <h1 tabIndex={-1} className="ob-h">{t('Where are you starting from?')}</h1>
         <p className="ob-p">{t('Sets the pace of progression, and how much the Coach assumes you know.')}</p>
         <div className="ob-choices">
           {EXPERIENCE.map(([v, text, icon]) => { const [title, sub] = text(); return <Choice key={v} on={p.experience === v} icon={icon} title={title} sub={sub} onClick={() => set({ experience: v })} /> })}
@@ -183,7 +223,7 @@ export default function CoachIntake() {
 
       {key === 'days' && <>
         <div className="ob-eyebrow">{t('Schedule')}</div>
-        <h1 className="ob-h">{t('How many days a week?')}</h1>
+        <h1 tabIndex={-1} className="ob-h">{t('How many days a week?')}</h1>
         <p className="ob-p">{t('Pick what you will actually keep, not the best week you can imagine.')}</p>
         {/* Two questions, two groups: how many (a count), then which (weekdays, optional). Each
             has its own label, so the row of numbers never reads as dates. */}
@@ -203,7 +243,7 @@ export default function CoachIntake() {
 
       {key === 'length' && <>
         <div className="ob-eyebrow">{t('Session length')}</div>
-        <h1 className="ob-h">{t('How long is a session?')}</h1>
+        <h1 tabIndex={-1} className="ob-h">{t('How long is a session?')}</h1>
         <p className="ob-p">{t('The Coach fits the volume to the time you actually have, including rest between sets.')}</p>
         {/* A duration, not a clock time: the app's own wheels (hours, minutes in fives), like every
             other time picker, never the native time input, which insists on AM/PM. */}
@@ -216,7 +256,7 @@ export default function CoachIntake() {
 
       {key === 'equipment' && <>
         <div className="ob-eyebrow">{t('Equipment')}</div>
-        <h1 className="ob-h">{t('What can you train with?')}</h1>
+        <h1 tabIndex={-1} className="ob-h">{t('What can you train with?')}</h1>
         <p className="ob-p">{t('Pick everything you have access to. Leave it empty and the Coach will use the whole library.')}</p>
         <div className="ob-chips">
           {EQUIPMENT.map(e => <button key={e} className={'chip' + (p.equipment.includes(e) ? ' on' : '')} onClick={() => toggleEq(e)}>{t(e)}</button>)}
@@ -225,7 +265,7 @@ export default function CoachIntake() {
 
       {key === 'limits' && <>
         <div className="ob-eyebrow">{t('Limits')}</div>
-        <h1 className="ob-h">{t('Anything to work around?')}</h1>
+        <h1 tabIndex={-1} className="ob-h">{t('Anything to work around?')}</h1>
         <p className="ob-p">{t('Injuries, joints that complain, movements you cannot do, or practical limits like training at 6am in a flat.')}</p>
         <div className="ob-field">
           <TextArea rows={4} maxLength={600} value={p.limitations} onChange={e => set({ limitations: e.target.value })}
@@ -236,7 +276,7 @@ export default function CoachIntake() {
 
       {key === 'extras' && <>
         <div className="ob-eyebrow">{t('Almost there')}</div>
-        <h1 className="ob-h">{t('Anything else?')}</h1>
+        <h1 tabIndex={-1} className="ob-h">{t('Anything else?')}</h1>
         <p className="ob-p">{t('All optional. The more the Coach knows, the less it guesses.')}</p>
         <div className="ob-sub" style={{ marginTop: 0 }}>{t('Exercises you love')}</div>
         <div className="ob-field"><TextArea rows={2} maxLength={300} value={p.likes} onChange={e => set({ likes: e.target.value })} placeholder={t('e.g. “deadlifts, anything with a kettlebell”')} /></div>
@@ -275,7 +315,7 @@ function Consent({ onAgree, onDecline }) {
     : t('Sent to {0}, running on this server under the instance owner’s account.', (info?.provider === 'compatible' && info.host) || info?.providerLabel || config?.coach?.providerLabel || t('the configured AI provider'))
   return <>
     <div className="ob-eyebrow">{t('Before we start')}</div>
-    <h1 className="ob-h">{t('Meet the Coach')}</h1>
+    <h1 tabIndex={-1} className="ob-h">{t('Meet the Coach')}</h1>
     <p className="ob-p">{t('It designs your plan from a few answers and adjusts it from what you actually log. It never changes anything without your say-so, and you can undo every change.')}</p>
     <div className="ob-sub" style={{ marginTop: 0 }}>{t('What it reads')}</div>
     <div className="ob-consent">

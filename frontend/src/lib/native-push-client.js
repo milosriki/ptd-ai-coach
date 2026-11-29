@@ -5,7 +5,7 @@
 //   never leaks a prior member's proactive check-ins to the next member.
 // - Routes lock-screen push taps (`pushNotificationActionPerformed`) directly to `/coach` (or any
 //   allowlisted `ptdcoach://` deep link parsed by `parseWidgetLink`).
-import { MOBILE, nativePlatform } from './mobile.js'
+import { MOBILE, nativePlatform, setRemoteMissedWorkout } from './mobile.js'
 import { offlineBuild } from './build-caps.js'
 import { nativeFetch } from './capacitor-fetch.js'
 import { parseWidgetLink } from './widget-links.js'
@@ -15,6 +15,10 @@ export const PUSH_TOKEN_KEY = 'ptd_native_push_token_v1'
 
 const store = () => { try { return typeof localStorage === 'undefined' ? null : localStorage } catch { return null } }
 const defaultFetch = (url, init) => nativeFetch(url, init)
+const registrations = new Set()
+let registrationAttempt = 0
+let listenerSession = 0
+const useLocalMissedWorkout = () => { registrationAttempt++; setRemoteMissedWorkout(false) }
 
 export function readStoredPushToken() {
   try { return store()?.getItem(PUSH_TOKEN_KEY) || '' } catch { return '' }
@@ -42,16 +46,22 @@ export function routeForPushAction(action) {
 
 /** Register an APNs/FCM token with Zone B (`POST /api/push/register`). */
 export async function registerNativePushToken(token, { config = null, brainUrl = '', sessionToken = '', platform = '', fetchFn = defaultFetch } = {}) {
+  const attempt = ++registrationAttempt
+  const confirmed = ok => {
+    if (attempt === registrationAttempt) setRemoteMissedWorkout(ok && config?.remoteMissedWorkout === true)
+  }
   const cleanToken = String(token || '').trim()
-  if (!cleanToken) return { ok: false, skipped: 'empty_token' }
+  if (!cleanToken) { confirmed(false); return { ok: false, skipped: 'empty_token' } }
   saveStoredPushToken(cleanToken)
   const stored = await loadBrainSession()
   const auth = String(sessionToken || stored?.sessionToken || '').trim()
-  if (!auth) return { ok: false, skipped: 'no_session' }
+  if (!auth) { confirmed(false); return { ok: false, skipped: 'no_session' } }
   const base = String(brainUrl || stored?.brainUrl || resolveBrainUrl(config)).replace(/\/+$/, '')
   const plat = platform || (await nativePlatform().catch(() => 'ios')) || 'ios'
+  if (attempt !== registrationAttempt) return { ok: false, skipped: 'superseded' }
+  let request
   try {
-    const res = await fetchFn(`${base}/api/push/register`, {
+    request = fetchFn(`${base}/api/push/register`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -61,14 +71,22 @@ export async function registerNativePushToken(token, { config = null, brainUrl =
       body: JSON.stringify({ token: cleanToken, platform: plat }),
       signal: AbortSignal.timeout?.(8000),
     })
+    registrations.add(request)
+    const res = await request
+    const receipt = res?.ok && config?.remoteMissedWorkout === true && typeof res.json === 'function'
+      ? await res.json().catch(() => null) : null
+    confirmed(receipt?.registered === true && receipt?.ok === true && receipt?.platform === plat)
     return { ok: !!res?.ok, status: res?.status ?? 0 }
   } catch {
+    confirmed(false)
     return { ok: false, status: 0 }
-  }
+  } finally { registrations.delete(request) }
 }
 
 /** Deregister this device's push token from Zone B on logout (`DELETE /api/push/register`). */
 export async function deregisterNativePushToken({ config = null, brainUrl = '', sessionToken = '', token = '', fetchFn = defaultFetch, clearSession = true } = {}) {
+  listenerSession++
+  useLocalMissedWorkout()
   const cleanToken = String(token || readStoredPushToken()).trim()
   const stored = await loadBrainSession()
   const auth = String(sessionToken || stored?.sessionToken || '').trim()
@@ -76,6 +94,9 @@ export async function deregisterNativePushToken({ config = null, brainUrl = '', 
   let ok = false
   if (cleanToken && auth) {
     try {
+      // An earlier registration must settle before deletion, or a delayed POST could
+      // reattach a signed-out member's device after their DELETE finished.
+      await Promise.allSettled([...registrations])
       const res = await fetchFn(`${base}/api/push/register?token=${encodeURIComponent(cleanToken)}`, {
         method: 'DELETE',
         headers: {
@@ -101,6 +122,8 @@ export async function deregisterNativePushToken({ config = null, brainUrl = '', 
  */
 export async function startNativePush({ nav, config = null, brainUrl = '', sessionToken = '', mobile = MOBILE, deps = {} } = {}) {
   if (!mobile || offlineBuild()) return () => {}
+  const session = ++listenerSession
+  useLocalMissedWorkout()
   let PushNotifications = deps.PushNotifications
   if (!PushNotifications) {
     try {
@@ -116,17 +139,20 @@ export async function startNativePush({ nav, config = null, brainUrl = '', sessi
   try {
     if (typeof PushNotifications.addListener === 'function') {
       handles.push(await PushNotifications.addListener('pushNotificationActionPerformed', action => {
+        if (session !== listenerSession) return
         const dest = routeForPushAction(action)
         try { nav?.(dest) } catch { /* ignore nav errors */ }
       }))
       handles.push(await PushNotifications.addListener('registration', async ev => {
+        if (session !== listenerSession) return
         const tok = String(ev?.value || '').trim()
         if (tok) {
-          await registerNativePushToken(tok, { config, brainUrl, sessionToken, fetchFn: deps.fetchFn })
+          try { await registerNativePushToken(tok, { config, brainUrl, sessionToken, fetchFn: deps.fetchFn }) }
+          catch { if (session === listenerSession) useLocalMissedWorkout() }
         }
       }))
       handles.push(await PushNotifications.addListener('registrationError', () => {
-        /* non-fatal: local workout app continues normally */
+        if (session === listenerSession) useLocalMissedWorkout()
       }))
     }
 
@@ -140,10 +166,12 @@ export async function startNativePush({ nav, config = null, brainUrl = '', sessi
       await PushNotifications.register()
     }
   } catch {
+    if (session === listenerSession) useLocalMissedWorkout()
     /* non-fatal on simulators / F-Droid / offline builds where PushNotifications plugin is absent */
   }
 
   return () => {
+    if (session === listenerSession) { listenerSession++; useLocalMissedWorkout() }
     while (handles.length) {
       const h = handles.pop()
       try { h?.remove?.() } catch { /* gone */ }

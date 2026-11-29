@@ -5602,6 +5602,7 @@ export default {
   "Choose what it may read, and whether it may search the web": "Vyber, co smí číst a jestli smí hledat na webu",
   "Claude, with an API key": "Claude s klíčem API",
   "Code from OpenRouter": "Kód z OpenRouteru",
+  "Share up to 14 days of calorie and macro totals, targets and your nutrition check-in with the Coach’s AI provider.": "Sdílejte s poskytovatelem AI trenéra souhrny kalorií a makroživin až za 14 dní, své cíle a své hlášení o stravování.",
   "Daily check-ins, sleep, resting heart rate, HRV and steps from your phone, and blood pressure. Off until you switch it on.": "Denní check-iny, spánek, klidový tep, HRV a kroky z telefonu a krevní tlak. Vypnuto, dokud to nezapneš.",
   "Estimated one-rep maxes of your main lifts over the last twelve weeks.": "Odhadovaná maxima na jedno opakování u hlavních cviků za posledních dvanáct týdnů.",
   "Find it for me": "Najdi mi ho",

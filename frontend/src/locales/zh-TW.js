@@ -5629,6 +5629,7 @@ export default {
   "Choose what it may read, and whether it may search the web": "選擇它能讀取什麼，以及能否搜尋網頁",
   "Claude, with an API key": "Claude，使用 API 金鑰",
   "Code from OpenRouter": "OpenRouter 的代碼",
+  "Share up to 14 days of calorie and macro totals, targets and your nutrition check-in with the Coach’s AI provider.": "與教練的 AI 服務供應商分享最多 14 天的熱量與三大營養素總攝取量、你的目標及飲食回報。",
   "Daily check-ins, sleep, resting heart rate, HRV and steps from your phone, and blood pressure. Off until you switch it on.": "每日狀態、睡眠、靜止心率、HRV、手機步數以及血壓。開啟前一直關閉。",
   "Estimated one-rep maxes of your main lifts over the last twelve weeks.": "過去十二週主要動作的估算一次最大重量。",
   "Find it for me": "幫我找",

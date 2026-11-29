@@ -44,7 +44,7 @@ export function decide(db, claims, cfg, { inviteOnly = false, normalizeEmail = e
   const { allowed } = accessOf(claims, cfg);
   const known = linkedTo(db, claims.iss, claims.sub);
   if (known) {
-    if (known.disabled) return { kind: 'refuse', code: 'disabled', user: known };
+    if (known.disabled || known.ptdDeletionRequested) return { kind: 'refuse', code: 'disabled', user: known };
     if (!allowed) return { kind: 'refuse', code: 'group', user: known };
     return { kind: 'existing', user: known };
   }

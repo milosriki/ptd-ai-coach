@@ -4013,6 +4013,7 @@ export const PT_BR_OVERRIDES = {
   "Choose what it may read, and whether it may search the web": "Escolha o que ele pode ler e se pode pesquisar na web",
   "Claude, with an API key": "Claude, com uma chave de API",
   "Code from OpenRouter": "Código do OpenRouter",
+  "Share up to 14 days of calorie and macro totals, targets and your nutrition check-in with the Coach’s AI provider.": "Compartilhe com o fornecedor de IA do treinador seus totais de calorias e macronutrientes de até 14 dias, suas metas e seu acompanhamento nutricional.",
   "Daily check-ins, sleep, resting heart rate, HRV and steps from your phone, and blood pressure. Off until you switch it on.": "Check-ins diários, sono, frequência em repouso, VFC e passos do celular, e pressão arterial. Desligado até você ligar.",
   "Estimated one-rep maxes of your main lifts over the last twelve weeks.": "Sua repetição máxima estimada nos exercícios principais das últimas doze semanas.",
   "Find it for me": "Encontre para mim",

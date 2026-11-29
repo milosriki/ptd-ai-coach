@@ -59,10 +59,26 @@ test('rotation: the loop and what is next, only when the plan runs as one', () =
   assert.equal(rotationOf({ scheduleMode: 'week', rotation: { sequence: ['a'] } }), null);
 });
 
-test('the switches: records and measurements on, health off, until the person says otherwise', () => {
-  assert.deepEqual(OPTIONAL_CATEGORIES.map(c => [c.id, c.on]), [['records', true], ['measurements', true], ['health', false]]);
-  assert.deepEqual(shareOf({}), { records: true, measurements: true, health: false });
-  assert.deepEqual(shareOf({ coach: { share: { records: false, health: true, junk: 1 } } }), { records: false, measurements: true, health: true });
+test('the switches start records and measurements on and health and nutrition off', () => {
+  assert.deepEqual(OPTIONAL_CATEGORIES.map(c => [c.id, c.on]), [['records', true], ['measurements', true], ['health', false], ['nutrition', false]]);
+  assert.deepEqual(shareOf({}), { records: true, measurements: true, health: false, nutrition: false });
+  assert.deepEqual(shareOf({ coach: { share: { records: false, health: true, junk: 1 } } }), { records: false, measurements: true, health: true, nutrition: false });
+});
+
+test('every Coach job requires an explicit nutrition opt-in before including member totals', () => {
+  const nutrition = { days: [{ date: day(0), kcal: 365, protein: 28, carbs: 40, fat: 9,
+    target: { kcal: 2100, protein: 140 }, mealName: 'private meal title' }],
+    checkin: { trend: 72, expenditure: 2200, note: 'Member check-in' } };
+  for (const kind of ['create', 'review', 'debrief', 'ask', 'adapt']) {
+    const opts = { handle: 'h'.repeat(16), kind, now: NOW, nutrition };
+    for (const share of [undefined, true, { nutrition: false }, { nutrition: 'true' }]) {
+      assert.equal(Object.hasOwn(build({ coach: { share } }, opts), 'nutrition'), false, kind);
+    }
+    const payload = build({ coach: { share: { nutrition: true } } }, opts);
+    assert.deepEqual(payload.nutrition, { days: [{ date: day(0), kcal: 365, protein: 28, carbs: 40,
+      fat: 9, targetKcal: 2100, targetProtein: 140 }], checkin: nutrition.checkin }, kind);
+    assert.equal(JSON.stringify(payload).includes('private meal title'), false);
+  }
 });
 
 test('the payload carries each block only when its switch is on, and never health by default', () => {

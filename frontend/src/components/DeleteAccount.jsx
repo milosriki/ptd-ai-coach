@@ -27,10 +27,12 @@ const errStyle = { color: 'var(--red)', marginTop: 10 }
 export function deleteAccountError(e) {
   switch (e?.data?.code) {
     case 'confirm-name': return t('That is not your account name.')
+    case 'account-conflict': return t('Account support must verify the linked membership before deletion. Visit Account support in Settings.')
     case 'last-admin': return t('You’re the only admin here, and other profiles still use this server. Make someone else an admin first.')
   }
   if (e?.data?.code || e?.status === 429) return passwordError(e)
   if (e?.status == null && e?.name && e.name !== 'TypeError' && e.name !== 'Error') return t('Your passkey could not be confirmed.')
+  if (import.meta.env?.VITE_PTD_COACH === '1') return t('We could not confirm deletion. Try signing in again or contact account support.')
   return t('Couldn’t delete the account. Nothing was removed.')
 }
 
@@ -52,9 +54,9 @@ export function DeleteAccountSheet({ close, exportBackup, exportBackupZip, hasMe
     setStep('confirm')
   }
   const remove = async proof => {
-    await useStore.getState().deleteAccount(typed.trim(), proof)
+    const result = await useStore.getState().deleteAccount(typed.trim(), proof)
     close()
-    useUI.getState().toast(t('Your account is gone. Thanks for every rep.'))
+    useUI.getState().toast(result?.pending ? t('Deletion requested. Your account has been signed out while we finish.') : t('Your account is gone. Thanks for every rep.'))
     done?.()
   }
   // The phone app cannot hold a passkey for your server (its own origin is not the server's), so
@@ -68,6 +70,7 @@ export function DeleteAccountSheet({ close, exportBackup, exportBackupZip, hasMe
     <h3>{t('Delete your account?')}</h3>
     <div className="muted small" style={{ marginBottom: 14, lineHeight: 1.5 }}>
       {t('Your profile, workouts, body weight, photos and videos are deleted from this server for good. There is no undo, and not even your admin can bring them back.')}
+      {import.meta.env?.VITE_PTD_COACH === '1' && <p>{t('Your linked coaching account, meal history and sign-in are also removed. To stop renewal, cancel in Apple Subscriptions or your web billing portal before deleting. Account support in Settings has the steps.')}</p>}
     </div>
     {step === 'name' ? <>
       <div className="small" style={{ marginBottom: 8 }}>{t('Want a copy first? Export a backup. You can import it into openGym anytime.')}</div>

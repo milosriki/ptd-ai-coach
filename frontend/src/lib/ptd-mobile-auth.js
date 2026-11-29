@@ -14,7 +14,7 @@ import { secureGet, secureSet, secureRemove } from './coach-secrets.js'
 
 export const DEFAULT_BRAIN_URL = 'https://my.ptdcoach.ai'
 export const DEFAULT_SERVER_URL = 'https://ptdcoach.ai'
-export const FALLBACK_IOS_PRICE = 'AED 367/month'
+export const FALLBACK_IOS_PRICE = 'App Store price unavailable'
 export const BRAIN_SESSION_KEY = 'ptd_zone_b_session_v1'
 
 export const resolveBrainUrl = config =>
@@ -149,10 +149,10 @@ export async function checkMobileMembership(brainUrl, sessionToken, { fetchFn = 
 let rcConfigured = false
 let rcActiveUserId = null
 
-async function loadPurchasesPlugin(injected) {
-  if (injected) return injected
-  const mod = await import('@revenuecat/purchases-capacitor')
-  return mod.Purchases
+// Capacitor proxies expose an apparent `then` method. Resolve the module (or a plain
+// wrapper for injected clients), never the proxy itself, across a Promise boundary.
+function loadPurchasesModule(injected) {
+  return injected ? { Purchases: injected } : import('@revenuecat/purchases-capacitor')
 }
 
 export function _resetRevenueCatState() {
@@ -163,7 +163,7 @@ export function _resetRevenueCatState() {
 /** Configure RevenueCat 14.2.0 once and always bind the verified Zone B userId via logIn(). */
 export async function initRevenueCat({ apiKey = revenueCatIosKey(), appUserId }, { Purchases: injected } = {}) {
   if (!appUserId) throw Object.assign(new Error('Account ID required before Apple Store setup.'), { code: 'missing_user' })
-  const Purchases = await loadPurchasesPlugin(injected)
+  const { Purchases } = await loadPurchasesModule(injected)
   if (!rcConfigured) {
     if (!apiKey) throw Object.assign(new Error('App Store billing is not configured in this build.'), { code: 'missing_rc_key' })
     await Purchases.configure({ apiKey, appUserID: String(appUserId) })
@@ -176,7 +176,6 @@ export async function initRevenueCat({ apiKey = revenueCatIosKey(), appUserId },
   } else if (typeof Purchases.logIn === 'function') {
     await Purchases.logIn({ appUserID: String(appUserId) })
   }
-  return Purchases
 }
 
 function hasActiveEntitlement(customerInfo) {
@@ -194,20 +193,20 @@ function isUserCancelled(err) {
 
 /** Load the single monthly App Store offering package + localized price string. */
 export async function loadIosOffering({ Purchases: injected } = {}) {
-  const Purchases = await loadPurchasesPlugin(injected)
+  const { Purchases } = await loadPurchasesModule(injected)
   const res = await Purchases.getOfferings()
   const current = res?.current || res?.offerings?.current || null
   const available = Array.isArray(current?.availablePackages) ? current.availablePackages : []
-  const pkg = current?.monthly || available.find(p => p?.packageType === 'MONTHLY') || available[0] || null
+  const pkg = current?.monthly || available.find(p => p?.packageType === 'MONTHLY') || null
   const rawPrice = pkg?.product?.priceString || ''
   const priceLabel = rawPrice ? (rawPrice.includes('/') ? rawPrice : `${rawPrice}/month`) : FALLBACK_IOS_PRICE
-  return { pkg, priceLabel, offering: current }
+  return { pkg: rawPrice ? pkg : null, priceLabel, offering: current }
 }
 
 /** Purchase an iOS StoreKit package via RevenueCat 14.2.0. Cancelled purchase returns `{ cancelled: true }` calmly. */
 export async function purchaseIosPackage(aPackage, { Purchases: injected } = {}) {
   if (!aPackage) throw Object.assign(new Error('App Store subscription offer is not available right now.'), { code: 'no_package' })
-  const Purchases = await loadPurchasesPlugin(injected)
+  const { Purchases } = await loadPurchasesModule(injected)
   try {
     const res = await Purchases.purchasePackage({ aPackage })
     const customerInfo = res?.customerInfo || null
@@ -220,7 +219,7 @@ export async function purchaseIosPackage(aPackage, { Purchases: injected } = {})
 
 /** Restore prior Apple ID App Store purchases via RevenueCat 14.2.0. */
 export async function restoreIosPurchases({ Purchases: injected } = {}) {
-  const Purchases = await loadPurchasesPlugin(injected)
+  const { Purchases } = await loadPurchasesModule(injected)
   const res = await Purchases.restorePurchases()
   const customerInfo = res?.customerInfo || res || null
   return { restored: hasActiveEntitlement(customerInfo), customerInfo }

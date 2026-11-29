@@ -68,7 +68,7 @@ export function runAction(a) {
       return ex ? exerciseDetailSheet(ex) : toast(t('Unknown exercise'))
     }
     case 'import':
-      return import('../lib/routine-library.js').then(m => m.importBundle(a.libraryId)).then(b => {
+      return import('../lib/routine-library.js').then(m => m.importBundle(a.libraryId, { equipment: S.coach?.profile?.equipment })).then(b => {
         if (!b) return toast(t('That plan isn’t in the library any more.'))
         planImportSheet(parsePlan(b, S.unit || 'kg'))
       }).catch(() => toast(t('That plan isn’t in the library any more.')))

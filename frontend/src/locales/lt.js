@@ -5632,6 +5632,7 @@ export default {
   "Choose what it may read, and whether it may search the web": "Pasirink, ką jis gali skaityti ir ar gali ieškoti internete",
   "Claude, with an API key": "Claude su API raktu",
   "Code from OpenRouter": "Kodas iš OpenRouter",
+  "Share up to 14 days of calorie and macro totals, targets and your nutrition check-in with the Coach’s AI provider.": "Bendrink su trenerio DI paslaugos teikėju iki 14 dienų kalorijų ir makroelementų suvestines, savo tikslus ir mitybos įsivertinimą.",
   "Daily check-ins, sleep, resting heart rate, HRV and steps from your phone, and blood pressure. Off until you switch it on.": "Kasdieniai įrašai, miegas, ramybės pulsas, HRV ir žingsniai iš telefono bei kraujospūdis. Išjungta, kol neįjungsi.",
   "Estimated one-rep maxes of your main lifts over the last twelve weeks.": "Tavo pagrindinių pratimų apskaičiuotas vieno kartojimo maksimumas per dvylika savaičių.",
   "Find it for me": "Surask už mane",

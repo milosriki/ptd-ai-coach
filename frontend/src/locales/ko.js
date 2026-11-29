@@ -5636,6 +5636,7 @@ export default {
   "Choose what it may read, and whether it may search the web": "읽을 수 있는 내용과 웹 검색 여부를 고르세요",
   "Claude, with an API key": "Claude, API 키로",
   "Code from OpenRouter": "OpenRouter 코드",
+  "Share up to 14 days of calorie and macro totals, targets and your nutrition check-in with the Coach’s AI provider.": "코치의 AI 제공업체에 최대 14일간의 칼로리 및 주요 영양소 합계, 목표, 영양 체크인 내용을 공유합니다.",
   "Daily check-ins, sleep, resting heart rate, HRV and steps from your phone, and blood pressure. Off until you switch it on.": "매일 체크인, 수면, 안정 시 심박수, HRV, 휴대폰 걸음 수, 혈압. 켜기 전까지 꺼져 있어요.",
   "Estimated one-rep maxes of your main lifts over the last twelve weeks.": "지난 12주 동안 주요 운동의 추정 1RM.",
   "Find it for me": "찾아 줘",

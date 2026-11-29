@@ -8,6 +8,7 @@
 import { useEffect, useState, useCallback, useRef } from 'react'
 import { api } from './api.js'
 import { DEMO } from './demo.js'
+import { ptdMember } from './ptd-member.js'
 import { MOBILE } from './mobile.js'
 import { t, tn, getLang } from './i18n.js'
 import { useStore } from '../store/useStore.js'
@@ -35,7 +36,10 @@ const S = () => useStore.getState().S
 // like the web app does; nothing on the web or demo builds reaches this.
 let localMod = null
 export const isPtdCoachBuild = () => import.meta.env?.VITE_PTD_COACH === '1'
-const LOCAL = () => MOBILE && !isPtdCoachBuild() && useStore.getState().coachLocal?.mode === 'byok'
+const LOCAL = () => {
+  const st = useStore.getState()
+  return MOBILE && !isPtdCoachBuild() && !ptdMember(st.config, st.user) && st.coachLocal?.mode === 'byok'
+}
 const local = async () => {
   if (!localMod) {
     localMod = await import('./coach-local.js')
@@ -82,7 +86,11 @@ export async function ensureAiConsent() {
   if (await askAiConsent(target)) { await allowAi(target); return true }
   throw Object.assign(new Error(t('Okay, nothing was sent.')), { code: 'declined', quiet: true, data: { code: 'declined' } })
 }
-const asked = fn => async (...a) => { await ensureAiConsent(); return fn(...a) }
+const asked = fn => async (...a) => {
+  await ensureAiConsent()
+  if (!DEMO && !LOCAL()) await syncMemberState()
+  return fn(...a)
+}
 
 export const coachStatus = async () => DEMO ? (await demo()).demoStatus() : LOCAL() ? (await local()).localStatus() : api('/api/coach/status')
 // The phone's vitals (sleep, heart rate, HRV, steps) go along only when the person shares health
@@ -97,11 +105,34 @@ async function vitalsForCoach(st) {
 }
 const _requestReview = async note => DEMO ? (await demo()).demoReview(S()) : LOCAL() ? (await local()).localReview(S(), note, await vitalsForCoach(S())) : api('/api/coach/review', { method: 'POST', body: JSON.stringify({ note: note || '', lang: getLang(), vitals: await vitalsForCoach(S()) }) })
 export const requestReview = (...a) => asked(_requestReview)(...a).then(track)
-const _requestPlan = async intake => DEMO ? (await demo()).demoPlan(S(), intake) : LOCAL() ? (await local()).localPlan(S(), intake) : api('/api/coach/plan', { method: 'POST', body: JSON.stringify({ intake, lang: getLang() }) })
+// Consent choices and workouts are written locally first. Every member-initiated job must
+// see the saved choices, including a switch turned off immediately before asking the Coach.
+async function syncMemberState() {
+  const { config, user, syncNow } = useStore.getState()
+  if (!ptdMember(config, user)) return false
+  const result = await syncNow()
+  if (useStore.getState().user?.id !== user.id || result?.status !== 'ok') {
+    throw new Error(t('Your changes are saved on this device. Sync and try again.'))
+  }
+  return true
+}
+const _requestPlan = async intake => {
+  if (DEMO) return (await demo()).demoPlan(S(), intake)
+  if (LOCAL()) return (await local()).localPlan(S(), intake)
+  return api('/api/coach/plan', { method: 'POST', body: JSON.stringify({ intake, lang: getLang() }) })
+}
 export const requestPlan = (...a) => asked(_requestPlan)(...a).then(track)
 const _refinePlan = async text => DEMO ? (await demo()).demoRefine(S()) : LOCAL() ? (await local()).localRefine(S(), text) : api('/api/coach/plan', { method: 'POST', body: JSON.stringify({ refine: text, lang: getLang() }) })
 export const refinePlan = (...a) => asked(_refinePlan)(...a).then(track)
-const _requestDebrief = async workoutId => DEMO ? (await demo()).demoDebrief(S(), workoutId) : LOCAL() ? (await local()).localDebrief(S(), workoutId) : api('/api/coach/debrief', { method: 'POST', body: JSON.stringify({ workoutId: workoutId || null, lang: getLang() }) })
+const _requestDebrief = async workoutId => {
+  if (DEMO) return (await demo()).demoDebrief(S(), workoutId)
+  if (LOCAL()) return (await local()).localDebrief(S(), workoutId)
+  const { config, user } = useStore.getState()
+  const member = ptdMember(config, user)
+  return api('/api/coach/debrief', { method: 'POST', body: JSON.stringify({
+    workoutId: workoutId || null, ...(member && workoutId ? { exactWorkout: true } : {}), lang: getLang()
+  }) })
+}
 export const requestDebrief = (...a) => asked(_requestDebrief)(...a).then(track)
 // A question in the chat, answered in words (the `ask` job). The session running here goes along
 // (lib/coach-context.js): the server never holds it.

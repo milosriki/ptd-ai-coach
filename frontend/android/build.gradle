@@ -9,6 +9,10 @@ buildscript {
     }
     dependencies {
         classpath 'com.android.tools.build:gradle:8.13.0'
+        // F-Droid/offline and ordinary CI do not require a Firebase project.
+        if (['playRelease', 'playDebug'].any { file("app/src/${it}/google-services.json").isFile() }) {
+            classpath 'com.google.gms:google-services:4.6.0'
+        }
         // Kotlin, Compose and kotlinx.serialization for the Wear OS module (wear/) only; app/ stays
         // Java and builds exactly as before.
         classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:$wear_kotlin_version"

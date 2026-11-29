@@ -239,7 +239,7 @@ test('a debrief is enqueued as its own kind, and the cohort routes gate on the a
   assert.equal(alone.body.sharing, true);
   assert.equal(alone.body.people, 1);
 
-  const r = await call('POST /api/coach/debrief', { workoutId: 'w1' });
+  const r = await call('POST /api/coach/debrief', { workoutId: 'w1', exactWorkout: true });
   assert.equal(r.status, 202);
   assert.equal(jobs.status('admin-1').job.kind, 'debrief');
   const until = Date.now() + 15000;
@@ -252,8 +252,15 @@ test('a debrief is enqueued as its own kind, and the cohort routes gate on the a
   assert.ok(Array.isArray(s.pending.nextTime) && s.pending.nextTime.length);
   assert.equal('changes' in s.pending, false);
 
-  // A profile with nothing logged cannot be debriefed.
+  // A just-saved member workout must be read by its ID, even if a different workout exists.
   jobs.resolvePending('admin-1', { accepted: ['debrief'] });
+  const missing = await call('POST /api/coach/debrief', { workoutId: 'missing', exactWorkout: true });
+  assert.equal(missing.status, 202);
+  while (jobs.status('admin-1').job && Date.now() < until) await new Promise(res => setTimeout(res, 25));
+  assert.equal(jobs.status('admin-1').last.errorClass, 'noworkout');
+  assert.equal(jobs.status('admin-1').pending, null);
+
+  // A profile with nothing logged cannot be debriefed.
   writeState(process.env.DATA_DIR, 'admin-1', sampleState({ workouts: [] }));
   await call('POST /api/coach/debrief', {});
   while (jobs.status('admin-1').job && Date.now() < until) await new Promise(res => setTimeout(res, 25));

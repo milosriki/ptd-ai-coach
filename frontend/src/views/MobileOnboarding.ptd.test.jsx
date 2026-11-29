@@ -118,16 +118,23 @@ describe('PTD Auth-First MobileOnboarding (iOS dual-door, Android sign-in-only) 
       return { ok: false, status: 404, json: async () => ({}) }
     })
 
-    const monthlyPkg = { identifier: '$rc_monthly', packageType: 'MONTHLY', product: { priceString: 'AED 367.00' } }
-    const Purchases = {
+    const monthlyPkg = { identifier: '$rc_monthly', packageType: 'MONTHLY', product: { priceString: 'AED 369.00' } }
+    const Purchases = new Proxy({
       configure: vi.fn(async () => {}),
       logIn: vi.fn(async () => ({ customerInfo: { entitlements: { active: {} } } })),
-      getOfferings: vi.fn(async () => ({ current: { monthly: monthlyPkg, availablePackages: [monthlyPkg] } })),
+      getOfferings: vi.fn(async () => ({ current: { monthly: monthlyPkg, availablePackages: [monthlyPkg] } }))
+        .mockResolvedValueOnce({ current: { availablePackages: [{ packageType: 'ANNUAL', product: { priceString: 'AED 999' } }] } }),
       restorePurchases: vi.fn(async () => ({ customerInfo: { entitlements: { active: {} } } })),
       purchasePackage: vi.fn()
         .mockRejectedValueOnce(Object.assign(new Error('User cancelled'), { userCancelled: true }))
         .mockResolvedValueOnce({ customerInfo: { entitlements: { active: { ptd_coach: { isActive: true } } } } }),
-    }
+    }, {
+      get(target, prop) {
+        // A real Capacitor plugin synthesizes native methods for arbitrary property reads.
+        if (prop === 'then') throw new Error('The RevenueCat plugin escaped into a Promise')
+        return target[prop]
+      },
+    })
 
     await act(async () => {
       root.render(<MobileOnboarding platformOverride="ios" authDeps={{ fetchFn, Purchases, sleep: async () => {} }} />)
@@ -143,7 +150,11 @@ describe('PTD Auth-First MobileOnboarding (iOS dual-door, Android sign-in-only) 
 
     expect(Purchases.logIn).toHaveBeenCalledWith({ appUserID: 'usr_ios_1' })
     expect(host.textContent).toContain('Your PTD AI Coach membership')
-    expect(host.textContent).toContain('AED 367.00/month')
+    expect(findBtn('Subscribe')).toBeUndefined()
+    expect(host.textContent).toContain('App Store price unavailable')
+    await clickAndFlush(findBtn('Retry App Store price'))
+    expect(Purchases.purchasePackage).not.toHaveBeenCalled()
+    expect(host.textContent).toContain('AED 369.00/month')
     expect(host.textContent).toContain('automatically renews monthly')
     expect(findBtn('Subscribe')).toBeTruthy()
     expect(findBtn('Restore Purchases')).toBeTruthy()

@@ -1,6 +1,7 @@
 import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { DEMO } from './lib/demo.js'
 import { useDailyWebdav } from './lib/use-daily-webdav.js'
+import { offerMemberIntake, ptdMember } from './lib/ptd-member.js'
 import { offlineBuild } from './lib/build-caps.js'
 import { hideBoot } from './lib/boot.js'
 import { HashRouter, Routes, Route, Navigate, useNavigate, useLocation, useNavigationType } from 'react-router-dom'
@@ -281,7 +282,7 @@ function Shell() {
     let stop = null, gone = false
     startNativePush({ nav: navigate, config }).then(fn => { if (gone) fn(); else stop = fn }).catch(() => {})
     return () => { gone = true; stop?.() }
-  }, [user?.id, ready, needsMobileOnboarding, config?.brainUrl, navigate])
+  }, [user?.id, ready, needsMobileOnboarding, config?.brainUrl, config?.remoteMissedWorkout, navigate])
   // Opened from a device-link QR code (#95): once boot knows who is here, the sheet that redeems
   // it opens by itself — over the sign-in screen, or over the app for a guest or a signed-in
   // browser. Once per visit; closed, the code stays for the sign-in screen's own button.
@@ -376,7 +377,8 @@ function Shell() {
   }, [inWorkout])
   // The chat owns the bottom of the screen as well: its composer sits where the tabs would be.
   // The first-launch card has no tabs either: they changed the route behind it.
-  const noTabs = inWorkout || loc.pathname === '/coach' || needsMobileOnboarding || permSteps
+  const member = ptdMember(config, user)
+  const noTabs = inWorkout || loc.pathname === '/coach' || (member && loc.pathname === '/coach/intake') || needsMobileOnboarding || permSteps
 
   const authed = user || isGuest
   // The first setup is through (sign-in or "Use on this device", and the phone's permission
@@ -392,7 +394,21 @@ function Shell() {
   useNfcTagLinks(setupDone)
   // A friend's routine link (components/RoutineShare.jsx): the same wait for the setup.
   useRoutineLinks(setupDone)
-  useTourOffer(setupDone, loadTour)
+  const intakeSeen = useRef(null)
+  const memberKey = user?.id ?? user?.uid ?? null
+  useEffect(() => {
+    if (!member) intakeSeen.current = null
+    else if (loc.pathname === '/coach/intake') intakeSeen.current = memberKey
+  }, [loc.pathname, memberKey, member])
+  // Older tour presets could leave the member's Coach disabled on every device.
+  useEffect(() => {
+    if (member && setupDone && S.modules?.coach === false)
+      useStore.getState().update(s => { s.modules = { ...s.modules, coach: true } })
+  }, [member, setupDone, S.modules?.coach])
+  const syncHeld = useStore(s => !!s.sync?.held)
+  const firstIntake = member && setupDone && !syncHeld && memberKey != null && intakeSeen.current !== memberKey &&
+    config?.coach?.enabled && offerMemberIntake(S)
+  useTourOffer(setupDone && !member, loadTour)
   // The boot screen in index.html covers the start; it goes once there is something to show.
   useEffect(() => { if (ready || authed) hideBoot() }, [ready, authed])
   if (!ready && !authed) return (
@@ -403,9 +419,10 @@ function Shell() {
     </div>
   )
 
+  const coachOn = member || isOn(S, 'coach')
   const view = l => (!authed ? <Login /> : needsMobileOnboarding ? <MobileOnboarding /> : permSteps ? <PermissionSteps /> : (
     <Routes location={l}>
-      <Route path="/home" element={<Home />} />
+      <Route path="/home" element={firstIntake && !preview ? <Navigate to="/coach/intake" replace /> : <Home />} />
       {/* A module switched off (Settings → Modules, lib/modules.js) takes its screens with it: the
           route falls through to the catch-all redirect below. The data stays where it is. */}
       {isOn(S, 'checkin') && <Route path="/checkin" element={<CheckIn />} />}
@@ -433,10 +450,10 @@ function Shell() {
       {/* The Coach screens gate themselves on the instance config; the routes exist whenever the
           AI Coach module is on, so a deep link from a notification lands somewhere sane rather
           than on the catch-all. With the module off, Home is the sane place. */}
-      {isOn(S, 'coach') && <Route path="/coach" element={<CoachChat />} />}
-      {isOn(S, 'coach') && <Route path="/coach/intake" element={<CoachIntake />} />}
-      {isOn(S, 'coach') && <Route path="/coach/proposal" element={<Navigate to="/coach" replace />} />}
-      {isOn(S, 'coach') && <Route path="/coach/setup" element={<CoachSetup />} />}
+      {coachOn && <Route path="/coach" element={<CoachChat />} />}
+      {coachOn && <Route path="/coach/intake" element={ready ? <CoachIntake key={memberKey} /> : null} />}
+      {coachOn && <Route path="/coach/proposal" element={<Navigate to="/coach" replace />} />}
+      {coachOn && <Route path="/coach/setup" element={member ? <Navigate to="/coach" replace /> : <CoachSetup />} />}
       {/* Until boot has asked /api/me, the cached user may be from before an admin grant (or there is
           none yet): a reload on /admin waits for the answer instead of bouncing to Home. */}
       <Route path="/admin" element={user?.admin ? <Admin /> : ready ? <Navigate to="/home" replace /> : null} />

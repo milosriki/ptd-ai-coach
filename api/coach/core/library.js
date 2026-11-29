@@ -6,6 +6,7 @@
  * needs an import attribute, and this file has to load under both without either knowing.
  */
 import { EXERCISES, TIER_STARTS } from './library-data.js';
+import { coachInventory, floorOnly, supportsAvailable } from './coach-equipment.js';
 
 export const LIBRARY = EXERCISES;
 export const LIB_BY_ID = new Map(LIBRARY.map(e => [e.id, e]));
@@ -16,16 +17,20 @@ const TIER_OF = new Map(LIBRARY.map((e, i) => [e.id, i < (TIER_STARTS?.[0] ?? In
 export const libraryHas = id => LIB_BY_ID.has(id);
 export const libraryName = id => LIB_BY_ID.get(id)?.n || null;
 
-/* Whether the person's equipment covers a catalogue exercise. Body weight is never gated, the
-   same rule the app's own equipment profiles follow (frontend lib/equipment.js), and an id the
-   catalogue does not hold (one of their own exercises) is theirs to judge, not ours. No
-   equipment stated means the whole catalogue. */
-const ALWAYS_AVAILABLE = 'body weight';
+/* No inventory means unrestricted. Body weight supplies resistance, but some catalogue
+   exercises still need a bench, a station or another support. */
 export function equipmentAllows(equipment, id) {
-  const wanted = (equipment || []).map(x => String(x).toLowerCase());
-  if (!wanted.length) return true;
-  const eq = (LIB_BY_ID.get(id)?.eq || '').toLowerCase();
-  return !eq || eq === ALWAYS_AVAILABLE || wanted.includes(eq);
+  const items = equipment instanceof Set ? equipment : coachInventory(equipment);
+  const e = LIB_BY_ID.get(id);
+  return supportsAvailable(items, e) && (!items.size || !e || e.eq === 'body weight' || items.has(e.eq));
+}
+
+// Current and historical exercises remain available as review targets. Newly prescribed
+// exercises must fit the stated kit even if an older client offered them to the model.
+export function canPrescribe(ctx, id) {
+  return equipmentAllows(ctx.equipment, id)
+    && !(ctx.noDumbbells && isDumbbellLift(id))
+    && machineAllows(ctx.machines, id);
 }
 
 /* The machines the gym has (#923, frontend lib/machine-kinds.js): an equipment profile may list
@@ -198,33 +203,27 @@ function laneOrder(entries, muscles) {
    something to swap in (#829). It can take the slice past `max`, never past MAX_LIBRARY unless
    `keep` alone does. */
 export function librarySlice(S, equipment, { keep = [], max = MAX_LIBRARY, focus = [], fresh = 0 } = {}) {
-  const wanted = (equipment || []).map(x => String(x).toLowerCase());
+  const wanted = coachInventory(equipment);
   // A custom exercise's name and body part are whatever the person typed, and its id is
   // whatever the client wrote; all three ride into every prompt. Cut to the bounds payload.js
   // gives every other name (NAME_MAX, 80) and id (ID_MAX, 64); a non-string reads as absent.
   const cut = (v, n) => (typeof v === 'string' ? v.slice(0, n) : undefined);
-  const customs = (Array.isArray(S.customEx) ? S.customEx : [])
+  const customs = (!floorOnly(wanted) && Array.isArray(S.customEx) ? S.customEx : [])
     .filter(c => c && typeof c === 'object' && typeof c.id === 'string' && c.id)
     .map(c => ({ id: cut(c.id, 64), n: cut(c.n, 80), bp: cut(c.bp, 40), tg: null, eq: 'custom', custom: true }));
-  // No equipment stated (or "everything") ⇒ the whole catalogue. Filtering to nothing would
-  // leave the Coach unable to propose anything at all, which is a worse failure than a
-  // slightly larger payload.
   const noDumbbells = ownsNoDumbbells(S);
   const machines = gymMachines(S);
   const bench = benchKind(S);
-  const filtered = (wanted.length ? LIBRARY.filter(e => equipmentAllows(wanted, e.id)) : LIBRARY)
+  const filtered = (wanted.size ? LIBRARY.filter(e => equipmentAllows(wanted, e.id)) : LIBRARY)
     .filter(e => (!noDumbbells || !isDumbbellLift(e.id)) && machineAllows(machines, e.id) && benchAllows(bench, e.id));
-  const equipped = filtered.length ? filtered : LIBRARY;
-  // Same reasoning as the equipment fallback: a filter that removed everything is not a filter
-  // worth honouring. Someone whose only kit reaches nothing but stretches gets the stretches.
-  const lifts = equipped.filter(e => !isStretch(e));
-  const base = lifts.length ? lifts : equipped;
+  const lifts = filtered.filter(e => !isStretch(e));
+  const base = lifts.length ? lifts : filtered;
 
-  const pinned = new Set(keep.filter(id => LIB_BY_ID.has(id)));
+  const pinned = new Set(keep.filter(id => LIB_BY_ID.has(id) && equipmentAllows(wanted, id)));
   const out = [];
   const taken = new Set();
   const add = e => { if (!taken.has(e.id)) { taken.add(e.id); out.push(e); } };
-  // What the user already trains comes first, filter or no filter.
+  // Preserve the current training context when its supports are available.
   for (const id of pinned) add(LIB_BY_ID.get(id));
   const limit = Math.max(max, Math.min(out.length + Math.max(0, fresh | 0), MAX_LIBRARY));
   const named = focusOf(...(Array.isArray(focus) ? focus : [focus]));
@@ -268,7 +267,7 @@ export function librarySlice(S, equipment, { keep = [], max = MAX_LIBRARY, focus
    Small on purpose: a swap picks one of a few dozen, and the answer has to arrive mid-set. */
 export function swapSlice(S, equipment, exId, { keep = [], max = 36 } = {}) {
   const focus = LIB_BY_ID.get(exId);
-  const wanted = (equipment || []).map(x => String(x).toLowerCase());
+  const wanted = coachInventory(equipment);
   const noDumbbells = ownsNoDumbbells(S);
   const machines = gymMachines(S);
   const bench = benchKind(S);
@@ -276,7 +275,7 @@ export function swapSlice(S, equipment, exId, { keep = [], max = 36 } = {}) {
   const out = [];
   const taken = new Set();
   const add = e => { if (e && !taken.has(e.id) && out.length < max) { taken.add(e.id); out.push(e); } };
-  for (const id of keep) add(LIB_BY_ID.get(id));
+  for (const id of keep) if (equipmentAllows(wanted, id)) add(LIB_BY_ID.get(id));
   if (focus) {
     const same = LIBRARY.filter(e => e.tg === focus.tg && fits(e));
     // Spread over the kinds of equipment, so the slice is not twelve cable variations of one press.
@@ -289,7 +288,7 @@ export function swapSlice(S, equipment, exId, { keep = [], max = 36 } = {}) {
     }
     for (const e of laneOrder(LIBRARY.filter(x => x.bp === focus.bp && x.tg !== focus.tg && fits(x)), new Set())) add(e);
   }
-  const customs = (Array.isArray(S?.customEx) ? S.customEx : [])
+  const customs = (!floorOnly(wanted) && Array.isArray(S?.customEx) ? S.customEx : [])
     .filter(c => c && typeof c === 'object' && typeof c.id === 'string' && c.id)
     .slice(0, 10)
     .map(c => ({ id: c.id.slice(0, 64), n: typeof c.n === 'string' ? c.n.slice(0, 80) : undefined, bp: typeof c.bp === 'string' ? c.bp.slice(0, 40) : undefined, custom: true }));

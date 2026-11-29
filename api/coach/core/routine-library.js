@@ -6,7 +6,8 @@
  * field, and only catalogue exercise ids survive, so whatever an index says, an import is a plan
  * the app can run. Searching is plain word matching: small, deterministic, the same on every
  * runtime, and it only decides which few entries the model gets to see. */
-import { LIB_BY_ID } from './library.js';
+import { equipmentAllows, LIB_BY_ID } from './library.js';
+import { statesFloorOnly } from './coach-equipment.js';
 import { STARTER_PLANS } from './starter-plans.js';
 
 export const FORMAT = 'opengym-routines';
@@ -127,6 +128,20 @@ const WORDS = s => (String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toL
 const BODYWEIGHT = /\b(body ?weight|calisthenics?|no equipment|without equipment|at home|home workout|eigengewicht|ohne gerate|sans materiel|poids du corps|peso corporal|peso corporeo|senza attrezzi|sin equipo|sem equipamento|pull[- ]?up bar|klimmzugstange)\b/i;
 export const asksForBodyweight = text => BODYWEIGHT.test(String(text || '').normalize('NFD').replace(/[̀-ͯ]/g, ''));
 
+// Preserve explicitly named supports in bodyweight requests. Being at home on its own
+// says nothing about the person's kit; a saved home gym can include real weights.
+export function questionEquipment(text, equipment = []) {
+  if (statesFloorOnly(text) && !/\b(?:pull[- ]?(?:up )?bar|parallel bars|dip bars)\b/i.test(text)) return ['body weight'];
+  if (!asksForBodyweight(text)) return equipment;
+  const note = String(text || '').toLowerCase();
+  if (/\b(at home|home workout)\b/.test(note) && !asksForBodyweight(note.replace(/\b(at home|home workout)\b/g, ''))) return equipment;
+  if (/\b(no equipment|without equipment|floor only)\b/.test(note)) return ['body weight'];
+  const supports = [];
+  if (/\b(pull[- ]?(?:up )?bar|chin[- ]?up bar|klimmzugstange)\b/.test(note)) supports.push('pull-up bar');
+  if (/\b(parallel bars|dip (?:bars|station))\b/.test(note)) supports.push('parallel bars');
+  return ['body weight', ...supports];
+}
+
 /**
  * The few entries worth showing the model for this question: word overlap with the title, split,
  * goal and description, a plan that fits the person's equipment first. `equipment` empty means
@@ -135,10 +150,11 @@ export const asksForBodyweight = text => BODYWEIGHT.test(String(text || '').norm
 export function searchRoutines(entries, { text = '', equipment = [], limit = 6 } = {}) {
   const q = new Set(WORDS(text).filter(w => w.length > 2));
   const bw = asksForBodyweight(text);
-  const have = new Set((equipment || []).map(e => String(e).toLowerCase()));
+  const inventory = questionEquipment(text, equipment);
+  const have = new Set((inventory || []).map(e => String(e).toLowerCase()));
   const scored = [];
   for (const e of entries || []) {
-    if (bw && e.equipment.length) continue;
+    if (inventory.length && e.sessions.some(session => session.exercises.some(x => !equipmentAllows(inventory, x.id)))) continue;
     const fits = !have.size || e.equipment.every(x => have.has(x));
     const hay = new Set(WORDS([e.title, e.split, e.goal, e.level, e.description, ...e.equipment].join(' ')));
     let score = 0;

@@ -19,12 +19,13 @@ import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import { t, tn } from '../lib/i18n.js'
 import { fmtDate, fmtNum, fmtChatTimestamp, todayISO, DAYS, weekOrder, weekStartOf, isoOf } from '../lib/format.js'
-import { exLine, lastBW } from '../lib/history.js'
+import { effectiveRoutineIds, exLine, nextTrainingDay } from '../lib/history.js'
 import { speedUnitOf } from '../lib/speed.js'
 import { DEMO } from '../lib/demo.js'
 import { MOBILE } from '../lib/mobile.js'
 import { api } from '../lib/api.js'
 import { scheduleModeOf } from '../lib/rotation.js'
+import { previewSheet, startOrPreview } from '../components/StartSheets.jsx'
 import ChatInput from '../components/ChatInput.jsx'
 import {
   coachAvailable, hasConsent, emptyCoach, appendChat, recordTiming, estimateMs, profileLines,
@@ -35,7 +36,7 @@ import { AdaptProposal, adaptTitle } from '../components/WorkoutCoachSheet.jsx'
 import { insightsFor, sessionInsights } from '../lib/coach-insights.js'
 import { useCoachStatus, requestReview, requestDebrief, requestPlan, refinePlan, askCoach, resolvePending, cohortStats, setCohortShare, jobErrorText, awaitedJob, settleAwaited, JOB_ERRORS, ensureAiConsent, isDeclined } from '../lib/coach-api.js'
 import { voiceSupported, ttsSupported, startDictation, stopDictation, cancelDictation, speakText, stopSpeaking } from '../lib/coach-voice.js'
-import { loadLink, onNutritionChange, daysIn, nutritionSummary, FRESH_MS } from '../lib/sister-nutrition.js'
+import { useCoachNutritionLine } from '../lib/use-coach-nutrition-line.js'
 import { AiConsentSection } from '../components/CoachConsentSheet.jsx'
 import { ActionCards, Sources } from '../components/CoachActions.jsx'
 import { CoachSeesSection } from '../components/CoachSees.jsx'
@@ -60,22 +61,6 @@ const REPORT_REASONS = [
   { value: 'off_topic', label: 'Off-topic' },
   { value: 'other', label: 'Other' },
 ]
-
-function syncedNutritionLine(link, S) {
-  if (!link || !(link.at > Date.now() - Math.max(FRESH_MS, 24 * 3600e3))) return null
-  const to = todayISO()
-  const fromDate = new Date()
-  fromDate.setDate(fromDate.getDate() - 13)
-  const from = isoOf(fromDate)
-  const sum = nutritionSummary(daysIn(link, from, to), { from, to })
-  if (!sum || (sum.kcal == null && sum.protein == null)) return null
-  const parts = []
-  if (sum.kcal != null) parts.push(`${fmtNum(sum.kcal)} kcal`)
-  if (sum.protein != null) parts.push(`${fmtNum(sum.protein)}g P avg`)
-  const bw = lastBW(S)
-  if (bw?.w != null) parts.push(`${fmtNum(bw.w)} ${S?.unit || 'kg'}`)
-  return parts.length ? `Synced: ${parts.join(' · ')}` : null
-}
 
 function summarizePending(p) {
   if (!p) return ''
@@ -128,13 +113,12 @@ export default function CoachChat() {
   const [micDenied, setMicDenied] = useState(false)
   const [speakingId, setSpeakingId] = useState(null)
   const [flaggedIds, setFlaggedIds] = useState(() => new Set())
-  const [nutLink, setNutLink] = useState(() => loadLink())
+  const nutritionSub = useCoachNutritionLine(S, config, user)
   const draftBeforeListen = useRef('')
   const endRef = useRef(null)
   const prevJob = useRef(null)
   const coachMode = coachLocal?.mode
 
-  useEffect(() => onNutritionChange(setNutLink), [])
   useEffect(() => () => {
     stopSpeaking()
     cancelDictation()
@@ -264,7 +248,7 @@ export default function CoachChat() {
   </div>)
 
   const showHistory = () => openSheet(close => <HistorySheet S={S} close={close} openSheet={openSheet} />)
-  const showCohort = () => openSheet(() => <CohortSheet S={S} update={update} toast={toast} />)
+  const showCohort = () => openSheet(() => <CohortSheet S={S} toast={toast} />)
 
   const idle = !job && !pending
   const menu = () => openSheet(close => <div className="chat-menu">
@@ -303,7 +287,6 @@ export default function CoachChat() {
   const voiceOptionA = config?.coach?.voiceOptionA !== false
   const canMic = voiceOptionA && voiceSupported()
   const canListen = voiceOptionA && ttsSupported()
-  const nutritionSub = syncedNutritionLine(nutLink, S)
 
   const handleStartMic = async () => {
     if (listening || busy || job || !canMic) return
@@ -664,6 +647,24 @@ function Bubble({ role, kind, at, outputId, speakText: speakable, messageId = ''
   </div>
 }
 
+function NextPlanWorkout({ entry, S }) {
+  const nav = useNavigate()
+  const ids = (entry.routineIds || []).filter(id => S.routines.some(r => r.id === id && r.ex?.length))
+  if (!ids.length || S.coach.log.filter(e => e.kind === 'create' && !e.dismissed).at(-1)?.id !== entry.id) return null
+  if (S.active) return <Button onClick={() => nav('/workout')}>{t('Resume workout')}</Button>
+  const today = todayISO()
+  const finished = (S.workouts || []).filter(w => w.d === today).flatMap(w => w.routineIds || [w.routineId])
+  const due = entry.scheduled ? effectiveRoutineIds(S, today).filter(id => ids.includes(id) && !finished.includes(id)) : []
+  const next = entry.scheduled && !due.length ? nextTrainingDay(S, today) : null
+  const upcoming = next?.routines.map(r => r.id).filter(id => ids.includes(id)) || []
+  const sessionIds = due.length ? due : upcoming.length ? upcoming : !entry.scheduled ? [ids[0]] : []
+  if (!sessionIds.length) return <Button onClick={() => nav('/plan')}>{t('Your plan')}</Button>
+  const name = sessionIds.map(id => S.routines.find(r => r.id === id).name).join(' + ')
+  return <Button variant="tinted" icon="play" onClick={() => due.length ? startOrPreview(sessionIds) : previewSheet(sessionIds)}>
+    {due.length ? t('Start {0}', name) : upcoming.length ? t('Preview {0} · {1}', name, fmtDate(next.iso, true)) : t('Preview {0}', name)}
+  </Button>
+}
+
 function Message({ m, S, profile, openSheet, actions }) {
   if (m.kind === 'intake') {
     const lines = profileLines(profile)
@@ -678,6 +679,7 @@ function Message({ m, S, profile, openSheet, actions }) {
     return <div className="msg coach" style={entry ? { maxWidth: '100%', width: '100%' } : undefined}>
       {!!m.text && <div className="bub">{m.text}</div>}
       {entry && <Recap entry={entry} S={S} openSheet={openSheet} />}
+      {entry?.kind === 'create' && !entry.dismissed && <NextPlanWorkout entry={entry} S={S} />}
       <OutputMeta
         outputId={`msg:${m.id}`}
         at={m.at}
@@ -764,19 +766,21 @@ function PlanCard({ p, S, update, toast, nav, refresh, actions }) {
     try {
       let n = 0
       update(s => {
+        if (s.coach?.log?.some(entry => entry.kind === 'create' && entry.proposalId === p.id && !entry.dismissed)) return
         const res = applyCreatedPlan(s, p, { schedule: schedule && canSchedule })
-        n = res?.routines?.length || b.routines.length
+        n = res.routines
         appendChat(s, { role: 'coach', kind: 'applied', ref: res.logId, text: res.rotation
-          ? t('Imported! {0} routines are in your plan and your rotation starts over with them. See you at the next session.', n)
+          ? tn('Your routine is saved and your rotation starts with it.', 'Imported! {0} routines are in your plan and your rotation starts over with them. See you at the next session.', n)
           : schedule && canSchedule
-          ? t('Imported! {0} routines are in your plan and your week is set. See you at the next session.', n)
-          : t('Imported! {0} routines are in your plan. Your week is unchanged; schedule them whenever you like.', n) })
+          ? tn('Your routine is saved and your week is set.', 'Imported! {0} routines are in your plan and your week is set. See you at the next session.', n)
+          : tn('Your routine is saved. You can schedule it in Plan.', 'Imported! {0} routines are in your plan. Your week is unchanged; schedule them whenever you like.', n) })
       })
-      resolvePending({ accepted: ['plan'] }).catch(() => {})
-      toast(t('Your plan is live'))
-      refresh()
+      resolvePending({ accepted: ['plan'] }).catch(() => toast(t('Your plan is saved. Tap again to confirm it with the Coach.'))).finally(refresh)
+      if (n) toast(t('Your plan is live'))
     } catch (e) { toast(e.message || t('That proposal can’t be read.')) }
   }
+  const imported = !!S.coach?.log?.some(entry => entry.kind === 'create' && entry.proposalId === p.id && !entry.dismissed)
+  if (imported) return <Button onClick={accept}>{t('Confirm saved plan')}</Button>
   const discard = () => confirmSheet({
     title: t('Discard this plan?'), message: t('Nothing is saved, and you can ask again anytime.'),
     confirmText: t('Discard'), danger: true,
@@ -1191,14 +1195,14 @@ function HistorySheet({ S, close, openSheet }) {
  * sharing, nothing that identifies anyone. The admin turns it on for the instance; each person
  * turns it on for themselves; a person who does not share sees nothing either.
  */
-function CohortSheet({ S, update, toast }) {
+function CohortSheet({ S, toast }) {
   const [d, setD] = useState(null)
   const [busy, setBusy] = useState(false)
   const load = () => cohortStats().then(setD).catch(e => { toast(e.message || t('Could not load')); setD({ ok: false }) })
   useEffect(() => { load() }, [])
   const share = async v => {
     setBusy(true)
-    try { await setCohortShare(v); update(s => { (s.coach = s.coach || emptyCoach()).share = v }); await load() }
+    try { await setCohortShare(v); await load() }
     catch (e) { toast(e.message || t('Could not save')) }
     setBusy(false)
   }

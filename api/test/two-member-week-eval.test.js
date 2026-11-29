@@ -1,10 +1,9 @@
-/* E13 Release Acceptance Gate: 2-Synthetic-Member Week Eval (Deterministic + Live Gemini 3.8 Flash Hook).
+/* Deterministic two-member contract regression.
  * Exercises Member A (42yo fat-loss, right knee limit) and Member B (34yo muscle gain) through:
  *   runtime voice-rules load (<= 2,000 chars) -> intake -> plan create -> missed day -> adapt ->
  *   weekly review -> Undo restoration -> strict two-member isolation.
- * Runs deterministically in `npm test` using real `loadVoiceRules`, `payload.build`, `buildPromptParts`,
- * and `validate.js` boundaries; set `LIVE_GEMINI_EVAL=1` + `GEMINI_API_KEY` to also execute live
- * `gemini-3.8-flash` calls against a host-mounted rules file. */
+ * Uses the actual prompt builder and validator with fixed model replies and seeded
+ * workout histories. Live provider and device checks run separately. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

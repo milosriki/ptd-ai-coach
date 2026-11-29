@@ -5715,6 +5715,7 @@ export default {
   "Choose what it may read, and whether it may search the web": "কী পড়তে পারবে আর ওয়েবে খুঁজতে পারবে কিনা, বেছে নিন",
   "Claude, with an API key": "Claude, API কী দিয়ে",
   "Code from OpenRouter": "OpenRouter থেকে কোড",
+  "Share up to 14 days of calorie and macro totals, targets and your nutrition check-in with the Coach’s AI provider.": "কোচের এআই সেবাদাতার সঙ্গে সর্বোচ্চ ১৪ দিনের মোট ক্যালরি ও ম্যাক্রোনিউট্রিয়েন্টের হিসাব, আপনার লক্ষ্য এবং পুষ্টি নিয়ে আপনার চেক-ইন শেয়ার করুন।",
   "Daily check-ins, sleep, resting heart rate, HRV and steps from your phone, and blood pressure. Off until you switch it on.": "দৈনিক চেক-ইন, ঘুম, বিশ্রামের হৃদস্পন্দন, HRV আর ফোনের স্টেপ, আর রক্তচাপ। আপনি চালু না করা পর্যন্ত বন্ধ।",
   "Estimated one-rep maxes of your main lifts over the last twelve weeks.": "গত বারো সপ্তাহে আপনার প্রধান লিফটগুলোর আনুমানিক এক-রেপ ম্যাক্স।",
   "Find it for me": "আমার জন্য খুঁজে দিন",

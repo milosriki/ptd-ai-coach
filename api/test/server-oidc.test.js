@@ -7,6 +7,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -70,6 +71,52 @@ async function roundTrip(h, { query = '', cookie, ip, edit, flowCookie } = {}) {
   return { start, cb, status: cb.status, location: loc, session: sessionOf(cb), state: back.searchParams.get('state'), flow };
 }
 const landed = r => new URL(r.location, 'http://x').searchParams;
+
+test('weekly sign-in returns to Coach and ignores arbitrary return destinations', async t => {
+  const h = await setup(t);
+  assert.equal(new URL((await roundTrip(h, { query: '?next=coach' })).location).hash, '#/coach');
+  const other = new URL((await roundTrip(h, { query: '?next=https://other.invalid' })).location);
+  assert.equal(other.origin, ORIGIN);
+  assert.equal(other.hash, '#/');
+});
+
+test('member fuel follows the signed session, refreshes immediately and reports a disconnected account', async t => {
+  const meals = new Map();
+  const service = http.createServer((req, res) => {
+    assert.equal(req.headers.authorization, 'Bearer synthetic-nutrition-key');
+    const member = req.headers['x-member-id'];
+    const date = new URL(req.url, ORIGIN).searchParams.get('to');
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify(meals.has(member)
+      ? { linked: true, days: [{ date, kcal: meals.get(member) }] }
+      : { linked: false, days: [] }));
+  });
+  await new Promise(resolve => service.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => service.close(resolve)));
+  const h = await setup(t, { env: {
+    NUTRITION_SOURCE: 'opennutrition', NUTRITION_URL: 'http://127.0.0.1:' + service.address().port,
+    NUTRITION_SERVICE_TOKEN: 'synthetic-nutrition-key',
+  } });
+  const endpoint = '/api/me/nutrition';
+  assert.equal((await h.get(endpoint)).status, 401);
+  const a = (await roundTrip(h)).session;
+  const uid = (await (await h.get('/api/me', { cookie: a })).json()).user.id;
+  meals.set(uid, 365);
+  const first = await h.get(endpoint, { cookie: a });
+  assert.equal(first.headers.get('cache-control'), 'private, no-store');
+  const body = await first.json();
+  assert.equal(body.memberId, uid);
+  assert.equal(body.days[0].kcal, 365);
+  meals.set(uid, 612);
+  assert.equal((await (await h.get(endpoint, { cookie: a })).json()).days[0].kcal, 612);
+  assert.equal((await h.get(endpoint + '?date=2000-01-01', { cookie: a })).status, 400);
+  h.mock.next = { sub: 'user-2', name: 'Bea', email: 'bea@example.com', groups: ['opengym'] };
+  const b = (await roundTrip(h, { ip: '198.51.100.2' })).session;
+  const other = await (await h.get(endpoint + '?memberId=' + uid, { cookie: b })).json();
+  assert.notEqual(other.memberId, uid);
+  assert.equal(other.linked, false);
+  assert.deepEqual(other.days, []);
+});
 
 test('config: the provider button is public, and so is OIDC_ONLY', async t => {
   const h = await setup(t, { env: { OIDC_ONLY: '1' } });

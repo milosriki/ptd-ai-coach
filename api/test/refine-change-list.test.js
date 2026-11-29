@@ -57,7 +57,7 @@ function stub(answers) {
 
 test('#471: the change list from the issue revises the pending plan instead of failing the job', async () => {
   const s = stub([JSON.stringify(ISSUE)]);
-  const r = await runPipeline({ adapter: s.adapter, cfg: {}, kind: 'create', payload: payloadFor(['cable', 'barbell']) });
+  const r = await runPipeline({ adapter: s.adapter, cfg: {}, kind: 'create', payload: payloadFor(['cable', 'barbell', 'bench']) });
   assert.equal(r.ok, true, JSON.stringify(r.errors));
   assert.equal(s.calls.length, 1, 'no repair round was needed');
   const upper = r.result.bundle.routines.find(x => x.id === 'r1');
@@ -75,7 +75,7 @@ test('#471: the change list from the issue revises the pending plan instead of f
 test('#471: the plan validator still judges what comes out — an off-equipment swap goes to repair', async () => {
   const off = { ...ISSUE, changes: [{ ...ISSUE.changes[0], after: { id: '0194' } }] };
   const s = stub([JSON.stringify(off), JSON.stringify(off)]);
-  const r = await runPipeline({ adapter: s.adapter, cfg: {}, kind: 'create', payload: payloadFor(['barbell']) });
+  const r = await runPipeline({ adapter: s.adapter, cfg: {}, kind: 'create', payload: payloadFor(['barbell', 'bench']) });
   assert.equal(r.ok, false);
   assert.equal(r.errorClass, 'unusable');
   assert.ok(r.errors.some(e => /needs equipment the user does not have/.test(e)), r.errors.join('\n'));
@@ -92,7 +92,7 @@ test('#471: a change list that cannot be placed exactly asks for the whole plan 
     ]
   };
   const s = stub([JSON.stringify(lost), JSON.stringify(fixed)]);
-  const r = await runPipeline({ adapter: s.adapter, cfg: {}, kind: 'create', payload: payloadFor(['cable', 'barbell']) });
+  const r = await runPipeline({ adapter: s.adapter, cfg: {}, kind: 'create', payload: payloadFor(['cable', 'barbell', 'bench']) });
   assert.equal(r.ok, true, JSON.stringify(r.errors));
   assert.equal(s.calls.length, 2);
   assert.match(s.calls[1].prompt, /not a list of changes/);

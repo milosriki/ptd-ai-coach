@@ -5683,6 +5683,7 @@ export default {
   "Choose what it may read, and whether it may search the web": "Välj vad den får läsa och om den får söka på webben",
   "Claude, with an API key": "Claude med API-nyckel",
   "Code from OpenRouter": "Kod från OpenRouter",
+  "Share up to 14 days of calorie and macro totals, targets and your nutrition check-in with the Coach’s AI provider.": "Dela upp till 14 dagars sammanlagda kalorier och makronäringsämnen, dina mål och din kostavstämning med coachens AI-leverantör.",
   "Daily check-ins, sleep, resting heart rate, HRV and steps from your phone, and blood pressure. Off until you switch it on.": "Dagliga incheckningar, sömn, vilopuls, HRV och steg från mobilen samt blodtryck. Av tills du slår på det.",
   "Estimated one-rep maxes of your main lifts over the last twelve weeks.": "Uppskattat 1RM i dina huvudlyft de senaste tolv veckorna.",
   "Find it for me": "Hitta den åt mig",

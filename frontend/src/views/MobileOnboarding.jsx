@@ -324,13 +324,7 @@ export function PtdMobileOnboarding({ platformOverride = null, authDeps = {} } =
     setNotice('')
     try {
       await initRevenueCat({ appUserId: session.userId }, authDeps)
-      let pkg = offering.pkg
-      if (!pkg) {
-        const off = await loadIosOffering(authDeps)
-        pkg = off.pkg
-        setOffering({ pkg: off.pkg, priceLabel: off.priceLabel || FALLBACK_IOS_PRICE, loading: false })
-      }
-      const purchase = await purchaseIosPackage(pkg, authDeps)
+      const purchase = await purchaseIosPackage(offering.pkg, authDeps)
       if (purchase.cancelled) {
         setBusy(false)
         return
@@ -453,8 +447,9 @@ export function PtdMobileOnboarding({ platformOverride = null, authDeps = {} } =
           </p>
           {error && <div role="alert" style={{ color: 'var(--red)', fontSize: '1rem', lineHeight: 1.45 }}>{error}</div>}
           {notice && <div role="status" aria-live="polite" style={{ color: 'var(--label-2)', fontSize: '1rem', lineHeight: 1.45 }}>{notice}</div>}
-          <Button type="button" variant="primary" style={primaryStyle} disabled={busy || offering.loading} onClick={subscribeIos}>
-            Subscribe
+          <Button type="button" variant="primary" style={primaryStyle} disabled={busy || offering.loading}
+            onClick={offering.pkg ? subscribeIos : () => prepareIosOffer(session)}>
+            {offering.pkg ? 'Subscribe' : 'Retry App Store price'}
           </Button>
           <Button type="button" style={secondaryStyle} disabled={busy} onClick={restoreIos}>
             Restore Purchases

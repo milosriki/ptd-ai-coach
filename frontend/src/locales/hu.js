@@ -5639,6 +5639,7 @@ export default {
   "Choose what it may read, and whether it may search the web": "Döntsd el, mit olvashat, és kereshet-e a weben",
   "Claude, with an API key": "Claude, API-kulccsal",
   "Code from OpenRouter": "Kód az OpenRoutertől",
+  "Share up to 14 days of calorie and macro totals, targets and your nutrition check-in with the Coach’s AI provider.": "Oszd meg az edző MI-szolgáltatójával legfeljebb 14 nap kalória- és makrotápanyag-összesítését, a céljaidat és a táplálkozásodról adott visszajelzésedet.",
   "Daily check-ins, sleep, resting heart rate, HRV and steps from your phone, and blood pressure. Off until you switch it on.": "Napi bejelentkezések, alvás, nyugalmi pulzus, HRV és lépések a telefonodról, meg vérnyomás. Kikapcsolva, amíg be nem kapcsolod.",
   "Estimated one-rep maxes of your main lifts over the last twelve weeks.": "A fő gyakorlataid becsült egyismétléses maximuma az elmúlt tizenkét hétben.",
   "Find it for me": "Keresd meg nekem",

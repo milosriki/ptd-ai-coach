@@ -5636,6 +5636,7 @@ export default {
   "Choose what it may read, and whether it may search the web": "Wybierz, co może czytać i czy może szukać w sieci",
   "Claude, with an API key": "Claude z kluczem API",
   "Code from OpenRouter": "Kod z OpenRoutera",
+  "Share up to 14 days of calorie and macro totals, targets and your nutrition check-in with the Coach’s AI provider.": "Udostępnij dostawcy AI trenera sumy kalorii i makroskładników z maksymalnie 14 dni, swoje cele i informacje z podsumowania żywieniowego.",
   "Daily check-ins, sleep, resting heart rate, HRV and steps from your phone, and blood pressure. Off until you switch it on.": "Codzienne check-iny, sen, tętno spoczynkowe, HRV i kroki z telefonu oraz ciśnienie. Wyłączone, dopóki tego nie włączysz.",
   "Estimated one-rep maxes of your main lifts over the last twelve weeks.": "Szacowany ciężar maksymalny głównych ćwiczeń z ostatnich dwunastu tygodni.",
   "Find it for me": "Znajdź za mnie",

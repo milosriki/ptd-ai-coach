@@ -115,8 +115,16 @@ describe('install channel', () => {
     for (const line of gradle.split('\n')) {
       if (/com\.google\.android\.(gms|play)/.test(line)) expect(line).toMatch(/^\s*(\/\/|sideloadImplementation|playImplementation)/)
     }
-    expect(gradle).toContain("exclude module: 'capacitor-mlkit-barcode-scanning'")
-    expect(gradle).not.toContain('google-services')
+    for (const plugin of ['capacitor-mlkit-barcode-scanning', 'capacitor-push-notifications', 'revenuecat-purchases-capacitor']) {
+      expect(gradle).toContain(`exclude module: '${plugin}'`)
+    }
+    // A store client may be generated only for the matching Play variant.
+    const clients = [...gradle.matchAll(/(\w+)\s*:\s*file\('([^']*google-services\.json)'\)/g)]
+    expect(clients.map(([, task, file]) => [task, file])).toEqual([
+      ['processPlayReleaseGoogleServices', 'src/playRelease/google-services.json'],
+      ['processPlayDebugGoogleServices', 'src/playDebug/google-services.json'],
+    ])
+    expect(gradle).toMatch(/playFirebase\[task\.name\][\s\S]*?task\.googleServicesJsonFiles\.set\(\[client\]\)[\s\S]*?else\s*\{\s*task\.enabled = false/)
     // The Wear OS link imports Play services: kept out of src/main.
     const main = new URL('src/main/java/ch/duartesantos/opengym/', app)
     expect(existsSync(new URL('WatchBridgePlugin.java', main))).toBe(false)

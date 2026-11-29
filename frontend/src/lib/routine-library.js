@@ -59,7 +59,7 @@ export async function routineHits(S, text, opts) {
 export async function importBundle(id, opts) {
   const e = (await allEntries(opts)).find(x => x.id === id)
   if (!e) return null
-  const v = validatePlan(entryToBundle(e), {})
+  const v = validatePlan(entryToBundle(e), { equipment: opts?.equipment })
   return v.ok ? v.bundle : null
 }
 

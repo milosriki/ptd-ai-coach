@@ -80,7 +80,11 @@ export function oidcRoutes(d) {
   }
   // Where a browser lands: the app, with what happened in the query (lib/oidc.js reads it and
   // tidies the address bar). Settings → Account for the two flows that started there.
-  const webLanding = (flow, q) => `${cfg.appBase}/?${q}#/${flow && (flow.mode === 'link' || flow.mode === 'reauth') ? 'settings/account' : ''}`;
+  function webLanding(flow, q) {
+    const accountFlow = flow?.mode === 'link' || flow?.mode === 'reauth';
+    const route = accountFlow ? 'settings/account' : (flow?.next === 'coach' ? 'coach' : '');
+    return `${cfg.appBase}/?${q}#/${route}`;
+  }
   function finishError(res, flow, code) {
     if (flow?.mode === 'app') {
       return redirect(res, `${flow.app.ret}?error=${encodeURIComponent(code)}&astate=${encodeURIComponent(flow.app.astate)}`, [clearFlowCookie]);
@@ -178,7 +182,8 @@ export function oidcRoutes(d) {
       try { meta = await provider.discover(); }
       catch { auditFail(req, 'auth.oidc.fail', { ok: false, msg: 'provider-down' }); return finishError(res, flow0, 'provider'); }
       const state = rand(), nonce = rand(), verifier = rand(48), binding = rand();
-      flows.put(state, { mode, app, uid, nonce, verifier, bind: s256(binding) }, FLOW_TTL_MS, now());
+      const next = mode === 'web' && q.get('next') === 'coach' ? 'coach' : null;
+      flows.put(state, { mode, app, uid, nonce, verifier, next, bind: s256(binding) }, FLOW_TTL_MS, now());
       const u = new URL(meta.authorization_endpoint);
       const p = u.searchParams;
       p.set('response_type', 'code');
@@ -356,6 +361,17 @@ export function oidcRoutes(d) {
       }
       applyRoles(user, accessOf(claims, cfg).roles);
       saveDb();
+      if (d.syncPtdAccount) {
+        if (user.ptdDeletionRequested) return json(res, 403, { error: 'Account deletion is pending.' });
+        try { await d.syncPtdAccount('native-link', user, cfg.clientId); }
+        catch (e) {
+          if (e.code === 'account-conflict') return json(res, 409, { code: e.code, error: 'Contact account support to verify your membership link.' });
+          return json(res, 503, { code: 'oidc-link-unavailable', error: 'Your member account could not be connected. Sign in again to retry.' });
+        }
+        if (linkedTo(d.db(), claims.iss, claims.sub) !== user || user.disabled || user.ptdDeletionRequested) {
+          return json(res, 403, { error: 'This account is no longer active.' });
+        }
+      }
       audit(req, 'auth.oidc.app', { user, msg: 'direct' });
       json(res, 200, { token: d.makeSession(user, 'b', at), user: publicUser(user) });
     },

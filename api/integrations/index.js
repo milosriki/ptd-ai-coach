@@ -151,7 +151,7 @@ export function createIntegrations({ dataDir, secret, env = process.env, now = D
   };
   if (active || globalHookOn) ensure();
 
-  const sendGlobalEvent = (uid, ev, payload) => {
+  const sendGlobalEvent = (uid, ev, payload, countExisting = false) => {
     if (!globalHookOn) return 0;
     ensure();
     const r = outbox.enqueue({
@@ -167,7 +167,7 @@ export function createIntegrations({ dataDir, secret, env = process.env, now = D
       console.warn(JSON.stringify({ event: 'global_webhook_outbox_full', uid, ev: ev.type, id: payload.id }));
       return 0;
     }
-    return r === 'queued' ? 1 : 0;
+    return r === 'queued' || (countExisting && r === 'duplicate') ? 1 : 0;
   };
 
   // What a provider may do besides reading its secrets: store refreshed ones (an OAuth token that
@@ -233,6 +233,12 @@ export function createIntegrations({ dataDir, secret, env = process.env, now = D
 
   const hub = {
     active,
+    remoteNudges: globalHookOn && (on(env.PTD_COACH_MODE) || !!env.PTD_BRAIN_URL),
+    queueMissedWorkout(uid, date) {
+      if (!this.remoteNudges) return false;
+      const ev = { type: 'workout.missed', entity: date };
+      return !!sendGlobalEvent(uid, ev, envelope({ id: newId('evt'), type: ev.type, data: { date }, at: now() }), true);
+    },
     allowLan,
     ids,
     /** For /api/config: which integrations this server offers, or null for none. */

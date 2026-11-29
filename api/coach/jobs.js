@@ -19,6 +19,7 @@ import crypto from 'node:crypto';
 import * as cfgStore from './config.js';
 import { adapterFor } from './adapters/index.js';
 import * as payloadLib from './core/payload.js';
+import { shareOf } from './core/categories.js';
 import { runPipeline } from './core/pipeline.js';
 import { extractJSON } from './core/parse.js';
 import { userMessageFor } from './core/failure.js';
@@ -309,6 +310,7 @@ export function enqueue(uid, opts) {
     forgetSeq: forgetSeq.get(uid) || 0,
     kind: opts.kind,                                  // 'create' | 'review' | 'debrief' | 'ask' | 'adapt'
     trigger: opts.trigger || 'manual',                // 'manual' | 'scheduled'
+    exactWorkout: opts.exactWorkout === true,
     workoutId: opts.workoutId ? String(opts.workoutId).slice(0, 40) : null,
     intake: opts.intake || null,
     note: clampMessage(opts.note),
@@ -416,7 +418,7 @@ export function setNutritionHook(fn) { onNutrition = fn; }
 async function execute(job) {
   patchUser(job.uid, { current: { id: job.id, kind: job.kind, state: 'running', startedAt: job.startedAt } });
 
-  const S = readState(job.uid);
+  let S = readState(job.uid);
   if (!S) return finish(job, { outcome: 'failed', errorClass: 'nostate' });
   // Checked again here, not only at enqueue: a job can wait behind two others, and consent
   // withdrawn or the Coach switched off in the meantime means no payload leaves for it.
@@ -432,15 +434,21 @@ async function execute(job) {
   const refusal = privilegeRefusal(adapter);
   if (refusal) return finish(job, { outcome: 'failed', errorClass: 'unprivileged', detail: refusal });
 
-  if (job.kind === 'debrief' && !payloadLib.findWorkout(S, job.workoutId)) {
+  if (job.kind === 'debrief' && !payloadLib.findWorkout(S, job.workoutId, job.exactWorkout)) {
     return finish(job, { outcome: 'failed', errorClass: 'noworkout' });
   }
 
   const pendingCreate = job.refine ? readUser(job.uid).pending : null;
-  // Web research: a chat question, with the owner allowing it, a provider that has a search tool,
-  // and the person having switched it on for themselves.
+  let nutrition = null;
+  if (onNutrition && shareOf(S).nutrition) {
+    nutrition = await Promise.resolve().then(() => onNutrition(job.uid)).catch(() => null);
+    // A network lookup can outlive a consent change. Build from the latest saved choices.
+    S = readState(job.uid);
+    if (!S?.coach?.consent?.agreedAt) return finish(job, { outcome: 'failed', errorClass: 'consent' });
+    if (!cfgStore.isEnabled()) return finish(job, { outcome: 'failed', errorClass: 'off' });
+  }
+  // Web research requires the owner's, provider's and member's permission.
   const useWeb = job.kind === 'ask' && !!cfg.web && !!cfgStore.providerMeta(cfg).web && S.coach?.web === true;
-  const nutrition = onNutrition ? await Promise.resolve(onNutrition(job.uid)).catch(() => null) : null;
   const payload = payloadLib.build(S, {
     handle: handleFor(job.uid),
     kind: job.kind,

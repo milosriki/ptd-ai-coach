@@ -136,17 +136,18 @@ test('the library slice is capped, balanced across body parts, deterministic, an
   assert.ok(Math.max(...Object.values(byBp)) <= MAX_LIBRARY / 4, `one body part dominates: ${JSON.stringify(byBp)}`);
   assert.deepEqual(all.map(e => e.id), payload.librarySlice({}, []).map(e => e.id), 'same slice every time');
 
-  // An exercise the user already trains rides along even when the filter would exclude it.
+  // A previously trained lift may be named in history but must not be prescribed without its kit.
   const barbell = LIBRARY.find(e => e.eq === 'barbell');
   const kept = payload.librarySlice({}, ['dumbbell'], { keep: [barbell.id] });
-  assert.equal(kept[0].id, barbell.id);
+  assert.ok(!kept.some(e => e.id === barbell.id));
   assert.ok(kept.length <= MAX_LIBRARY + 1);
 
-  // …and through build(): the plan's own exercises are in the slice for a review.
+  // A review still sees the complete original plan, and can choose from the compatible exercises.
   const S = sampleState();
   const planIds = S.routines.flatMap(r => r.ex.map(e => e.id));
   const p = payload.build(S, { handle: 'h'.repeat(16), kind: 'review' });
-  assert.ok(planIds.every(id => p.library.some(e => e.id === id)), 'every plan exercise is in the slice');
+  assert.ok(planIds.every(id => p.plan.routines.some(r => r.ex.some(e => e.id === id))), 'every plan exercise is in the review context');
+  assert.ok(p.library.some(e => e.id === '0001'));
   assert.ok(p.library.length <= MAX_LIBRARY + planIds.length);
 });
 
@@ -217,6 +218,13 @@ const debriefState = () => sampleState({
     { id: 'w1', d: D('2026-07-13'), name: 'Full body A', start: 1000, end: 1000 + 42 * 60000, vol: 560, prs: [], entries: [{ id: '0001', sets: [{ w: 20, r: 9, done: true }] }] },
     { id: 'w2', d: D('2026-07-20'), name: 'Full body A', start: 1000, end: 1000 + 45 * 60000, vol: 600, prs: ['0001'], entries: [{ id: '0001', target: { sets: 3, reps: 10, weight: 20 }, sets: [{ w: 20, r: 10, done: true, warmup: true }, { w: 20, r: 10, done: true }, { w: 20, r: 9, done: true }, { w: 20, r: 8, done: false }] }] }
   ]
+});
+
+test('an exact debrief requires the named saved workout', () => {
+  const S = debriefState();
+  assert.equal(payload.findWorkout(S, 'missing', true), null);
+  assert.equal(payload.findWorkout(S, null, true), null);
+  assert.equal(payload.findWorkout(S, 'w1', true).id, 'w1');
 });
 
 test('a debrief payload carries one session, its predecessors of the same routine, and no library', () => {

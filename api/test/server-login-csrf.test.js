@@ -186,7 +186,7 @@ test('a valid Bearer, even the attacker\'s own, does not switch the origin check
   assert.equal(r.status, 403);
   // The same token still carries the paired app everywhere it is the credential.
   const act = await fetch(`${h.api}/api/activity`, { method: 'POST', headers: own, body: JSON.stringify({ active: false }) });
-  assert.equal(act.status, 200);
+  assert.equal(act.status, 200, await act.text());
 });
 
 // The same holds for the password, reset-code and device-code routes: the credential is in the
@@ -201,5 +201,5 @@ test('a valid Bearer does not switch the origin check off on the password and de
   }
   // The same token still carries the paired app everywhere it is the credential.
   const act = await fetch(`${h.api}/api/activity`, { method: 'POST', headers: own, body: JSON.stringify({ active: false }) });
-  assert.equal(act.status, 200);
+  assert.equal(act.status, 200, await act.text());
 });

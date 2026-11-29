@@ -66,6 +66,8 @@ import { APK_VARIANT, VARIANT_NAMES } from '../lib/apk-variant.js'
 import { BUILTIN_PX } from '../lib/anim-quality.js'
 import { getChannel, gymReminderBuilt } from '../lib/channel.js'
 import { forgetCoach } from '../lib/coach-api.js'
+import { ptdMember } from '../lib/ptd-member.js'
+import { resolveBrainUrl } from '../lib/ptd-mobile-auth.js'
 import { coachAvailable } from '../lib/coach.js'
 import { REST_MAX, REST_PAUSE_MIN, REST_PAUSE_MAX, fmtRest, fmtDuration } from '../lib/duration.js'
 import { starterPlanSheet, confirmSheet, importFromApp, importFromHevy, equipmentProfileSheet, plateInventorySheet, dumbbellInventorySheet, barDefaultsSheet, menuSheet } from '../sheets.jsx'
@@ -144,9 +146,11 @@ export function SettingsRoute() {
   const modules = useStore(s => s.S.modules), checkIn = useStore(s => s.S.checkIn)
   const trainers = useStore(s => !!s.config?.trainers?.on)
   const apiTokens = useStore(s => !!s.config?.api_tokens)
-  const ctx = { user: useStore(s => s.user), mobile: MOBILE, offline: offlineBuild(), demo: DEMO, trainers, apiTokens, ios: MOBILE && platformNow() !== 'android', android: MOBILE && platformNow() !== 'ios', mod: id => isOn({ modules, checkIn }, id) }
+  const user = useStore(s => s.user)
+  const member = useStore(s => ptdMember(s.config, s.user))
+  const ctx = { user, member, mobile: MOBILE, offline: offlineBuild(), demo: DEMO, trainers, apiTokens, ios: MOBILE && platformNow() !== 'android', android: MOBILE && platformNow() !== 'ios', mod: id => (member && id === 'coach') || isOn({ modules, checkIn }, id) }
   if (page && (!PAGES[page] || !pageVisible(PAGES[page].parent || page, ctx) || !pageVisible(page, ctx))) return <Navigate to="/settings" replace />
-  if (page === 'coach') return <Navigate to="/coach/setup" replace />
+  if (page === 'coach') return <Navigate to={member ? "/coach" : "/coach/setup"} replace />
   return <Settings key={page || 'root'} page={page || null} find={loc.state?.find || null} via={loc.state?.via || null} entryKey={loc.key} />
 }
 
@@ -175,6 +179,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
   const coachLocal = useStore(s => s.coachLocal)
   // Name-and-password sign-in, where the instance offers it (#118).
   const config = useStore(s => s.config)
+  const member = ptdMember(config, user)
   const pwOn = passwordOn(config)
   // The server's community library (views/Community.jsx), where it has one and the module is on.
   const community = useStore(st => libraryOn(st.config, st.user) && isOn(st.S, 'community'))
@@ -473,7 +478,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
   const nfcOK = useNfcSupported()
   const canVibrate = vibrateSupported()
   const ctx = {
-    user, mobile: MOBILE, offline, android, ios: MOBILE && ios, appIcons: MOBILE && !!platformNow(), demo: DEMO, wakeOK, hasMedia, pwOn, webauthn: webauthnOK(),
+    user, member, mobile: MOBILE, offline, android, ios: MOBILE && ios, appIcons: MOBILE && !!platformNow(), demo: DEMO, wakeOK, hasMedia, pwOn, webauthn: webauthnOK(),
     sound: !!S.sound, playOnSilent: playOnSilentSupported(), canVibrate, vibrate: S.vibrate !== false,
     recordHints: recordHintsOn(S),
     profiles: (S.equipProfiles || []).length > 0, nameLang: EXERCISE_NAME_LANGS.includes(baseLang(lang)),
@@ -487,7 +492,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
     rotation: scheduleModeOf(S) === 'rotation' && !externalQ,
     spokenCues: S.spokenCues === true,
     // Settings → Modules: which feature areas are on (pageVisible and the search ask it).
-    mod: id => isOn(S, id),
+    mod: id => (member && id === 'coach') || isOn(S, id),
   }
   const on = id => isOn(S, id)
   const mode = scheduleModeOf(S)
@@ -504,8 +509,8 @@ export default function Settings({ page = null, find = null, via = null, entryKe
     units: () => (S.unit || 'kg') + ' · ' + (LANGS[lang] || lang),
     equipment: () => (S.equipFilterOn && activeProfile ? activeProfile.name : activeEquipment(S)?.name || t('Everything')),
     look: () => themeLabel + ' · ' + accentLabel(S),
-    modules: () => { const p = presetOf(S); return p === 'custom' ? t('Custom') : presetCopy()[p][0] },
-    coach: () => (coachLocal?.mode === 'server' ? t('Your server') : coachLocal?.mode === 'byok' ? t('Your API key') : t('Off')),
+    modules: () => { const p = presetOf(S, member); return p === 'custom' ? t('Custom') : presetCopy()[p][0] },
+    coach: () => member ? (config?.coach?.enabled ? t('Your server') : t('Coach unavailable')) : (coachLocal?.mode === 'server' ? t('Your server') : coachLocal?.mode === 'byok' ? t('Your API key') : t('Off')),
     data: () => '',
     integrations: () => '',
     about: () => 'v' + __APP_VERSION__,
@@ -516,7 +521,11 @@ export default function Settings({ page = null, find = null, via = null, entryKe
   }
 
   const open = id => {
-    if (id === 'coach') { nav('/coach/setup'); return }
+    if (id === 'coach') {
+      if (member && !config?.coach?.enabled) toast(t('Coach unavailable'))
+      else nav(member ? '/coach' : '/coach/setup')
+      return
+    }
     nav('/settings/' + id)
   }
   // Back the way you came when there is a way (the browser's back, Android's back, this button
@@ -1315,8 +1324,8 @@ export default function Settings({ page = null, find = null, via = null, entryKe
         })}
       </Section>
       <Section title="PTD AI Coach" footer={t('Built on open-source foundations (AGPL v3) with MIT-licensed exercise media.')}>
-        <Row icon="globe" iconTint="var(--acc)" title={t('Website & support')} subtitle="ptdcoach.ai" accessory="chevron"
-          onClick={() => window.open('https://ptdcoach.ai', '_blank', 'noopener')} />
+        <Row icon="globe" iconTint="var(--acc)" title={member ? t('Technical support') : t('Website & support')} subtitle={member ? undefined : 'ptdcoach.ai'} accessory="chevron"
+          onClick={() => window.open(member ? resolveBrainUrl(config) + '/support' : 'https://ptdcoach.ai', '_blank', 'noopener')} />
       </Section>
       {/* "Add to Home screen": not inside the phone app, and not once it is installed. Safari's
           Share menu only on Apple (an iPad says Macintosh too); Windows and Linux get Chrome's
@@ -1341,6 +1350,12 @@ export default function Settings({ page = null, find = null, via = null, entryKe
       {!DEMO && <AvatarSection name={user?.name || null} signedIn={!!user} />}
       {/* The server: which one, which account, how that stands, "Sync now". A paired phone's
           Admin and Disconnect sit in the same block; a browser's account rows follow in their own. */}
+      {member && <Section title={t('Account help')}>
+        <Row icon="key" iconTint="var(--acc)" title={t('Reset password')} accessory="chevron"
+          onClick={() => window.open(resolveBrainUrl(config) + '/reset-password', '_blank', 'noopener')} />
+        <Row icon="chat" iconTint="var(--acc)" title={t('Technical support')} accessory="chevron"
+          onClick={() => window.open(resolveBrainUrl(config) + '/support', '_blank', 'noopener')} />
+      </Section>}
       {user && !DEMO && <ServerSyncSection>
         {MOBILE && <>
           {community && <Row icon="globe" iconTint="var(--blue)" title={t('Community')} subtitle={t('What people on this server shared')} accessory="chevron" onClick={() => nav('/community')} />}
@@ -1432,7 +1447,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
   /* ---------------- the root ---------------- */
   return <SettingsRoot ctx={ctx} preview={preview} open={open} user={user} sync={sync} entryKey={entryKey}
     home={() => nav('/home')} go={(hit) => {
-      if (hit.page === 'coach') { nav('/coach/setup'); return }
+      if (hit.page === 'coach') { open('coach'); return }
       if (hit.route) { nav(hit.route); return }
       nav('/settings/' + hit.page, hit.isPage ? undefined : { state: hit.via ? { find: hit.title, via: hit.via } : { find: hit.title } })
     }} />
@@ -1459,7 +1474,7 @@ function SettingsRoot({ ctx, preview, open, user, sync, home, go, entryKey }) {
   // Only while the server offers the Coach (the flag every Coach screen reads): on a box without
   // it the admin dashboard has no Coach card to land on.
   const config = useStore(s => s.config)
-  const adminCoach = !MOBILE && !DEMO && !!user?.admin && coachAvailable(config, user) && (!ctx.mod || ctx.mod('coach'))
+  const adminCoach = !ctx.member && !MOBILE && !DEMO && !!user?.admin && coachAvailable(config, user) && (!ctx.mod || ctx.mod('coach'))
   return <div className="narrow">
     <div className="sp-nav">
       <button className="sp-back" data-back="/home" onClick={home} aria-label={t('Home')}><Icon name="chevronLeft" /><span>{t('Home')}</span></button>

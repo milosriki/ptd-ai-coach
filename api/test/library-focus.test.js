@@ -50,6 +50,7 @@ test('a lane is spread over its exercises, not its first few', () => {
 
 test('a plan that pins the whole budget still leaves room for alternatives', () => {
   const S = sampleState();
+  S.coach.profile.equipment = []; // This fixture trains across the unrestricted catalogue.
   const lifts = payload.LIBRARY.filter(e => e.bp === 'chest').slice(0, 70).map(e => ({ id: e.id }));
   S.routines = [{ id: 'big', name: 'Everything', ex: lifts }];
   const lib = payload.build(S, { handle: H, kind: 'review', note: 'more core' }).library;

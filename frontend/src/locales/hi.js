@@ -5636,6 +5636,7 @@ export default {
   "Choose what it may read, and whether it may search the web": "चुनें कि वह क्या पढ़ सकता है और क्या वेब पर खोज सकता है",
   "Claude, with an API key": "Claude, API की के साथ",
   "Code from OpenRouter": "OpenRouter से कोड",
+  "Share up to 14 days of calorie and macro totals, targets and your nutrition check-in with the Coach’s AI provider.": "कोच की एआई सेवा देने वाली कंपनी के साथ अधिकतम 14 दिनों की कुल कैलोरी और मैक्रोन्यूट्रिएंट्स, अपने लक्ष्य और पोषण से जुड़ा अपना चेक-इन साझा करें।",
   "Daily check-ins, sleep, resting heart rate, HRV and steps from your phone, and blood pressure. Off until you switch it on.": "दैनिक चेक-इन, नींद, आराम की हृदय गति, HRV और फ़ोन के स्टेप्स, और ब्लड प्रेशर। जब तक आप चालू न करें, बंद।",
   "Estimated one-rep maxes of your main lifts over the last twelve weeks.": "पिछले बारह हफ़्तों में आपकी मुख्य लिफ्ट्स का अनुमानित वन-रेप मैक्स।",
   "Find it for me": "मेरे लिए ढूँढो",

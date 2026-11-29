@@ -154,6 +154,7 @@ describe('CoachIntake — the consent screen', () => {
     expect(Date.parse(mocks.S.coach.consent.agreedAt)).not.toBeNaN()
     expect(mocks.S.coach.profile).toBe(null)          // nothing else written yet
     expect(eyebrow()).toBe('Your goal')
+    expect(document.activeElement).toBe(host.querySelector('h1'))
     expect(all('.ob-dot')).toHaveLength(7)
   })
 

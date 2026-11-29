@@ -222,6 +222,7 @@ export function buildNudgeNotifications(S, now = new Date()) {
     if (when <= now) continue
     notifications.push({
       id: NUDGE_ID_BASE + offset,
+      extra: { kind: 'missed_workout', route: '/coach' },
       title: t(copy.title),
       body: t(copy.lines[lineIndex(iso, copy.lines.length)], label),
       schedule: { at: when, allowWhileIdle: true },
@@ -240,7 +241,26 @@ export const onChannel = (list, channelId) => (channelId ? list.map(n => ({ ...n
 // the bounded window. Cheap enough to run after any state change — the plan or the reminder time
 // may just have been edited. `interactive` gates the OS permission prompt to the Settings toggle;
 // a background resync never pops a dialog.
-export async function syncReminder(S, interactive = false) {
+let serverHandlesMissed = false
+let currentReminderState = null
+let scheduling = Promise.resolve()
+
+// A token on disk only means that the OS issued it. Switch delivery once the member's
+// server acknowledges registration; reschedule immediately to remove (or restore) local nudges.
+export function setRemoteMissedWorkout(confirmed) {
+  if (serverHandlesMissed === confirmed) return
+  serverHandlesMissed = confirmed
+  if (currentReminderState) syncReminder(currentReminderState())
+}
+
+export function syncReminder(S, interactive = false) {
+  // Cancellation and replacement must finish as one pair, even when a token callback
+  // races a workout save or a foreground refresh.
+  scheduling = scheduling.then(() => scheduleReminders(S, interactive))
+  return scheduling
+}
+
+async function scheduleReminders(S, interactive) {
   // The gym reminder (lib/gym-reminder.js) decides on the phone whether to go off, from what it
   // was last told about today: told again here, after every save and on every return to the app.
   if (MOBILE) import('./gym-reminder.js').then(m => m.pushGymStatus(S)).catch(() => {})
@@ -263,7 +283,7 @@ export async function syncReminder(S, interactive = false) {
     if (perm.display !== 'granted') { await check([]); return false }
     // Settings → Reminders → Sounds (lib/reminder-sounds.js): each kind on the channel of its sound.
     const [workoutCh, checkinCh] = await reminderChannels(S)
-    const notifications = onChannel(r?.on ? [...buildReminderNotifications(S), ...buildNudgeNotifications(S)] : [], workoutCh)
+    const notifications = onChannel(r?.on ? [...buildReminderNotifications(S), ...(serverHandlesMissed ? [] : buildNudgeNotifications(S))] : [], workoutCh)
     const checkins = onChannel(checkin ? buildCheckinNotifications(S, { t, names: keys => checkinNames(S, keys, t) }) : [], checkinCh)
     // Exact when Android allows it; the "Alarms & reminders" screen only from the Settings switch (lib/exact-alarm.js).
     if (notifications.length || checkins.length) {
@@ -278,9 +298,22 @@ export async function syncReminder(S, interactive = false) {
 // Capacitor emits appStateChange when the native shell returns to the foreground. The visibility
 // listener also covers WebView/browser transitions, and both are harmless on a non-mobile build.
 let reminderSyncStarted = false
+export function openLocalMissedWorkout(action) {
+  const n = action?.notification
+  const legacy = Number.isInteger(n?.id) && n.id >= NUDGE_ID_BASE && n.id < NUDGE_ID_BASE + NUDGE_WINDOW_DAYS
+  if (n?.extra?.kind !== 'missed_workout' && !legacy) return
+  // A cold launch can deliver the tap before React registers its navigator. The hash
+  // is also the router's initial location and survives that race.
+  if (typeof window !== 'undefined') window.location.hash = '/coach'
+}
+
 export function initReminderSync(getState) {
   if (!MOBILE || reminderSyncStarted) return
   reminderSyncStarted = true
+  currentReminderState = getState
+  import('@capacitor/local-notifications').then(({ LocalNotifications }) =>
+    LocalNotifications.addListener('localNotificationActionPerformed', openLocalMissedWorkout)
+  ).catch(() => {})
   const resync = () => {
     if (document.visibilityState === 'hidden') return
     syncReminder(getState()).catch(() => {})

@@ -70,8 +70,7 @@ export async function attemptOnce({ adapter, cfg, kind, payload, model, timeoutM
   // The user's own exercises are in the library slice the model was given (flagged `custom`),
   // so they are a legitimate thing for it to name back — the validator has to agree.
   const customIds = (payload.library || []).filter(e => e && e.custom).map(e => e.id);
-  const equipment = payload.coachProfile?.equipment || [];
-  const offered = new Set((payload.library || []).map(e => e && e.id));
+  const equipment = payload.workoutEquipment || payload.coachProfile?.equipment || [];
   const noDumbbells = payload.noDumbbells === true;
   const machines = Array.isArray(payload.machines) ? payload.machines.filter(k => typeof k === 'string') : null;
   // A revision answered as a review-style change list (#471) is laid onto the plan it revises
@@ -80,15 +79,15 @@ export async function attemptOnce({ adapter, cfg, kind, payload, model, timeoutM
     ? changesOntoPlan(payload.refine?.previous, parsed.value) || parsed.value
     : parsed.value;
   const checked = kind === 'review'
-    ? validateReview(parsed.value, payload.plan, { customIds, equipment, offered, noDumbbells, machines })
+    ? validateReview(parsed.value, payload.plan, { customIds, equipment, noDumbbells, machines })
     : kind === 'debrief'
       ? validateDebrief(parsed.value)
       : kind === 'ask'
-      ? validateAsk(parsed.value, payload, { customIds, equipment, offered, noDumbbells, machines })
+      ? validateAsk(parsed.value, payload, { customIds, equipment, noDumbbells, machines })
       : kind === 'adapt'
-      ? validateAdapt(parsed.value, payload.today, { customIds, equipment, offered, noDumbbells, machines })
+      ? validateAdapt(parsed.value, payload.today, { customIds, equipment, noDumbbells, machines })
       : validatePlan(answer, {
-      customIds, equipment, offered, noDumbbells, machines,
+      customIds, equipment, noDumbbells, machines,
       workingWeights: payload.history?.workingWeights,
       daysPerWeek: payload.coachProfile?.daysPerWeek
     });

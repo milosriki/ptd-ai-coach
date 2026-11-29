@@ -5691,6 +5691,7 @@ export default {
   "Choose what it may read, and whether it may search the web": "اختر ما يمكنه قراءته، وهل يمكنه البحث في الويب",
   "Claude, with an API key": "Claude، بمفتاح API",
   "Code from OpenRouter": "الرمز من OpenRouter",
+  "Share up to 14 days of calorie and macro totals, targets and your nutrition check-in with the Coach’s AI provider.": "شارك مع مزوّد الذكاء الاصطناعي للمدرّب إجمالي السعرات الحرارية والمغذيات الكبرى لفترة تصل إلى 14 يومًا، إلى جانب أهدافك وآخر تحديث منك عن تغذيتك.",
   "Daily check-ins, sleep, resting heart rate, HRV and steps from your phone, and blood pressure. Off until you switch it on.": "تسجيلات الحالة اليومية، والنوم، ونبض الراحة، وHRV، والخطوات من هاتفك، وضغط الدم. متوقف حتى تشغّله.",
   "Estimated one-rep maxes of your main lifts over the last twelve weeks.": "الحدّ الأقصى المقدّر لتكرار واحد لتمارينك الأساسية خلال آخر اثني عشر أسبوعًا.",
   "Find it for me": "اعثر عليه لي",
