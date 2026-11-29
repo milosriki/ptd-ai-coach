@@ -1,5 +1,11 @@
 // Czech UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "A plan built around you": "Plán sestavený právě pro tebe",
+  "Your goals, your time, your equipment. Let’s work out what fits your life.": "Tvoje cíle, čas i vybavení. Pojďme najít způsob tréninku, který zapadne do tvého života.",
+  "What would progress mean to you?": "Co by pro tebe znamenalo udělat pokrok?",
+  "Tell your Coach what you want to be able to do.": "Řekni trenérovi, co chceš zvládnout.",
+  "Review your answers": "Zkontroluj své odpovědi",
+  "Your Coach will use these answers to create your first week.": "Podle tvých odpovědí sestaví trenér plán na první týden.",
   // --- Settings first screen in groups (#1105) ---
   "Watches": "Hodinky",
   "Set once": "Nastavit jednou",

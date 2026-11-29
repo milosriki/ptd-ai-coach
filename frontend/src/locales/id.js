@@ -1,5 +1,11 @@
 // Indonesian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "A plan built around you": "Rencana latihan yang sesuai denganmu",
+  "Your goals, your time, your equipment. Let’s work out what fits your life.": "Tujuanmu, waktumu, dan peralatanmu. Mari kita cari latihan yang cocok dengan keseharianmu.",
+  "What would progress mean to you?": "Apa arti kemajuan bagimu?",
+  "Tell your Coach what you want to be able to do.": "Beri tahu pelatihmu apa yang ingin bisa kamu lakukan.",
+  "Review your answers": "Tinjau jawabanmu",
+  "Your Coach will use these answers to create your first week.": "Pelatihmu akan menggunakan jawaban ini untuk menyusun latihan minggu pertamamu.",
   // --- Settings first screen in groups (#1105) ---
   "Watches": "Jam tangan",
   "Set once": "Atur sekali",

@@ -14,7 +14,7 @@ import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import CoachIntake from './CoachIntake.jsx'
-import { requestPlan, disclosure } from '../lib/coach-api.js'
+import { requestPlan, disclosure, coachStatus } from '../lib/coach-api.js'
 import { CONSENT_VERSION, CATEGORY_TEXT } from '../lib/coach.js'
 import { setLang } from '../lib/i18n.js'
 import { consentTarget, hasAiConsent, aiConsents, _resetAiConsent } from '../lib/coach-consent.js'
@@ -52,6 +52,7 @@ vi.mock('react-router-dom', () => ({
 vi.mock('../lib/coach-api.js', () => ({
   requestPlan: vi.fn(() => Promise.resolve({})),
   disclosure: vi.fn(() => Promise.resolve(null)),
+  coachStatus: vi.fn(),
   JOB_ERRORS: { busy: 'the app’s busy line' },
   ensureAiConsent: vi.fn(() => Promise.resolve(true)),
   coachVia: () => 'server',
@@ -72,6 +73,7 @@ beforeEach(() => {
   mocks.search = ''
   mocks.nav.mockReset(); mocks.toast.mockReset()
   vi.mocked(requestPlan).mockReset().mockResolvedValue({})
+  vi.mocked(coachStatus).mockReset().mockResolvedValue({})
   vi.mocked(disclosure).mockReset().mockResolvedValue(null)
   host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host)
 })
@@ -618,5 +620,89 @@ describe('CoachIntake — the editor behind ?edit=1', () => {
     editing(PROFILE, [{ id: 'c9', role: 'coach', kind: 'text', text: 'hi', at: 1 }])
     mount(); walkTo('Almost there'); cont()
     expect(mocks.S.coach.chat.map(m => m.kind)).toEqual(['text', 'intake'])
+  })
+})
+
+
+describe('paid member review and recovery', () => {
+  const earlierConsent = { agreedAt: '2026-09-01T00:00:00Z', version: CONSENT_VERSION }
+  const answers = { goal: 'strength', experience: 'new', daysPerWeek: 3, sessionMin: 45, notes: 'Walk uphill' }
+  beforeEach(() => { mocks.config.ptdMode = true })
+
+  it('opens an unfinished legacy extras draft at extras and preserves its earlier notes on review', () => {
+    mocks.S.coach = { consent: earlierConsent, intakeDraft: { step: 'extras', answers } }
+    mount()
+    expect(eyebrow()).toBe('Almost there')
+    expect(all('textarea')).toHaveLength(2)
+    cont()
+    expect(host.querySelector('h1').textContent).toBe('Review your answers')
+    expect(host.querySelector('dl').textContent).toContain('Walk uphill')
+    expect(requestPlan).not.toHaveBeenCalled()
+  })
+
+  it.each(['pending', 'job'])('resumes a submitted legacy draft after a status error and reuses an existing %s', async kind => {
+    mocks.S.coach = { consent: earlierConsent, profile: answers, intakeDraft: { step: 'extras', answers, submitted: true } }
+    vi.mocked(coachStatus).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ [kind]: { kind: 'create' } })
+    mount()
+    expect(host.querySelector('h1').textContent).toBe('Review your answers')
+    cont(); await settle()
+    expect(mocks.toast).toHaveBeenCalledWith('offline')
+    expect(mocks.S.coach.intakeDraft.submitted).toBe(true)
+    cont(); await settle()
+    expect(coachStatus).toHaveBeenCalledTimes(2)
+    expect(requestPlan).not.toHaveBeenCalled()
+    expect(mocks.S.coach.intakeDraft).toBeUndefined()
+    expect(mocks.nav).toHaveBeenCalledWith('/coach', { replace: true })
+  })
+
+  it('resumes an edit from review and returns to review with the corrected motivation', async () => {
+    mocks.S.coach = { consent: earlierConsent, intakeDraft: { step: 'motivation', answers, returnToReview: true } }
+    mount()
+    const field = host.querySelector('textarea')
+    expect(field.value).toBe('Walk uphill')
+    expect(field.maxLength).toBe(600)
+    typeIn(field, 'Reach the top without a break')
+    cont()
+    expect(host.querySelector('h1').textContent).toBe('Review your answers')
+    expect(mocks.S.coach.intakeDraft.returnToReview).toBeUndefined()
+    expect(requestPlan).not.toHaveBeenCalled()
+    cont(); await settle()
+    expect(requestPlan).toHaveBeenCalledWith(expect.objectContaining({ notes: 'Reach the top without a break' }))
+  })
+
+  it('opens the already running plan when trying to go back after a lost response', async () => {
+    mocks.S.coach = { consent: earlierConsent, profile: answers, intakeDraft: { step: 'review', answers, submitted: true } }
+    vi.mocked(coachStatus).mockResolvedValue({ job: { kind: 'create' } })
+    mount()
+    act(() => host.querySelector('[data-back]').click())
+    await settle()
+    expect(mocks.S.coach.profile).toEqual(answers)
+    expect(mocks.S.coach.intakeDraft).toBeUndefined()
+    expect(requestPlan).not.toHaveBeenCalled()
+    expect(mocks.nav).toHaveBeenCalledWith('/coach', { replace: true })
+  })
+
+  it('allows corrections after confirming that the earlier request failed', async () => {
+    mocks.S.coach = { consent: earlierConsent, profile: answers, intakeDraft: { step: 'review', answers, submitted: true } }
+    vi.mocked(coachStatus).mockResolvedValue({ pending: null, job: null })
+    mount()
+    act(() => host.querySelector('[aria-label="Edit · Your goal"]').click())
+    await settle()
+    expect(mocks.S.coach.intakeDraft.submitted).toBeUndefined()
+    tap('.ob-choice', 'Build muscle'); cont()
+    expect(host.querySelector('h1').textContent).toBe('Review your answers')
+    cont(); await settle()
+    expect(requestPlan).toHaveBeenCalledTimes(1)
+    expect(requestPlan).toHaveBeenCalledWith(expect.objectContaining({ goal: 'muscle' }))
+  })
+
+  it('returns a paid member with an older consent and a saved profile straight to Coach after reconsent', async () => {
+    mocks.S.coach = { consent: { ...earlierConsent, version: 0 }, profile: answers }
+    mount()
+    expect(eyebrow()).toBe('Before we start')
+    tap('button', 'I understand')
+    await settle()
+    expect(mocks.nav).toHaveBeenCalledWith('/coach', { replace: true })
+    expect(requestPlan).not.toHaveBeenCalled()
   })
 })

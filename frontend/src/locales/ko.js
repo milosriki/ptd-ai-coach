@@ -1,5 +1,11 @@
 // Korean UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "A plan built around you": "나에게 맞춘 운동 계획",
+  "Your goals, your time, your equipment. Let’s work out what fits your life.": "목표와 운동할 수 있는 시간, 사용할 수 있는 기구를 바탕으로 일상에 맞는 운동을 함께 찾아봐요.",
+  "What would progress mean to you?": "어떤 변화가 생기면 발전했다고 느낄까요?",
+  "Tell your Coach what you want to be able to do.": "어떤 일을 할 수 있게 되고 싶은지 코치에게 알려 주세요.",
+  "Review your answers": "답변 확인하기",
+  "Your Coach will use these answers to create your first week.": "코치가 이 답변을 바탕으로 첫 주 운동 계획을 짜 드려요.",
   // --- Settings first screen in groups (#1105) ---
   "Watches": "워치",
   "Set once": "한 번만 설정",

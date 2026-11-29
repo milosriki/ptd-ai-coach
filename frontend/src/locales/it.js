@@ -2,6 +2,12 @@
 export const metadata = { description: 'Diario personale di allenamento e peso corporeo' }
 
 export default {
+  "A plan built around you": "Un piano pensato per te",
+  "Your goals, your time, your equipment. Let’s work out what fits your life.": "I tuoi obiettivi, il tuo tempo e i tuoi attrezzi. Vediamo cosa si adatta alla tua vita quotidiana.",
+  "What would progress mean to you?": "Cosa significherebbe per te fare progressi?",
+  "Tell your Coach what you want to be able to do.": "Racconta al tuo coach cosa ti piacerebbe riuscire a fare.",
+  "Review your answers": "Rivedi le tue risposte",
+  "Your Coach will use these answers to create your first week.": "Il tuo coach userà le tue risposte per preparare la prima settimana di allenamento.",
   // --- Settings first screen in groups (#1105) ---
   "Watches": "Orologi",
   "Set once": "Da impostare una volta",

@@ -1,5 +1,11 @@
 // Arabic UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "A plan built around you": "خطة تدريب تناسبك",
+  "Your goals, your time, your equipment. Let’s work out what fits your life.": "أهدافك ووقتك ومعداتك. لنحدّد معًا ما يناسب حياتك اليومية.",
+  "What would progress mean to you?": "ماذا يعني لك إحراز التقدّم؟",
+  "Tell your Coach what you want to be able to do.": "أخبر مدرّبك بما تودّ أن تصبح قادرًا على فعله.",
+  "Review your answers": "راجع إجاباتك",
+  "Your Coach will use these answers to create your first week.": "سيستخدم مدرّبك هذه الإجابات لإعداد خطة أسبوعك الأول.",
   // --- Settings first screen in groups (#1105) ---
   "Watches": "الساعات",
   "Set once": "تُضبط مرة واحدة",

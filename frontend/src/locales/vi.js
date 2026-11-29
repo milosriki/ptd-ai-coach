@@ -1,5 +1,11 @@
 // Vietnamese UI strings. Generated for openGym.
 export default {
+  "A plan built around you": "Kế hoạch tập luyện dành riêng cho bạn",
+  "Your goals, your time, your equipment. Let’s work out what fits your life.": "Mục tiêu, thời gian và dụng cụ của bạn. Hãy cùng tìm cách tập phù hợp với cuộc sống hằng ngày của bạn.",
+  "What would progress mean to you?": "Với bạn, thế nào là tiến bộ?",
+  "Tell your Coach what you want to be able to do.": "Hãy cho huấn luyện viên biết bạn muốn có thể làm được điều gì.",
+  "Review your answers": "Xem lại câu trả lời",
+  "Your Coach will use these answers to create your first week.": "Huấn luyện viên sẽ dựa vào các câu trả lời này để lên kế hoạch cho tuần tập đầu tiên của bạn.",
   // --- Settings first screen in groups (#1105) ---
   "Watches": "Đồng hồ",
   "Set once": "Đặt một lần",

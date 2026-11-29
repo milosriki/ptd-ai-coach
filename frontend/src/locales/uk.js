@@ -1,5 +1,11 @@
 // Ukrainian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "A plan built around you": "План тренувань, створений для вас",
+  "Your goals, your time, your equipment. Let’s work out what fits your life.": "Ваші цілі, час і спорядження. Знайдімо тренування, які впишуться у ваш розпорядок дня.",
+  "What would progress mean to you?": "Що для вас означало б досягти прогресу?",
+  "Tell your Coach what you want to be able to do.": "Розкажіть тренеру, що ви хотіли б навчитися робити.",
+  "Review your answers": "Перегляньте свої відповіді",
+  "Your Coach will use these answers to create your first week.": "За вашими відповідями тренер складе план на перший тиждень.",
   // --- Settings first screen in groups (#1105) ---
   "Watches": "Годинники",
   "Set once": "Налаштовується один раз",

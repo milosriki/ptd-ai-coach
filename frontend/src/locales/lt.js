@@ -1,5 +1,11 @@
 // Lithuanian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "A plan built around you": "Jums pritaikytas treniruočių planas",
+  "Your goals, your time, your equipment. Let’s work out what fits your life.": "Jūsų tikslai, laikas ir turima įranga. Kartu raskime tai, kas tinka jūsų kasdienybei.",
+  "What would progress mean to you?": "Kas jums būtų pažanga?",
+  "Tell your Coach what you want to be able to do.": "Pasakykite treneriui, ką norėtumėte gebėti padaryti.",
+  "Review your answers": "Peržiūrėkite savo atsakymus",
+  "Your Coach will use these answers to create your first week.": "Pagal šiuos atsakymus treneris sudarys jūsų pirmosios savaitės planą.",
   // --- Settings first screen in groups (#1105) ---
   "Watches": "Laikrodžiai",
   "Set once": "Nustatoma kartą",

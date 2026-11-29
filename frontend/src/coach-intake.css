@@ -1,0 +1,120 @@
+/* Paid-member intake. The native shells and member site share the same entry. */
+.ob-body label.ob-sub { display: block; }
+
+.member-intake .ob-top { gap: 14px; }
+.member-intake .ob-top .iconbtn,
+.member-intake .ob-skip { min-width: 44px; min-height: 44px; }
+.member-intake .ob-p,
+.member-intake .ob-field .field,
+.member-intake .ob-hint { font-size: 1rem; }
+.member-intake .ob-hint { color: var(--label-2); }
+.member-intake .ob-foot .btn { min-height: 48px; }
+.member-intake .ob-dots {
+  display: flex;
+  flex: 1;
+  max-width: 22rem;
+  gap: 4px;
+}
+.member-intake .ob-dot { height: 4px; flex: 1; }
+.member-intake .ob-dot.done { opacity: .8; }
+
+.intake-welcome {
+  margin-block: clamp(2rem, 9vh, 5rem) 0;
+  max-width: 32rem;
+}
+.intake-welcome .brand-lockup { margin-bottom: clamp(2.25rem, 7vh, 4rem); }
+.intake-welcome .ob-h {
+  max-width: 12ch;
+  font-size: clamp(2.45rem, 8vw, 4.15rem);
+  letter-spacing: -.045em;
+  line-height: 1.02;
+  text-wrap: balance;
+}
+.intake-welcome .ob-p { max-width: 33ch; margin-block-start: 1.1rem; }
+.member-intake .intake-goals {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .65rem;
+}
+.intake-goals .ob-choice {
+  position: relative;
+  min-width: 0;
+  min-height: 6.5rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: .7rem;
+  padding: .9rem 1rem;
+  border-radius: var(--r-lg);
+  border: 2px solid var(--sep);
+  background: linear-gradient(130deg, var(--surface), var(--surface-2));
+  text-align: start;
+}
+.intake-goals .ob-choice > .icn:first-child {
+  font-size: 1.8rem;
+  color: var(--acc-ink);
+}
+.intake-goals .ob-choice .ob-choice-t { flex: none; font-size: 1rem; }
+.intake-goals .ob-choice .ob-k {
+  position: absolute;
+  inset-block-start: .7rem;
+  inset-inline-end: .7rem;
+}
+.intake-goals .ob-choice:last-child {
+  min-height: 3.9rem;
+  grid-column: 1 / -1;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+}
+.intake-goals .ob-choice:last-child .ob-k { top: 50%; transform: translateY(-50%); }
+.intake-goals .ob-choice.on {
+  background: linear-gradient(125deg, #1d42d8, #1633b0);
+  color: #fff;
+  border-color: var(--acc-ink);
+}
+.intake-goals .ob-choice.on > .icn:first-child,
+.intake-goals .ob-choice.on .ob-k { color: #fff; }
+
+.intake-review { margin: 0; }
+.intake-review-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: .75rem;
+  padding-block: .7rem;
+  border-block-end: 1px solid var(--sep);
+}
+.intake-review dt { font-size: var(--fs-subhead); color: var(--label-2); }
+.intake-review dd { grid-row: 2; grid-column: 1; margin: .2rem 0 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.intake-review button {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  min-height: 44px;
+  min-width: 44px;
+  padding-inline: .5rem;
+  background: transparent;
+  color: var(--acc-ink);
+  font-weight: 600;
+}
+@media (max-width: 320px) {
+  .intake-goals .ob-choice { padding-inline: .65rem; }
+}
+
+/* Read the last answer before deciding to build. On a short phone the fifth goal
+   needs the same uninterrupted scrolling area as the review. */
+.member-intake[data-intake-step="review"] .ob-body { padding-bottom: 0; }
+.member-intake[data-intake-step="review"] > .ob-foot {
+  position: static;
+  background: none;
+  padding-block: 0 14px;
+}
+@media (max-height: 640px) {
+  .member-intake[data-intake-step="goal"] .ob-body { padding-bottom: 0; }
+  .member-intake[data-intake-step="goal"] > .ob-foot {
+    position: static;
+    background: none;
+    padding-block: 0 14px;
+  }
+}

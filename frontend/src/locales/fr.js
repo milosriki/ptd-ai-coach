@@ -1,5 +1,11 @@
 // French UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "A plan built around you": "Un programme conçu pour toi",
+  "Your goals, your time, your equipment. Let’s work out what fits your life.": "Tes objectifs, ton temps, ton matériel. Voyons ce qui te convient au quotidien.",
+  "What would progress mean to you?": "Que signifierait progresser pour toi ?",
+  "Tell your Coach what you want to be able to do.": "Dis à ton coach ce que tu aimerais être capable de faire.",
+  "Review your answers": "Vérifie tes réponses",
+  "Your Coach will use these answers to create your first week.": "Ton coach utilisera tes réponses pour préparer ta première semaine.",
   // --- Settings first screen in groups (#1105) ---
   "Watches": "Montres",
   "Set once": "À régler une fois",

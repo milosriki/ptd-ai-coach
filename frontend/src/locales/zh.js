@@ -1,5 +1,11 @@
 // Simplified Chinese UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "A plan built around you": "为你量身打造的训练计划",
+  "Your goals, your time, your equipment. Let’s work out what fits your life.": "根据你的目标、时间和器材，一起找到适合你日常生活的训练方式。",
+  "What would progress mean to you?": "对你来说，怎样才算进步？",
+  "Tell your Coach what you want to be able to do.": "告诉教练，你希望自己能做到什么。",
+  "Review your answers": "检查你的回答",
+  "Your Coach will use these answers to create your first week.": "教练会根据这些回答安排你第一周的训练。",
   // --- Settings first screen in groups (#1105) ---
   "Watches": "手表",
   "Set once": "设置一次",

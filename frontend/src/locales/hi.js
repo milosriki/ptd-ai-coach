@@ -1,5 +1,11 @@
 // Hindi UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "A plan built around you": "आपके हिसाब से बनी योजना",
+  "Your goals, your time, your equipment. Let’s work out what fits your life.": "आपके लक्ष्य, आपका समय और आपके उपकरण। आइए देखें कि आपकी दिनचर्या में क्या सही बैठेगा।",
+  "What would progress mean to you?": "आपके लिए प्रगति का क्या मतलब होगा?",
+  "Tell your Coach what you want to be able to do.": "अपने कोच को बताएं कि आप क्या कर पाने की क्षमता विकसित करना चाहते हैं।",
+  "Review your answers": "अपने जवाबों की समीक्षा करें",
+  "Your Coach will use these answers to create your first week.": "आपके कोच इन जवाबों के आधार पर आपके पहले हफ़्ते की योजना बनाएंगे।",
   // --- Settings first screen in groups (#1105) ---
   "Watches": "घड़ियाँ",
   "Set once": "एक बार सेट करें",

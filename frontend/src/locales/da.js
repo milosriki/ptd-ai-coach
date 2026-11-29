@@ -1,6 +1,12 @@
 // Danish UI strings. Keys are the English source strings (see lib/i18n.js).
 // Started by @jonasdkgit (#1039); the strings the app learnt since were filled in by the maintainer.
 export default {
+  "A plan built around you": "En plan, der passer til dig",
+  "Your goals, your time, your equipment. Let’s work out what fits your life.": "Dine mål, din tid og dit udstyr. Lad os finde ud af, hvad der passer ind i din hverdag.",
+  "What would progress mean to you?": "Hvad ville fremskridt betyde for dig?",
+  "Tell your Coach what you want to be able to do.": "Fortæl din coach, hvad du gerne vil kunne.",
+  "Review your answers": "Gennemgå dine svar",
+  "Your Coach will use these answers to create your first week.": "Din coach bruger dine svar til at planlægge din første uge.",
   // --- Settings first screen in groups (#1105) ---
   "Watches": "Ure",
   "Set once": "Indstil én gang",

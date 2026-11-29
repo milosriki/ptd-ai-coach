@@ -1,5 +1,11 @@
 // Polish UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "A plan built around you": "Plan dopasowany do ciebie",
+  "Your goals, your time, your equipment. Let’s work out what fits your life.": "Twoje cele, czas i sprzęt. Ustalmy, jakie treningi pasują do twojego rytmu dnia.",
+  "What would progress mean to you?": "Co oznaczałby dla ciebie postęp?",
+  "Tell your Coach what you want to be able to do.": "Powiedz trenerowi, co chcesz być w stanie zrobić.",
+  "Review your answers": "Sprawdź swoje odpowiedzi",
+  "Your Coach will use these answers to create your first week.": "Na podstawie tych odpowiedzi trener zaplanuje twój pierwszy tydzień.",
   // --- Settings first screen in groups (#1105) ---
   "Watches": "Zegarki",
   "Set once": "Ustaw raz",

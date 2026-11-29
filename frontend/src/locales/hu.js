@@ -1,5 +1,11 @@
 // Hungarian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "A plan built around you": "Hozzád igazított edzésterv",
+  "Your goals, your time, your equipment. Let’s work out what fits your life.": "A céljaid, az időd és a felszerelésed számítanak. Találjuk meg, mi illik a mindennapjaidba.",
+  "What would progress mean to you?": "Mit jelentene számodra a fejlődés?",
+  "Tell your Coach what you want to be able to do.": "Mondd el az edződnek, mire szeretnél képes lenni.",
+  "Review your answers": "Nézd át a válaszaidat",
+  "Your Coach will use these answers to create your first week.": "Az edződ a válaszaid alapján állítja össze az első heted edzéstervét.",
   // --- Settings first screen in groups (#1105) ---
   "Watches": "Órák",
   "Set once": "Egyszer beállítandó",

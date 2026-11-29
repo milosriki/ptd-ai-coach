@@ -1,5 +1,11 @@
 // Persian UI strings. Keys are the English source strings.
 export default {
+  "A plan built around you": "برنامه‌ای متناسب با شما",
+  "Your goals, your time, your equipment. Let’s work out what fits your life.": "هدف‌ها، وقت و تجهیزات شما مهم‌اند. بیایید ببینیم چه برنامه‌ای با زندگی روزمره‌تان سازگار است.",
+  "What would progress mean to you?": "پیشرفت برای شما چه معنایی دارد؟",
+  "Tell your Coach what you want to be able to do.": "به مربی‌تان بگویید دوست دارید توانایی انجام چه کاری را پیدا کنید.",
+  "Review your answers": "پاسخ‌هایتان را مرور کنید",
+  "Your Coach will use these answers to create your first week.": "مربی‌تان با کمک این پاسخ‌ها برنامهٔ هفتهٔ اول را تنظیم می‌کند.",
   // --- Settings first screen in groups (#1105) ---
   "Watches": "ساعت‌ها",
   "Set once": "یک‌بار تنظیم",

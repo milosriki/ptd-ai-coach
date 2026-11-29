@@ -4,6 +4,12 @@
 import pt from './pt.js'
 
 export const PT_BR_OVERRIDES = {
+  "A plan built around you": "Um plano feito para você",
+  "Your goals, your time, your equipment. Let’s work out what fits your life.": "Seus objetivos, seu tempo e seus equipamentos. Vamos descobrir o que funciona na sua rotina.",
+  "What would progress mean to you?": "O que seria um progresso para você?",
+  "Tell your Coach what you want to be able to do.": "Conte ao seu treinador o que você gostaria de conseguir fazer.",
+  "Review your answers": "Revise suas respostas",
+  "Your Coach will use these answers to create your first week.": "Seu treinador vai usar essas respostas para planejar sua primeira semana.",
   // --- Settings first screen in groups (#1105); "Watches" (Relógios) is inherited ---
   "Set once": "Configurar uma vez",
   "Connections": "Conexões",

@@ -1,5 +1,11 @@
 // Bengali UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "A plan built around you": "আপনার জন্য সাজানো প্রশিক্ষণ পরিকল্পনা",
+  "Your goals, your time, your equipment. Let’s work out what fits your life.": "আপনার লক্ষ্য, সময় আর সরঞ্জাম জেনে আপনার দৈনন্দিন জীবনের সঙ্গে মানানসই পরিকল্পনা তৈরি করি।",
+  "What would progress mean to you?": "কী করতে পারলে আপনার মনে হবে যে আপনি এগোচ্ছেন?",
+  "Tell your Coach what you want to be able to do.": "কী করতে শিখতে বা সক্ষম হতে চান, তা আপনার কোচকে বলুন।",
+  "Review your answers": "আপনার উত্তরগুলো দেখে নিন",
+  "Your Coach will use these answers to create your first week.": "আপনার উত্তরগুলোর ভিত্তিতে কোচ প্রথম সপ্তাহের প্রশিক্ষণ পরিকল্পনা তৈরি করবেন।",
   // --- Settings first screen in groups (#1105) ---
   "Watches": "ঘড়ি",
   "Set once": "একবার সেট করুন",

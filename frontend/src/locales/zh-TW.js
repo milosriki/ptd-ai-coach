@@ -1,4 +1,10 @@
 export default {
+  "A plan built around you": "為你量身打造的訓練計畫",
+  "Your goals, your time, your equipment. Let’s work out what fits your life.": "根據你的目標、時間和器材，一起找出適合你生活的訓練方式。",
+  "What would progress mean to you?": "對你來說，怎樣算是進步？",
+  "Tell your Coach what you want to be able to do.": "告訴教練，你希望自己能做到什麼。",
+  "Review your answers": "確認你的回答",
+  "Your Coach will use these answers to create your first week.": "教練會根據這些回答，安排你第一週的訓練。",
   // --- Settings first screen in groups (#1105) ---
   "Watches": "手錶",
   "Set once": "設定一次",

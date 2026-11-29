@@ -1,5 +1,11 @@
 // Swedish UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "A plan built around you": "En plan som passar dig",
+  "Your goals, your time, your equipment. Let’s work out what fits your life.": "Dina mål, din tid och din utrustning. Vi hittar ett sätt att träna som passar din vardag.",
+  "What would progress mean to you?": "Vad skulle vara ett framsteg för dig?",
+  "Tell your Coach what you want to be able to do.": "Berätta för din coach vad du vill kunna göra.",
+  "Review your answers": "Gå igenom dina svar",
+  "Your Coach will use these answers to create your first week.": "Din coach använder svaren för att planera din första träningsvecka.",
   // --- Settings first screen in groups (#1105) ---
   "Watches": "Klockor",
   "Set once": "Ställ in en gång",

@@ -1,5 +1,11 @@
 // Thai UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "A plan built around you": "แผนการฝึกที่ออกแบบมาเพื่อคุณ",
+  "Your goals, your time, your equipment. Let’s work out what fits your life.": "เป้าหมาย เวลา และอุปกรณ์ของคุณ มาหาวิธีฝึกที่เข้ากับชีวิตประจำวันของคุณกัน",
+  "What would progress mean to you?": "สำหรับคุณ แบบไหนถึงจะเรียกว่าก้าวหน้า?",
+  "Tell your Coach what you want to be able to do.": "บอกโค้ชของคุณว่าคุณอยากทำอะไรให้ได้",
+  "Review your answers": "ทบทวนคำตอบของคุณ",
+  "Your Coach will use these answers to create your first week.": "โค้ชจะใช้คำตอบเหล่านี้วางแผนการฝึกสัปดาห์แรกให้คุณ",
   // --- Settings first screen in groups (#1105) ---
   "Watches": "นาฬิกา",
   "Set once": "ตั้งครั้งเดียว",
