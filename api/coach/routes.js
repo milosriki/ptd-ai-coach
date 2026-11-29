@@ -216,6 +216,7 @@ export function coachRoutes({ json, readBody, readSession, requireAdmin, fetchFn
         id,
         at,
         uid: user.id,
+        opengymUid: user.id,
         chatId: typeof body.chatId === 'string' ? body.chatId.trim().slice(0, 120) : '',
         messageId: typeof body.messageId === 'string' ? body.messageId.trim().slice(0, 120) : '',
         reason,

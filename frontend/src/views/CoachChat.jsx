@@ -566,7 +566,15 @@ function ReportCoachSheet({ chatId, messageId, snippet, invoker, close, onFlagge
       }
     }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      // Also restore focus on backdrop tap / swipe-down dismissal when activeElement falls back to body
+      requestAnimationFrame(() => {
+        if (!document.activeElement || document.activeElement === document.body) {
+          try { invoker?.focus?.({ preventScroll: true }) } catch { /* detached */ }
+        }
+      })
+    }
   }, [])
 
   const submit = async e => {

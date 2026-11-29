@@ -652,14 +652,14 @@ paths:
         as that profile), or `reauth` (sign in at the provider again, `prompt=login`, so the
         next change to a way in may use `provider: true` as its proof).
 
-        For `mode=app`, `return` must be exactly `opengym://oidc`, `challenge` the base64url
+        For `mode=app`, `return` must be `ptdcoach://oidc` or `opengym://oidc`, `challenge` the base64url
         SHA-256 of a verifier only the app holds (43 characters), and `astate` the app's own
         state, which comes back unchanged. Anything else is a 400, never a redirect.
       security: []
       parameters:
         - { name: mode, in: query, schema: { type: string, enum: [web, app, link, reauth] } }
         - { name: ticket, in: query, schema: { type: string } }
-        - { name: return, in: query, schema: { type: string, enum: ['opengym://oidc'] } }
+        - { name: return, in: query, schema: { type: string, enum: ['ptdcoach://oidc', 'opengym://oidc'] } }
         - { name: challenge, in: query, schema: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' } }
         - { name: astate, in: query, schema: { type: string, pattern: '^[A-Za-z0-9_-]{16,128}$' } }
       responses:

@@ -397,6 +397,8 @@ export function PtdMobileOnboarding({ platformOverride = null, authDeps = {} } =
           <div>
             <label htmlFor="ptd-password" style={labelStyle}>Password</label>
             <input id="ptd-password" className="input" style={fieldStyle} type="password" value={password}
+              minLength={isIos && authMode === 'signup' ? 10 : undefined}
+              placeholder={isIos && authMode === 'signup' ? 'Minimum 10 characters' : undefined}
               onChange={e => setPassword(e.target.value)} autoComplete={isIos && authMode === 'signup' ? 'new-password' : 'current-password'} required />
           </div>
           {error && <div role="alert" style={{ color: 'var(--red)', fontSize: '1rem', textAlign: 'left', lineHeight: 1.45 }}>{error}</div>}

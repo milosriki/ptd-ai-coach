@@ -76,7 +76,7 @@ export async function deregisterNativePushToken({ config = null, brainUrl = '', 
   let ok = false
   if (cleanToken && auth) {
     try {
-      const res = await fetchFn(`${base}/api/push/register`, {
+      const res = await fetchFn(`${base}/api/push/register?token=${encodeURIComponent(cleanToken)}`, {
         method: 'DELETE',
         headers: {
           'Content-Type': 'application/json',

@@ -274,7 +274,7 @@ export function approve(pending, codes, id, { scopes, days }, makeToken, now = D
   }
   for (const [k, v] of codes) if (now - v.at > CODE_TTL_MS) codes.delete(k);
   const code = rnd(32);
-  codes.set(code, { token: token.value, refresh: refreshToken, scope: scopeString(token.scopes), expiresIn, clientId: r.clientId, redirect: r.redirect, challenge: r.challenge, at: now });
+  codes.set(code, { token: token.value, refresh: refreshToken, sub: token.row?.userId || null, scope: scopeString(token.scopes), expiresIn, clientId: r.clientId, redirect: r.redirect, challenge: r.challenge, at: now });
   return { ok: true, redirect: withQuery(r.redirect, { code, state: r.state || undefined, iss: r.issuer || undefined }) };
 }
 /** The person said no. */
@@ -310,7 +310,7 @@ export function exchange(codes, form, db, now = Date.now()) {
   if (!/^[A-Za-z0-9._~-]{43,128}$/.test(verifier) || b64sha(verifier) !== c.challenge) return bad('invalid_grant', 'code_verifier does not match the challenge');
   const client = clientOf(db, c.clientId);
   if (client) client.used = now;
-  return { status: 200, body: { access_token: c.token, token_type: 'Bearer', scope: c.scope, ...(c.expiresIn ? { expires_in: c.expiresIn } : {}), ...(c.refresh ? { refresh_token: c.refresh } : {}) } };
+  return { status: 200, body: { access_token: c.token, token_type: 'Bearer', scope: c.scope, ...(c.sub ? { sub: c.sub } : {}), ...(c.expiresIn ? { expires_in: c.expiresIn } : {}), ...(c.refresh ? { refresh_token: c.refresh } : {}) } };
 }
 
 /**
@@ -346,7 +346,7 @@ export function refresh(db, form, ownerOf, now = Date.now()) {
   row.aexp = Math.min(now + ACCESS_TTL_MS, row.exp || Infinity);
   const client = clientOf(db, row.connector.client);
   if (client) client.used = now;
-  return { status: 200, changed: true, body: { access_token: access, token_type: 'Bearer', scope: scopeString(row.scopes), expires_in: Math.round((row.aexp - now) / 1000), refresh_token: next } };
+  return { status: 200, changed: true, body: { access_token: access, token_type: 'Bearer', scope: scopeString(row.scopes), ...(row.userId ? { sub: row.userId } : {}), expires_in: Math.round((row.aexp - now) / 1000), refresh_token: next } };
 }
 
 /** RFC 7009: the connector's token row a refresh token (or, via `findAccess`, an access token) belongs to. */

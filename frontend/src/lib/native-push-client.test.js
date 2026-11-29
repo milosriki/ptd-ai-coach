@@ -60,7 +60,7 @@ describe('lib/native-push-client', () => {
     // Signing out deregisters the token from Zone B and clears local storage
     const delRes = await deregisterNativePushToken({ fetchFn })
     expect(delRes).toEqual({ ok: true, hadToken: true })
-    expect(fetchFn).toHaveBeenLastCalledWith('https://my.ptdcoach.ai/api/push/register', expect.objectContaining({
+    expect(fetchFn).toHaveBeenLastCalledWith('https://my.ptdcoach.ai/api/push/register?token=apns_device_token_abc', expect.objectContaining({
       method: 'DELETE',
       headers: expect.objectContaining({ Authorization: 'Bearer sess_tok_1' }),
     }))

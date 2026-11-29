@@ -70,8 +70,8 @@ export async function authenticateMobileSession(brainUrl, { email, password, mod
   if (!cleanEmail || !cleanEmail.includes('@')) {
     throw Object.assign(new Error('Enter a valid email address.'), { code: 'invalid_email', status: 400 })
   }
-  if (!cleanPass || (mode === 'signup' && cleanPass.length < 8)) {
-    throw Object.assign(new Error(mode === 'signup' ? 'Password must be at least 8 characters.' : 'Enter your password.'), { code: 'invalid_password', status: 400 })
+  if (!cleanPass || (mode === 'signup' && cleanPass.length < 10)) {
+    throw Object.assign(new Error(mode === 'signup' ? 'Password must be at least 10 characters.' : 'Enter your password.'), { code: 'invalid_password', status: 400 })
   }
   let res
   try {
@@ -81,6 +81,7 @@ export async function authenticateMobileSession(brainUrl, { email, password, mod
       body: JSON.stringify({
         email: cleanEmail,
         password: cleanPass,
+        action: mode,
         mode,
         ...(name && mode === 'signup' ? { name: String(name).trim().slice(0, 80) } : {}),
       }),
@@ -101,8 +102,8 @@ export async function authenticateMobileSession(brainUrl, { email, password, mod
     email: String(data.email || data.user?.email || cleanEmail),
     active: Boolean(data.active ?? data.entitlement?.active),
     sessionToken: String(data.sessionToken || data.token || ''),
-    subscriptionStatus: String(data.subscriptionStatus || data.entitlement?.status || (data.active ? 'active' : 'none')),
-    provider: data.provider || data.entitlement?.provider || null,
+    subscriptionStatus: String(data.subscriptionStatus || data.status || data.entitlement?.status || (data.active ? 'active' : 'none')),
+    provider: data.provider || data.billingProviders?.[0] || data.entitlement?.provider || null,
     brainUrl: base,
   }
   if (!session.userId) {
@@ -136,8 +137,8 @@ export async function checkMobileMembership(brainUrl, sessionToken, { fetchFn = 
     userId: String(data.userId || data.user?.id || ''),
     email: String(data.email || data.user?.email || ''),
     active: Boolean(data.active ?? data.entitlement?.active),
-    subscriptionStatus: String(data.subscriptionStatus || data.entitlement?.status || 'none'),
-    provider: data.provider || data.entitlement?.provider || null,
+    subscriptionStatus: String(data.subscriptionStatus || data.status || data.entitlement?.status || (data.active ? 'active' : 'none')),
+    provider: data.provider || data.billingProviders?.[0] || data.entitlement?.provider || null,
   }
 }
 
