@@ -251,9 +251,9 @@ export default function Home() {
               <span className="lbl2" style={{ display: 'block' }}>{t("Today's Fuel")}</span>
               <span className="small" style={{ color: hasFuel ? 'var(--label)' : 'var(--label-2)', fontWeight: hasFuel ? 600 : 400 }}>{summaryText}</span>
             </span>
-            <span className="small" style={{ color: 'var(--acc-ink)', fontWeight: 600, whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-              {hasFuel ? t('Log Meal') : t('Log meals & barcode macros →')}
-              {hasFuel && <Icon name="chevronRight" style={{ fontSize: 'var(--fs-caption)' }} />}
+            <span className="small" style={{ color: 'var(--acc-ink)', fontWeight: 600, whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 4, flex: 'none' }}>
+              {t('Log meal')}
+              <Icon name="chevronRight" style={{ fontSize: 'var(--fs-caption)' }} />
             </span>
           </a>
         )
