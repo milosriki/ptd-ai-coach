@@ -2588,6 +2588,13 @@ const routes = {
       // block is how the app knows this server does not take photos and videos at all.
       ...(MEDIA_ON ? { media: mediaConfig(MEDIA_LIMITS) } : {}),
       ...(readSession(req) ? { coach: coachConfig.publicConfig() } : {}),
+      // PTD deployment config: only exposed when PTD_COACH_MODE=1 or PTD_BRAIN_URL is explicitly
+      // configured so ordinary self-hosted openGym instances keep /api/config byte-identical.
+      ...(/^(1|true|yes|on)$/i.test(String(process.env.PTD_COACH_MODE || ''))
+        ? { ptdMode: true, brainUrl: (String(process.env.PTD_BRAIN_URL || '').trim() || 'https://my.ptdcoach.ai').replace(/\/+$/, '') }
+        : (String(process.env.PTD_BRAIN_URL || '').trim()
+          ? { brainUrl: String(process.env.PTD_BRAIN_URL).trim().replace(/\/+$/, '') }
+          : {})),
       // The community library: only to a session and only with LIBRARY=on.
       ...(LIBRARY.on && readSession(req) ? { shared: publicLibraryConfig(LIBRARY, currentConsent('library')) } : {}),
       // Which integrations this server offers (only to a session, like the Coach block). Absent
@@ -3603,7 +3610,7 @@ const routes = {
   // Routes live in coach/routes.js and are handed the helpers above rather than importing
   // them: they are closures over db and SECRET, and passing them in keeps that module free of
   // a cycle. Every one of them is inert while the feature is unconfigured.
-  ...coachRoutes({ json, readBody, readSession, requireAdmin }),
+  ...coachRoutes({ json, readBody, readSession, requireAdmin, dataDir: DATA }),
 
   /* ---------- integrations ---------- */
   // integrations/routes.js, handed the same helpers. With INTEGRATIONS unset they answer an empty

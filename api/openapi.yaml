@@ -4389,6 +4389,43 @@ paths:
               schema: { $ref: '#/components/schemas/Ok' }
         '401': { $ref: '#/components/responses/Unauthorized' }
 
+  /api/coach/report:
+    post:
+      tags: [coach]
+      operationId: postCoachReport
+      summary: Report an AI Coach response for review
+      description: |
+        Records a member report about an AI Coach reply or proposal (`unsafe`, `wrong_exercise`,
+        `off_topic`, or `other`) locally and forwards it signed with `X-OpenGym-Signature`
+        when a companion review service (`PTD_BRAIN_URL`) is configured.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                chatId: { type: string, maxLength: 120 }
+                messageId: { type: string, maxLength: 120 }
+                reason: { type: string, enum: [unsafe, wrong_exercise, off_topic, other] }
+                note: { type: string, maxLength: 1000 }
+                snippet: { type: string, maxLength: 1000 }
+      responses:
+        '200':
+          description: Report recorded.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, id, forwarded]
+                properties:
+                  ok: { type: boolean }
+                  id: { type: string }
+                  forwarded: { type: boolean }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
   /api/admin/oidc:
     get:
       tags: [admin]

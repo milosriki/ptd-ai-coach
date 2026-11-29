@@ -46,6 +46,70 @@ const MAX_CONCURRENT = Math.max(1, +(process.env.COACH_MAX_CONCURRENT || 20) || 
 const PENDING_DAYS = 14;           // FR-33
 const HISTORY_MAX = 20;
 
+/* ---------- private runtime coaching voice rules (Node-only) ----------
+ * Loaded strictly on the server from COACH_VOICE_RULES_FILE so operator coaching style stays
+ * outside the public AGPL repo and api/coach/core/ stays 100% browser-pure for Vite mobile builds.
+ * Hard-capped at 2,000 characters so even the largest prompt (`review`, 17,567 chars) remains
+ * under the 20,000-char prompt budget enforced by coach-adapt.test.js. */
+export const MAX_VOICE_RULES_CHARS = 2000;
+let voiceRulesCache = null;
+let voiceRulesUnsetNoticed = false;
+
+export function _resetVoiceRulesCache() {
+  voiceRulesCache = null;
+  voiceRulesUnsetNoticed = false;
+}
+
+export function loadVoiceRules({ env = process.env, log = console } = {}) {
+  const filePath = String(env?.COACH_VOICE_RULES_FILE || '').trim();
+  if (!filePath) {
+    voiceRulesCache = null;
+    if (!voiceRulesUnsetNoticed) {
+      voiceRulesUnsetNoticed = true;
+      log.info?.(JSON.stringify({ event: 'coach_rules_unset' }));
+    }
+    return '';
+  }
+  let stat;
+  try {
+    stat = fs.statSync(filePath);
+    if (!stat.isFile()) {
+      log.warn?.(JSON.stringify({ event: 'coach_rules_load_error', code: 'NOT_A_FILE', chars: 0 }));
+      return '';
+    }
+  } catch (e) {
+    voiceRulesCache = null;
+    log.warn?.(JSON.stringify({ event: 'coach_rules_load_error', code: e?.code || 'ERR_STAT', chars: 0 }));
+    return '';
+  }
+  if (voiceRulesCache && voiceRulesCache.path === filePath && voiceRulesCache.mtimeMs === stat.mtimeMs && voiceRulesCache.size === stat.size) {
+    return voiceRulesCache.text;
+  }
+  let raw;
+  try {
+    raw = fs.readFileSync(filePath, 'utf8');
+  } catch (e) {
+    voiceRulesCache = null;
+    log.warn?.(JSON.stringify({ event: 'coach_rules_load_error', code: e?.code || 'ERR_READ', chars: 0 }));
+    return '';
+  }
+  const text = raw.trim();
+  if (!text.length) {
+    voiceRulesCache = { path: filePath, mtimeMs: stat.mtimeMs, size: stat.size, text: '' };
+    log.warn?.(JSON.stringify({ event: 'coach_rules_empty', chars: 0 }));
+    return '';
+  }
+  if (text.length > MAX_VOICE_RULES_CHARS) {
+    voiceRulesCache = { path: filePath, mtimeMs: stat.mtimeMs, size: stat.size, text: '' };
+    log.warn?.(JSON.stringify({ event: 'coach_rules_load_error', code: 'TOO_LARGE', chars: text.length }));
+    return '';
+  }
+  const sha256Prefix = crypto.createHash('sha256').update(text, 'utf8').digest('hex').slice(0, 12);
+  voiceRulesCache = { path: filePath, mtimeMs: stat.mtimeMs, size: stat.size, text };
+  log.info?.(JSON.stringify({ event: 'coach_rules_loaded', chars: text.length, sha256Prefix }));
+  return text;
+}
+
 /* ---------- per-user store ---------- */
 
 const safe = uid => String(uid).replace(/[^a-zA-Z0-9_-]/g, '');
@@ -415,8 +479,10 @@ async function execute(job) {
     const ids = jobDir && unprivilegedIds();
     if (ids) shareJobDir(jobDir, ids);
 
+    const extraSystemRules = loadVoiceRules();
     const attempt = await runPipeline({
       adapter, cfg, kind: job.kind, payload, model: cfgStore.modelFor(cfg), timeoutMs: TIMEOUT_MS,
+      extraSystemRules,
       // The HTTP adapters take the fetch and the abort signal they are given; the runtime
       // adapters ignore both.
       invokeOpts: { jobDir, env, fetch: fetchFor(TIMEOUT_MS), signal: ctl.signal, maxTokens: cfg.maxOutputTokens, ...(useWeb ? { web: true } : {}) }

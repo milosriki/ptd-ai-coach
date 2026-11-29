@@ -13,6 +13,7 @@
 import * as cfgStore from './config.js';
 import { adapterFor } from './adapters/index.js';
 import { buildPromptParts } from './core/prompt.js';
+import { loadVoiceRules } from './jobs.js';
 import { fetchFor } from './node-fetch.js';
 
 const INTERVAL_MS = 30 * 60000;
@@ -40,8 +41,9 @@ export async function warmOnce({ log = console, fetch: fetchImpl } = {}) {
   if (running) return { skipped: true };
   running = true;
   try {
+    const extraSystemRules = loadVoiceRules({ log });
     for (const kind of KINDS) {
-      const parts = buildPromptParts(kind, {});
+      const parts = buildPromptParts(kind, {}, null, extraSystemRules);
       const t0 = Date.now();
       const r = await adapter.invoke({
         cfg,

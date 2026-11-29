@@ -337,7 +337,17 @@ export function isConnected() {
 export function publicConfig() {
   if (!isEnabled() || !isConnected()) return null;
   const cfg = load();
-  return { enabled: true, provider: cfg.provider, providerLabel: providerMeta(cfg).label, authMode: cfg.authMode, community: !!cfg.community, web: !!cfg.web && !!providerMeta(cfg).web, ...(typeof cfg.routinesUrl === 'string' ? { routinesUrl: cfg.routinesUrl } : {}) };
+  const voiceOptionA = !/^(0|false|no|off)$/i.test(String(process.env.COACH_VOICE_OPTION_A ?? '1'));
+  return {
+    enabled: true,
+    provider: cfg.provider,
+    providerLabel: providerMeta(cfg).label,
+    authMode: cfg.authMode,
+    community: !!cfg.community,
+    web: !!cfg.web && !!providerMeta(cfg).web,
+    voiceOptionA,
+    ...(typeof cfg.routinesUrl === 'string' ? { routinesUrl: cfg.routinesUrl } : {})
+  };
 }
 
 /**

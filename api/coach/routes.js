@@ -4,6 +4,9 @@
  * are closures over the db and the session secret, and passing them in keeps this module free
  * of a cycle (and trivially testable against fakes).
  */
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
 import { candidatesFor, discoverLocal } from './core/local-discovery.js';
 import * as cfgStore from './config.js';
 import * as jobs from './jobs.js';
@@ -14,6 +17,9 @@ import { PROVIDER as CHATGPT } from './adapters/chatgpt.js';
 import { canDropPrivileges, privilegeRefusal } from './adapters/spawn.js';
 import { DATA_CATEGORIES } from './core/payload.js';
 import { validateBaseUrl, validateHeaders, baseUrlFor } from './core/providers.js';
+import { signature } from '../integrations/crypto.js';
+
+export const ALLOWED_REPORT_REASONS = new Set(['unsafe', 'wrong_exercise', 'off_topic', 'other']);
 
 // Job failures the user sees, in the app's own voice. The raw provider detail never reaches
 // them — it goes to the admin card, which is where someone can act on it (FR-47).
@@ -32,7 +38,7 @@ const HTTP_FOR = { off: 503, busy: 409, cap: 429, consent: 403, shared: 409, unp
 
 // The one Sign in with ChatGPT in flight (admin only, ten-minute window: chatgpt-plan.js).
 let chatgptPending = null;
-export function coachRoutes({ json, readBody, readSession, requireAdmin }) {
+export function coachRoutes({ json, readBody, readSession, requireAdmin, fetchFn = globalThis.fetch, env = process.env, dataDir = process.env.DATA_DIR || '/data' }) {
   /** Every user route starts the same way: signed in, feature on, feature reachable. The class
    *  goes beside the words, as enqueue's refusal sends it: the app shows its own translated line
    *  for the class, and these English words only where it has none. */
@@ -191,6 +197,67 @@ export function coachRoutes({ json, readBody, readSession, requireAdmin }) {
       if (!user) return json(res, 401, { error: 'not signed in' });
       jobs.clearUser(user.id);
       json(res, 200, { ok: true });
+    },
+
+    // Google Play AI-generated content reporting proxy: always available to signed-in members
+    // (decoupled from voiceOptionA). Persists locally and forwards signed to Zone B when
+    // PTD_BRAIN_URL is configured.
+    'POST /api/coach/report': async (req, res) => {
+      const user = readSession(req);
+      if (!user) return json(res, 401, { error: 'not signed in' });
+      const body = await readBody(req);
+      const reason = typeof body?.reason === 'string' ? body.reason.trim() : '';
+      if (!ALLOWED_REPORT_REASONS.has(reason)) {
+        return json(res, 400, { error: 'invalid report reason', code: 'invalid' });
+      }
+      const id = 'rep_' + crypto.randomBytes(9).toString('base64url');
+      const at = new Date().toISOString();
+      const record = {
+        id,
+        at,
+        uid: user.id,
+        chatId: typeof body.chatId === 'string' ? body.chatId.trim().slice(0, 120) : '',
+        messageId: typeof body.messageId === 'string' ? body.messageId.trim().slice(0, 120) : '',
+        reason,
+        note: typeof body.note === 'string' ? body.note.trim().slice(0, 1000) : '',
+        snippet: typeof body.snippet === 'string' ? body.snippet.trim().slice(0, 1000) : ''
+      };
+      try {
+        const dir = path.join(dataDir, 'coach');
+        fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+        fs.appendFileSync(path.join(dir, 'reports.jsonl'), JSON.stringify(record) + '\n', { mode: 0o600 });
+      } catch (e) {
+        console.error(JSON.stringify({ event: 'coach_ai_report_persist_error', id, code: e?.code || null }));
+      }
+      let forwarded = false;
+      const brainUrl = String(env.PTD_BRAIN_URL || '').trim().replace(/\/+$/, '');
+      if (brainUrl && typeof fetchFn === 'function') {
+        const secret = String(env.GLOBAL_WEBHOOK_SECRET || env.OPENGYM_WEBHOOK_SECRET || '').trim();
+        const payloadStr = JSON.stringify(record);
+        const headers = {
+          'Content-Type': 'application/json',
+          'X-OpenGym-Event': 'coach.report',
+          'X-OpenGym-Delivery': id,
+          'X-OpenGym-User': String(user.id),
+          ...(secret ? { 'X-OpenGym-Signature': signature(secret, payloadStr) } : {})
+        };
+        try {
+          const r = await fetchFn(`${brainUrl}/api/ai-reports`, {
+            method: 'POST',
+            headers,
+            body: payloadStr,
+            signal: AbortSignal.timeout?.(8000)
+          });
+          forwarded = !!r?.ok;
+          if (!forwarded) {
+            console.warn(JSON.stringify({ event: 'coach_ai_report_forward_error', id, status: r?.status ?? null }));
+          }
+        } catch (e) {
+          console.warn(JSON.stringify({ event: 'coach_ai_report_forward_error', id, code: e?.code || e?.name || 'ERR_FORWARD' }));
+        }
+      }
+      console.info(JSON.stringify({ event: 'coach_ai_report', id, uid: user.id, reason, forwarded }));
+      json(res, 200, { ok: true, id, forwarded });
     },
 
     /* ------------------------------ admin ------------------------------ */
