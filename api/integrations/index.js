@@ -25,8 +25,12 @@ import { createStore } from './store.js';
 import { createOutbox, createBuckets } from './outbox.js';
 import { deriveKey, newId, signature } from './crypto.js';
 import { detectEvents, eventData, envelope, testData, EVENTS } from './events.js';
-import { webhookProvider } from './providers/webhook.js';
+import { webhookProvider, judge } from './providers/webhook.js';
 import { stravaProvider } from './providers/strava.js';
+
+export const GLOBAL_TARGET = '__global__';
+const GLOBAL_RATE = { capacity: 600, refillMs: 100 };
+const GLOBAL_TIMEOUT_MS = 10_000;
 
 const on = v => /^(1|true|yes|on)$/i.test(String(v || ''));
 
@@ -55,53 +59,116 @@ export function createIntegrations({ dataDir, secret, env = process.env, now = D
   const active = ids.length > 0;
   // Optional server-wide webhook fan-out (GLOBAL_WEBHOOK_URL + GLOBAL_WEBHOOK_SECRET) so a
   // companion service (e.g., my.ptdcoach.ai) receives signed workout/PR/weigh-in events without
-  // requiring every member to paste a webhook URL manually.
+  // requiring every member to paste a webhook URL manually. Every delivery goes through the
+  // durable outbox under synthetic target '__global__' so transient 5xx/timeouts retry safely.
   const globalHookUrl = String(env.GLOBAL_WEBHOOK_URL || '').trim();
   const globalHookSecret = String(env.GLOBAL_WEBHOOK_SECRET || '').trim();
   const globalHookOn = !!(globalHookUrl && globalHookSecret);
-  const sendGlobalEvent = (uid, ev, payload) => {
-    if (!globalHookOn) return;
-    const body = JSON.stringify({ ...payload, uid });
-    fetchFn(globalHookUrl, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'User-Agent': `PTD-AI-Coach-Webhook/${version}`,
-        'X-OpenGym-Event': ev.type,
-        'X-OpenGym-Delivery': payload.id,
-        'X-OpenGym-User': String(uid),
-        'X-OpenGym-Signature': signature(globalHookSecret, body),
-      },
-      body,
-      signal: AbortSignal.timeout?.(8000),
-    }).catch(() => {});
+
+  const readHeaders = raw => {
+    if (!raw) return {};
+    if (typeof raw.get === 'function') {
+      const ra = raw.get('retry-after');
+      return ra ? { 'retry-after': ra } : {};
+    }
+    return raw;
   };
+
+  async function deliverGlobal(job) {
+    if (!globalHookOn) return { ok: false, retry: false, code: 'gone', msg: 'Global webhook is off.' };
+    const body = JSON.stringify({ ...job.payload, uid: job.uid });
+    const ts = Math.floor(now() / 1000);
+    const started = now();
+    let res = null, err = null;
+    try {
+      const r = await fetchFn(globalHookUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'User-Agent': `PTD-AI-Coach-Webhook/${version}`,
+          'X-OpenGym-Event': job.ev,
+          'X-OpenGym-Delivery': job.payload?.id || job.id,
+          'X-OpenGym-User': String(job.uid),
+          'X-OpenGym-Signature': signature(globalHookSecret, body, ts),
+        },
+        body,
+        signal: AbortSignal.timeout?.(GLOBAL_TIMEOUT_MS),
+      });
+      res = { status: r.status, headers: readHeaders(r.headers) };
+    } catch (e) {
+      err = e?.name === 'TimeoutError' || e?.name === 'AbortError'
+        ? Object.assign(new Error('timed out'), { code: 'ETIMEDOUT' })
+        : e;
+    }
+    return { ...judge(res, err, now()), ms: Math.max(0, now() - started) };
+  }
 
   // Nothing is created on disk for an instance that never turned this on.
   const dir = path.join(dataDir, 'integrations');
   let store = null, outbox = null;
   const ensure = () => {
-    if (store) return;
-    const key = deriveKey(secret);
-    store = createStore({ dir, key, now });
+    if (active && !store) {
+      const key = deriveKey(secret);
+      store = createStore({ dir, key, now });
+    }
+    if (outbox) return;
     outbox = createOutbox({
       file: path.join(dir, 'outbox.json'), now,
       deliver: job => {
+        if (job.provider === GLOBAL_TARGET || job.conn === GLOBAL_TARGET) return deliverGlobal(job);
         const p = providers[job.provider];
-        const rec = store.get(job.uid, job.conn);
+        const rec = store?.get(job.uid, job.conn);
         if (!p || !rec) return { ok: false, retry: false, code: 'gone', msg: 'Disconnected.' };
         if (rec.paused) return { defer: 3600_000 };
         return p.deliver(job, name => store.reveal(job.uid, rec, name), extras(job.uid, rec));
       },
       rateOf: job => {
+        if (job.provider === GLOBAL_TARGET || job.conn === GLOBAL_TARGET) {
+          return [{ key: 'p:' + GLOBAL_TARGET, ...GLOBAL_RATE }];
+        }
         const p = providers[job.provider];
         if (!p) return [];
         return [{ key: 'p:' + p.id, ...p.rate }, ...(p.connRate ? [{ key: 'c:' + job.conn, ...p.connRate }] : [])];
       },
-      onSettled: (job, res, { final }) => settle(job.uid, job.conn, job.ev, res, final),
+      onSettled: (job, res, { final }) => {
+        if (job.provider === GLOBAL_TARGET || job.conn === GLOBAL_TARGET) {
+          if (!res?.ok) {
+            console.warn(JSON.stringify({
+              event: 'global_webhook_delivery_error',
+              uid: job.uid,
+              ev: job.ev,
+              id: job.id,
+              status: res?.status ?? null,
+              code: res?.code ?? null,
+              final: !!final,
+            }));
+          }
+          return;
+        }
+        settle(job.uid, job.conn, job.ev, res, final);
+      },
     });
   };
-  if (active) ensure();
+  if (active || globalHookOn) ensure();
+
+  const sendGlobalEvent = (uid, ev, payload) => {
+    if (!globalHookOn) return 0;
+    ensure();
+    const r = outbox.enqueue({
+      id: payload.id,
+      key: `${GLOBAL_TARGET}:${uid}:${ev.type}:${ev.entity}`,
+      uid,
+      conn: GLOBAL_TARGET,
+      provider: GLOBAL_TARGET,
+      ev: ev.type,
+      payload,
+    });
+    if (r === 'full') {
+      console.warn(JSON.stringify({ event: 'global_webhook_outbox_full', uid, ev: ev.type, id: payload.id }));
+      return 0;
+    }
+    return r === 'queued' ? 1 : 0;
+  };
 
   // What a provider may do besides reading its secrets: store refreshed ones (an OAuth token that
   // was renewed), and read the connection's own settings.
@@ -289,8 +356,7 @@ export function createIntegrations({ dataDir, secret, env = process.env, now = D
         const data = eventData(ev, next);
         if (globalHookOn) {
           const geid = newId('evt');
-          sendGlobalEvent(uid, ev, envelope({ id: geid, type: ev.type, data, at: ev.at }));
-          n++;
+          n += sendGlobalEvent(uid, ev, envelope({ id: geid, type: ev.type, data, at: ev.at }));
         }
         for (const c of conns) {
           if (!c.events.includes(ev.type) || ev.at < c.createdAt) continue;
@@ -307,12 +373,11 @@ export function createIntegrations({ dataDir, secret, env = process.env, now = D
     },
 
     removeUser(uid) {
-      if (!store) return;
-      store.removeUser(uid);
-      outbox.dropUser(uid);
+      if (store) store.removeUser(uid);
+      if (outbox) outbox.dropUser(uid);
     },
 
-    start(everyMs) { if (active) outbox.start(everyMs); },
+    start(everyMs) { if (active || globalHookOn) { ensure(); outbox.start(everyMs); } },
     stop() { outbox?.stop(); },
     // For the tests.
     _outbox: () => outbox,

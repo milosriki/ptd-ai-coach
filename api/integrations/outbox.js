@@ -20,6 +20,7 @@
  * Bounded: MAX_JOBS in all, MAX_PER_USER per profile, FAILED_MAX failures kept. `now` and `random`
  * are injectable so the tests can walk the clock. */
 import fs from 'node:fs';
+import path from 'node:path';
 import { atomicWrite } from '../durable.js';
 
 export const MAX_ATTEMPTS = 8;
@@ -88,8 +89,12 @@ export function createOutbox({ file, deliver, rateOf = () => [], onSettled = () 
   }
   function persist() {
     prune();
-    try { atomicWrite(file, JSON.stringify(st), 0o600); }
-    catch (e) { console.error('integrations: could not save the outbox', e.message); }
+    try {
+      fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+      atomicWrite(file, JSON.stringify(st), 0o600);
+    } catch (e) {
+      console.error(JSON.stringify({ event: 'integrations_outbox_persist_error', code: e?.code || null, message: e?.message || String(e) }));
+    }
   }
   const soon = () => {
     if (kick || !timer) return;
