@@ -66,9 +66,11 @@ const coachOf = s => (s.coach = s.coach || emptyCoach())
 // phone that brought its own API key runs the Coach itself (lib/coach-local.js). Nothing
 // chosen means nothing shown — the same "invisible unless configured" promise the web keeps.
 // openGym Offline (lib/build-caps.js) has no network, so no Coach in any form.
-export const coachAvailable = (config, user, { demo, mobile, coachMode } = {}) =>
-  offlineBuild() ? false : mobile ? (coachMode === 'byok' || !!(config?.coach?.enabled && user))
+export const coachAvailable = (config, user, { demo, mobile, coachMode } = {}) => {
+  const allowByok = import.meta.env?.VITE_PTD_COACH !== '1' && coachMode === 'byok'
+  return offlineBuild() ? false : mobile ? (allowByok || !!(config?.coach?.enabled && user))
     : demo ? true : !!(config?.coach?.enabled && user)
+}
 
 // What each data category means, in the user's words. Rendered from the same list the payload
 // builder uses (api/coach/core/categories.js), so the screen cannot promise less than leaves.

@@ -47,6 +47,7 @@ import { useWakeLock, wantsWakeLock } from './lib/wakelock.js'
 import { installViewportGuard } from './lib/viewport-guard.js'
 import { installChipDrag } from './lib/hchips.js'
 import { syncPushSubscription } from './lib/push.js'
+import { startNativePush } from './lib/native-push-client.js'
 import { MOBILE, nativePlatform } from './lib/mobile.js'
 import { isOn } from './lib/modules.js'
 import { useTour } from './lib/tour.js'
@@ -273,6 +274,14 @@ function Shell() {
     if (MOBILE || !user || !ready) return
     syncPushSubscription().catch(() => {})
   }, [user?.id, ready])
+  // Native mobile (iOS APNs / Android FCM): register push token against Zone B and route
+  // lock-screen notification taps directly into /coach (lib/native-push-client.js).
+  useEffect(() => {
+    if (!MOBILE || !user || !ready || needsMobileOnboarding) return
+    let stop = null, gone = false
+    startNativePush({ nav: navigate, config }).then(fn => { if (gone) fn(); else stop = fn }).catch(() => {})
+    return () => { gone = true; stop?.() }
+  }, [user?.id, ready, needsMobileOnboarding, config?.brainUrl, navigate])
   // Opened from a device-link QR code (#95): once boot knows who is here, the sheet that redeems
   // it opens by itself — over the sign-in screen, or over the app for a guest or a signed-in
   // browser. Once per visit; closed, the code stays for the sign-in screen's own button.

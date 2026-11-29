@@ -1551,9 +1551,15 @@ export const useStore = create((set, get) => {
     linkCode: null,
     // Mobile build only: how the Coach runs on this phone — { mode: 'off'|'server'|'byok',
     // provider, model, baseUrl } from lib/coach-device.js. Never the key, never a proposal.
+    // Under PTD builds (VITE_PTD_COACH=1), BYOK localAsk is disabled so all requests route
+    // through the server PTD AI Coach + private runtime voice rules.
     coachLocal: null,
     async setCoachLocal(patch) {
-      set({ coachLocal: coachDeviceSettings(await saveCoachDevice(patch)) })
+      const ptdBuild = import.meta.env?.VITE_PTD_COACH === '1'
+      const cleanPatch = ptdBuild && patch?.mode === 'byok'
+        ? { ...patch, mode: 'server', provider: null, model: null, baseUrl: null }
+        : patch
+      set({ coachLocal: coachDeviceSettings(await saveCoachDevice(cleanPatch)) })
     },
 
     // Mutate a draft of S via producer fn, then persist + schedule sync. Every routine the change
@@ -2055,6 +2061,11 @@ export const useStore = create((set, get) => {
       if (!left.owed && !(await stashActive())) return { owed: true, count: 0, stashed: false }
       // The device is signed out either way. A request that did not get through leaves the cookie
       // behind, still valid, so the logout is owed until the server answers it (see boot).
+      if (MOBILE) {
+        await import('../lib/native-push-client.js')
+          .then(m => m.deregisterNativePushToken({ config: get().config }))
+          .catch(() => {})
+      }
       let out = null
       try { out = await api('/api/logout', { method: 'POST', body: '{}' }) } catch (e) { if (!MOBILE) logoutOwed(true) }
       await clearLocalSession()
@@ -2173,7 +2184,14 @@ export const useStore = create((set, get) => {
         const remote = await loadRemote()
         // Before the first request: a server behind Cloudflare Access answers nothing without it.
         await loadCfAccess({ pairedBase: remote?.mode === 'remote' ? remote.base : '' })
-        set({ coachLocal: coachDeviceSettings(await loadCoachDevice()) })
+        const ptdBuild = import.meta.env?.VITE_PTD_COACH === '1'
+        const loadedCoach = await loadCoachDevice()
+        if (ptdBuild && loadedCoach?.mode === 'byok') {
+          const migrated = await saveCoachDevice({ mode: 'server', provider: null, model: null, baseUrl: null }).catch(() => ({ ...loadedCoach, mode: 'server', provider: null, model: null, baseUrl: null }))
+          set({ coachLocal: coachDeviceSettings(migrated) })
+        } else {
+          set({ coachLocal: coachDeviceSettings(loadedCoach) })
+        }
         if (remote?.mode === 'remote') {
           setRemoteAuth(remote.base, remote.token)
           setPairedBase(remote.base || null)
@@ -2236,8 +2254,8 @@ export const useStore = create((set, get) => {
         syncReminder(get().S)
         // Only a genuinely first launch — nothing chosen yet and nothing to lose either — offers
         // the choice. Picking local (even with no data yet) persists that choice below and this
-        // never asks again.
-        finishBoot({ needsMobileOnboarding: !remote && !hasData(get().S) })
+        // never asks again. Under PTD builds, unpaired devices enter PTD auth-first onboarding.
+        finishBoot({ needsMobileOnboarding: !remote && (ptdBuild || !hasData(get().S)) })
         return
       }
       // Demo build (GitHub Pages): no backend at all — seed once, stay in guest mode.

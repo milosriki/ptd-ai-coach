@@ -18,11 +18,12 @@ import { closeThenNav } from '../lib/nav.js'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import { t, tn } from '../lib/i18n.js'
-import { fmtDate, fmtNum, fmtChatTimestamp, DAYS, weekOrder, weekStartOf, isoOf } from '../lib/format.js'
-import { exLine } from '../lib/history.js'
+import { fmtDate, fmtNum, fmtChatTimestamp, todayISO, DAYS, weekOrder, weekStartOf, isoOf } from '../lib/format.js'
+import { exLine, lastBW } from '../lib/history.js'
 import { speedUnitOf } from '../lib/speed.js'
 import { DEMO } from '../lib/demo.js'
 import { MOBILE } from '../lib/mobile.js'
+import { api } from '../lib/api.js'
 import { scheduleModeOf } from '../lib/rotation.js'
 import ChatInput from '../components/ChatInput.jsx'
 import {
@@ -33,9 +34,12 @@ import {
 import { AdaptProposal, adaptTitle } from '../components/WorkoutCoachSheet.jsx'
 import { insightsFor, sessionInsights } from '../lib/coach-insights.js'
 import { useCoachStatus, requestReview, requestDebrief, requestPlan, refinePlan, askCoach, resolvePending, cohortStats, setCohortShare, jobErrorText, awaitedJob, settleAwaited, JOB_ERRORS, ensureAiConsent, isDeclined } from '../lib/coach-api.js'
+import { voiceSupported, ttsSupported, startDictation, stopDictation, cancelDictation, speakText, stopSpeaking } from '../lib/coach-voice.js'
+import { loadLink, onNutritionChange, daysIn, nutritionSummary, FRESH_MS } from '../lib/sister-nutrition.js'
 import { AiConsentSection } from '../components/CoachConsentSheet.jsx'
 import { ActionCards, Sources } from '../components/CoachActions.jsx'
 import { CoachSeesSection } from '../components/CoachSees.jsx'
+import { BrandMark } from '../components/BrandLogo.jsx'
 import { useCoachGate } from '../lib/use-coach-gate.js'
 import { confirmSheet } from '../sheets.jsx'
 import { EXIDX, isCustomEx } from '../lib/exercises.js'
@@ -49,6 +53,57 @@ import LineChart from '../components/LineChart.jsx'
 import { Button, Check, Switch, Section, Row, SelectRow } from '../components/ui.jsx'
 import '../coach.css'
 import { isoRun } from '../lib/bidi.js'
+
+const REPORT_REASONS = [
+  { value: 'unsafe', label: 'Unsafe advice' },
+  { value: 'wrong_exercise', label: 'Wrong exercise' },
+  { value: 'off_topic', label: 'Off-topic' },
+  { value: 'other', label: 'Other' },
+]
+
+function syncedNutritionLine(link, S) {
+  if (!link || !(link.at > Date.now() - Math.max(FRESH_MS, 24 * 3600e3))) return null
+  const to = todayISO()
+  const fromDate = new Date()
+  fromDate.setDate(fromDate.getDate() - 13)
+  const from = isoOf(fromDate)
+  const sum = nutritionSummary(daysIn(link, from, to), { from, to })
+  if (!sum || (sum.kcal == null && sum.protein == null)) return null
+  const parts = []
+  if (sum.kcal != null) parts.push(`${fmtNum(sum.kcal)} kcal`)
+  if (sum.protein != null) parts.push(`${fmtNum(sum.protein)}g P avg`)
+  const bw = lastBW(S)
+  if (bw?.w != null) parts.push(`${fmtNum(bw.w)} ${S?.unit || 'kg'}`)
+  return parts.length ? `Synced: ${parts.join(' · ')}` : null
+}
+
+function summarizePending(p) {
+  if (!p) return ''
+  if (p.kind === 'create') {
+    const b = p.bundle || {}
+    return [b.name || 'Coach plan', b.summary || '', b.basedOn || ''].filter(Boolean).join('. ')
+  }
+  if (p.kind === 'review') {
+    return [p.summary || '', ...(p.notes || []).slice(0, 2)].filter(Boolean).join('. ')
+  }
+  if (p.kind === 'debrief') {
+    return [p.workout?.name || 'Workout debrief', p.summary || '', ...(p.highlights || []).slice(0, 2)].filter(Boolean).join('. ')
+  }
+  if (p.kind === 'adapt') {
+    const titles = (p.changes || []).slice(0, 3).map(adaptTitle)
+    return [p.summary || 'Workout adaptation', ...titles].filter(Boolean).join('. ')
+  }
+  return String(p.summary || p.answer || '')
+}
+
+function copyTextToClipboard(text) {
+  try {
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      return navigator.clipboard.writeText(text).then(() => true, () => false)
+    }
+  } catch { /* fallback below */ }
+  return Promise.resolve(false)
+}
 
 export default function CoachChat() {
   const nav = useNavigate()
@@ -67,9 +122,23 @@ export default function CoachChat() {
   // The message box opened into a tall editor (components/ChatInput.jsx); closed again on send.
   const [expanded, setExpanded] = useState(false)
   const [busy, setBusy] = useState(false)
+  // Option A chat voice states (manual tap-to-dictate + manual tap-to-listen; auto-play strictly OFF).
+  const [listening, setListening] = useState(false)
+  const [liveTranscript, setLiveTranscript] = useState('')
+  const [micDenied, setMicDenied] = useState(false)
+  const [speakingId, setSpeakingId] = useState(null)
+  const [flaggedIds, setFlaggedIds] = useState(() => new Set())
+  const [nutLink, setNutLink] = useState(() => loadLink())
+  const draftBeforeListen = useRef('')
   const endRef = useRef(null)
   const prevJob = useRef(null)
   const coachMode = coachLocal?.mode
+
+  useEffect(() => onNutritionChange(setNutLink), [])
+  useEffect(() => () => {
+    stopSpeaking()
+    cancelDictation()
+  }, [])
 
   const ok = gate.ok
   const ready = ok && hasConsent(S) && !!S.coach?.profile
@@ -230,66 +299,364 @@ export default function CoachChat() {
   const status = job || pending?.kind === 'ask' ? t('thinking…') : pending ? t('has a suggestion for you') : t('here when you need it')
   const placeholder = pending?.kind === 'create'
     ? t('What should change?')
-    : job ? t('Coach is thinking…') : t('Message the Coach…')
+    : job ? t('Coach is thinking…') : t('Message your coach…')
+  const voiceOptionA = config?.coach?.voiceOptionA !== false
+  const canMic = voiceOptionA && voiceSupported()
+  const canListen = voiceOptionA && ttsSupported()
+  const nutritionSub = syncedNutritionLine(nutLink, S)
+
+  const handleStartMic = async () => {
+    if (listening || busy || job || !canMic) return
+    setMicDenied(false)
+    draftBeforeListen.current = text
+    setLiveTranscript('')
+    setListening(true)
+    const res = await startDictation({
+      lang: S.lang || 'en-US',
+      onPartial: partial => setLiveTranscript(partial),
+      onFinal: finalText => {
+        const prefix = draftBeforeListen.current.trim()
+        const combined = prefix ? `${prefix} ${finalText}` : finalText
+        setText(combined.slice(0, maxMessageLen || 1000))
+      },
+      onError: err => {
+        setListening(false)
+        setLiveTranscript('')
+        if (err?.code === 'permission_denied') {
+          setMicDenied(true)
+        } else {
+          toast(err?.message || t('Voice dictation unavailable. You can type below.'))
+        }
+      },
+      onEnd: () => {
+        setListening(false)
+        setLiveTranscript('')
+      }
+    })
+    if (!res?.ok && !res?.busy) {
+      setListening(false)
+    }
+  }
+
+  const handleStopMic = async () => {
+    await stopDictation()
+  }
+
+  const handleCancelMic = async () => {
+    await cancelDictation()
+    setListening(false)
+    setLiveTranscript('')
+  }
+
+  const toggleSpeak = async (outputId, speakable) => {
+    if (!canListen || !speakable) return
+    if (speakingId === outputId) {
+      await stopSpeaking()
+      setSpeakingId(null)
+      return
+    }
+    setSpeakingId(outputId)
+    const res = await speakText(speakable, {
+      lang: S.lang || 'en-US',
+      onEnd: () => setSpeakingId(cur => (cur === outputId ? null : cur)),
+      onError: () => {
+        setSpeakingId(cur => (cur === outputId ? null : cur))
+        toast(t('Audio unavailable'))
+      }
+    })
+    if (!res?.ok && !res?.cancelled) {
+      setSpeakingId(cur => (cur === outputId ? null : cur))
+    }
+  }
+
+  const openOutputOverflow = ({ id, snippet, messageId = '', isChatMessage = false }) => {
+    const invoker = typeof document !== 'undefined' ? document.activeElement : null
+    openSheet(close => <div className="chat-menu">
+      <h3>{t('Coach reply')}</h3>
+      <div className="sect-b">
+        {!!snippet && (
+          <Row icon="copy" iconTint="var(--acc)" title={t('Copy reply')} onClick={async () => {
+            const copied = await copyTextToClipboard(snippet)
+            close()
+            toast(copied ? t('Copied') : t('Could not copy'))
+          }} />
+        )}
+        <Row icon="flag" iconTint="var(--red)" title={t('Report AI response')} onClick={() => {
+          close()
+          openSheet(closeReport => (
+            <ReportCoachSheet
+              chatId={user?.id || 'local'}
+              messageId={messageId || id}
+              snippet={snippet}
+              invoker={invoker}
+              close={closeReport}
+              onFlagged={() => {
+                if (isChatMessage && messageId) {
+                  update(s => {
+                    const list = s.coach?.chat || []
+                    const target = list.find(item => item.id === messageId)
+                    if (target) target.flagged = true
+                  })
+                } else if (id) {
+                  setFlaggedIds(prev => { const next = new Set(prev); next.add(id); return next })
+                }
+                toast(t('Flagged for review'))
+              }}
+            />
+          ))
+        }} />
+      </div>
+      <div style={{ height: 10 }} />
+    </div>)
+  }
+
+  const outputActions = {
+    canListen,
+    speakingId,
+    toggleSpeak,
+    openOverflow: openOutputOverflow,
+    isFlagged: (id, m) => !!(m?.flagged || (id && flaggedIds.has(id))),
+  }
+
+  const welcomeText = t('Hi, I’m your Coach. I build your plan from your answers and adjust it from what you actually log. Nothing changes until you say so.')
 
   return <div className="narrow chat">
     <div className="chat-hdr">
       <button className="iconbtn" data-back="/plan" onClick={() => nav('/plan')} aria-label={t('Back')}><Icon name="chevronLeft" /></button>
-      <div className="chat-av"><Icon name="sparkles" /></div>
+      <div className="chat-av"><BrandMark height={24} /></div>
       <div className="grow">
-        <h1>{t('Coach')}</h1>
+        <h1>PTD AI Coach</h1>
         <div className={'chat-st' + (job ? ' live' : '')}>{status}</div>
+        {nutritionSub && <div className="chat-nut">{nutritionSub}</div>}
       </div>
       <button className="iconbtn" onClick={menu} aria-label={t('More')}><Icon name="more" /></button>
     </div>
 
     <div className="msgs">
-      <Bubble role="coach">{t('Hi, I’m your Coach. I build your plan from your answers and adjust it from what you actually log. Nothing changes until you say so.')}</Bubble>
+      <Bubble role="coach" outputId="welcome" speakText={welcomeText} actions={outputActions}>{welcomeText}</Bubble>
 
-      {(coach.chat || []).map(m => <Message key={m.id} m={m} S={S} profile={coach.profile} openSheet={openSheet} />)}
+      {(coach.chat || []).map(m => <Message key={m.id} m={m} S={S} profile={coach.profile} openSheet={openSheet} actions={outputActions} />)}
 
       {job && <Typing S={S} kind={job.kind} coachLocal={coachLocal} config={config} />}
 
       {pending && !job && pending.kind === 'adapt' && <div className="msg coach" style={{ maxWidth: '100%', width: '100%' }}>
         <AdaptProposal p={pending} onDone={refresh} />
+        <OutputMeta
+          outputId={`pending:${pending.id || 'adapt'}`}
+          at={pending.createdAt}
+          speakable={summarizePending(pending)}
+          snippet={summarizePending(pending)}
+          messageId={pending.id || 'adapt'}
+          flagged={outputActions.isFlagged(`pending:${pending.id || 'adapt'}`)}
+          actions={outputActions}
+        />
       </div>}
       {pending && !job && pending.kind !== 'ask' && pending.kind !== 'adapt' && (pending.kind === 'create'
-        ? <PlanCard p={pending} S={S} update={update} toast={toast} nav={nav} refresh={refresh} />
+        ? <PlanCard p={pending} S={S} update={update} toast={toast} nav={nav} refresh={refresh} actions={outputActions} />
         : pending.kind === 'debrief'
-          ? <DebriefCard p={pending} S={S} update={update} toast={toast} refresh={refresh} />
-          : <ReviewCard p={pending} S={S} update={update} toast={toast} refresh={refresh} />)}
+          ? <DebriefCard p={pending} S={S} update={update} toast={toast} refresh={refresh} actions={outputActions} />
+          : <ReviewCard p={pending} S={S} update={update} toast={toast} refresh={refresh} actions={outputActions} />)}
 
       <div ref={endRef} />
     </div>
 
     <div className="composer">
-      {idle && !busy && <div className="chips-row">
+      {micDenied && (
+        <div className="voice-banner" role="status" aria-live="polite">
+          <span>Microphone access is off. Enable microphone permission in Settings to use dictation, or type your message below.</span>
+          <button type="button" className="voice-banner-x" onClick={() => setMicDenied(false)} aria-label={t('Dismiss')}>
+            <Icon name="xmark" />
+          </button>
+        </div>
+      )}
+      {idle && !busy && !listening && <div className="chips-row">
         <button className="qchip" onClick={askReview}><Icon name="sparkles" />{t('Review my training')}</button>
         {!!lastWorkout && <button className="qchip" onClick={askDebrief}><Icon name="checkCircle" />{t('Last workout')}</button>}
         {!!(S.routines || []).length && <button className="qchip" onClick={pickRoutine}><Icon name="wrench" />{t('Improve a routine')}</button>}
         {community && <button className="qchip" onClick={showCohort}><Icon name="person" />{t('Compare')}</button>}
       </div>}
-      <div className={'composer-in' + (expanded ? ' tall' : '')}>
-        <ChatInput value={text} onChange={setText} onSend={send} placeholder={placeholder} disabled={!!job}
-          maxLength={maxMessageLen || 1000} expanded={expanded} setExpanded={setExpanded} />
-        <button className="send" onClick={send} disabled={!text.trim() || busy || !!job} aria-label={t('Send')}><Icon name="arrowUp" /></button>
-      </div>
+      {listening ? (
+        <div className="voice-bar" role="region" aria-label={t('Voice dictation')}>
+          <button type="button" className="voice-ctl" onClick={handleCancelMic} aria-label={t('Cancel dictation')}>
+            <Icon name="xmark" />
+          </button>
+          <div className="voice-live" aria-live="polite">
+            <span className="voice-dot" aria-hidden="true" />
+            <span>{liveTranscript || t('Listening…')}</span>
+          </div>
+          <button type="button" className="voice-ctl stop" onClick={handleStopMic} aria-label={t('Stop dictation')} aria-pressed="true">
+            <Icon name="stop" />
+          </button>
+        </div>
+      ) : (
+        <>
+          <label htmlFor="coach-composer-input" className="composer-label">{t('Message your coach')}</label>
+          <div className={'composer-in' + (expanded ? ' tall' : '')}>
+            <ChatInput id="coach-composer-input" ariaLabel={t('Message your coach')} value={text} onChange={setText} onSend={send} placeholder={placeholder} disabled={!!job}
+              maxLength={maxMessageLen || 1000} expanded={expanded} setExpanded={setExpanded} />
+            {!text.trim() && canMic && !job ? (
+              <button type="button" className="mic-btn" onClick={handleStartMic} disabled={busy} aria-label={t('Dictate message')} aria-pressed={listening}>
+                <Icon name="mic" />
+              </button>
+            ) : (
+              <button type="button" className="send" onClick={send} disabled={!text.trim() || busy || !!job} aria-label={t('Send')}>
+                <Icon name="arrowUp" />
+              </button>
+            )}
+          </div>
+        </>
+      )}
       {cap?.limit > 0 && <div className="composer-cap">{t('{0} of {1} Coach runs used today', cap.used, cap.limit)}</div>}
     </div>
   </div>
 }
 
-/* ---------------------------------- bubbles ---------------------------------- */
+/* ---------------------------------- bubbles & output meta ---------------------------------- */
 
-function Bubble({ role, kind, at, children }) {
+function OutputMeta({ outputId, at, speakable, snippet, messageId = '', isChatMessage = false, flagged = false, actions }) {
+  if (!actions) return at ? <div className="msg-t">{fmtChatTimestamp(at)}</div> : null
+  const isSpeaking = actions.speakingId === outputId
+  return (
+    <div className="coach-meta">
+      <div className="coach-meta-left">
+        {at && <span className="msg-t">{fmtChatTimestamp(at)}</span>}
+        {flagged && <span className="coach-flagged">{t('Flagged')}</span>}
+      </div>
+      <div className="coach-meta-right">
+        {actions.canListen && !!speakable && (
+          <button
+            type="button"
+            className={'coach-meta-btn' + (isSpeaking ? ' on' : '')}
+            aria-label={isSpeaking ? t('Stop reading aloud') : t('Listen to reply')}
+            aria-pressed={isSpeaking}
+            onClick={() => actions.toggleSpeak(outputId, speakable)}
+          >
+            <Icon name={isSpeaking ? 'stop' : 'speaker'} />
+          </button>
+        )}
+        <button
+          type="button"
+          className="coach-meta-btn"
+          aria-label={t('More reply actions')}
+          onClick={() => actions.openOverflow({ id: outputId, snippet: snippet || speakable || '', messageId, isChatMessage })}
+        >
+          <Icon name="more" />
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function ReportCoachSheet({ chatId, messageId, snippet, invoker, close, onFlagged }) {
+  const [reason, setReason] = useState('')
+  const [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  const closeAndRestore = () => {
+    close()
+    try { invoker?.focus?.({ preventScroll: true }) } catch { /* detached */ }
+  }
+
+  useEffect(() => {
+    const onKey = e => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        closeAndRestore()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  const submit = async e => {
+    e?.preventDefault?.()
+    if (!reason || busy) return
+    setBusy(true)
+    setError('')
+    try {
+      if (!DEMO) {
+        await api('/api/coach/report', {
+          method: 'POST',
+          body: JSON.stringify({ chatId, messageId, reason, note: note.trim(), snippet: String(snippet || '').slice(0, 1000) }),
+        })
+      }
+      onFlagged?.()
+      closeAndRestore()
+    } catch (err) {
+      setError(err?.message || t('Could not submit report. Check your connection and try again.'))
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form className="chat-menu report-sheet" onSubmit={submit}>
+      <h3>{t('Report AI response')}</h3>
+      <p className="muted" style={{ fontSize: '1rem', margin: '0 0 12px', lineHeight: 1.45 }}>
+        {t('Select what was wrong with this response so our coaching team can review it.')}
+      </p>
+      <div className="report-reasons" role="radiogroup" aria-label={t('Reason for report')}>
+        {REPORT_REASONS.map(opt => (
+          <button
+            key={opt.value}
+            type="button"
+            role="radio"
+            aria-checked={reason === opt.value}
+            className={'report-reason' + (reason === opt.value ? ' on' : '')}
+            onClick={() => setReason(opt.value)}
+            disabled={busy}
+          >
+            <span>{opt.label}</span>
+            {reason === opt.value && <Icon name="check" />}
+          </button>
+        ))}
+      </div>
+      <label htmlFor="report-coach-note" className="report-label">{t('Additional details (optional)')}</label>
+      <textarea
+        id="report-coach-note"
+        className="input report-note"
+        rows={3}
+        maxLength={1000}
+        value={note}
+        onChange={e => setNote(e.target.value)}
+        disabled={busy}
+      />
+      {error && <div role="alert" className="report-err">{error}</div>}
+      <div className="report-actions">
+        <Button type="submit" variant="primary" disabled={!reason || busy} style={{ minHeight: 48 }}>
+          {busy ? t('Submitting…') : t('Submit report')}
+        </Button>
+        <Button type="button" onClick={closeAndRestore} disabled={busy} style={{ minHeight: 44 }}>
+          {t('Cancel')}
+        </Button>
+      </div>
+    </form>
+  )
+}
+
+function Bubble({ role, kind, at, outputId, speakText: speakable, messageId = '', isChatMessage = false, flagged = false, actions, children }) {
   const cls = kind === 'error' ? ' err' : ''
+  const isCoach = role === 'coach'
   return <div className={'msg ' + role}>
     <div className={'bub' + cls}>{children}</div>
-    {at && <div className="msg-t">{fmtChatTimestamp(at)}</div>}
+    {isCoach && actions ? (
+      <OutputMeta
+        outputId={outputId || messageId || 'coach-bubble'}
+        at={at}
+        speakable={speakable}
+        snippet={speakable}
+        messageId={messageId}
+        isChatMessage={isChatMessage}
+        flagged={flagged}
+        actions={actions}
+      />
+    ) : (
+      at && <div className="msg-t">{fmtChatTimestamp(at)}</div>
+    )}
   </div>
 }
 
-function Message({ m, S, profile, openSheet }) {
+function Message({ m, S, profile, openSheet, actions }) {
   if (m.kind === 'intake') {
     const lines = profileLines(profile)
     return <Bubble role="user" at={m.at}>
@@ -299,10 +666,20 @@ function Message({ m, S, profile, openSheet }) {
   }
   if (m.kind === 'applied' || m.kind === 'dismissed' || m.kind === 'debrief') {
     const entry = m.ref ? logEntry(S, m.ref) : null
+    const speakable = [m.text || '', entry?.bundle?.name || entry?.workout?.name || '', entry?.summary || ''].filter(Boolean).join('. ')
     return <div className="msg coach" style={entry ? { maxWidth: '100%', width: '100%' } : undefined}>
       {!!m.text && <div className="bub">{m.text}</div>}
       {entry && <Recap entry={entry} S={S} openSheet={openSheet} />}
-      {m.at && <div className="msg-t">{fmtChatTimestamp(m.at)}</div>}
+      <OutputMeta
+        outputId={`msg:${m.id}`}
+        at={m.at}
+        speakable={speakable}
+        snippet={speakable}
+        messageId={m.id}
+        isChatMessage
+        flagged={actions?.isFlagged(`msg:${m.id}`, m)}
+        actions={actions}
+      />
     </div>
   }
   if (m.kind === 'text' && m.role === 'coach' && (m.actions?.length || m.sources?.length)) {
@@ -310,11 +687,30 @@ function Message({ m, S, profile, openSheet }) {
       <div className="bub">{m.text}</div>
       <ActionCards actions={m.actions} />
       <Sources list={m.sources} />
-      {m.at && <div className="msg-t">{fmtChatTimestamp(m.at)}</div>}
+      <OutputMeta
+        outputId={`msg:${m.id}`}
+        at={m.at}
+        speakable={m.text}
+        snippet={m.text}
+        messageId={m.id}
+        isChatMessage
+        flagged={actions?.isFlagged(`msg:${m.id}`, m)}
+        actions={actions}
+      />
     </div>
   }
   if (m.kind === 'reverted' || m.kind === 'nochange' || m.kind === 'error' || m.kind === 'text') {
-    return <Bubble role={m.role} kind={m.kind} at={m.at}>{m.text}</Bubble>
+    return <Bubble
+      role={m.role}
+      kind={m.kind}
+      at={m.at}
+      outputId={`msg:${m.id}`}
+      speakText={m.role === 'coach' ? m.text : ''}
+      messageId={m.id}
+      isChatMessage
+      flagged={actions?.isFlagged(`msg:${m.id}`, m)}
+      actions={m.role === 'coach' ? actions : null}
+    >{m.text}</Bubble>
   }
   return null
 }
@@ -329,9 +725,8 @@ function Typing({ S, kind, coachLocal, config }) {
     const min = Math.round(ms / 60000)
     eta = min < 1 ? t('Usually under a minute.') : t('Usually about {0} min.', min)
   } else {
-    // Until a job has been measured, "a minute or two" is a cloud number — say nothing for a
-    // local model rather than something wrong; the next line already warns it takes longer.
-    eta = local ? '' : t('This usually takes a minute or two.')
+    // Until a job has been measured, default fast Gemini expectation; local models still warn below.
+    eta = local ? '' : t('Usually under 20 seconds.')
   }
   const doing = kind === 'create' ? t('Building your plan…') : kind === 'debrief' ? t('Looking at that session…') : kind === 'ask' ? t('Thinking about your question…') : kind === 'adapt' ? t('Looking at your workout…') : t('Reading your training…')
   return <div className="msg coach">
@@ -346,7 +741,7 @@ function Typing({ S, kind, coachLocal, config }) {
 
 /* ---------------------------------- the plan ---------------------------------- */
 
-function PlanCard({ p, S, update, toast, nav, refresh }) {
+function PlanCard({ p, S, update, toast, nav, refresh, actions }) {
   const b = p.bundle
   const [tab, setTab] = useState(0)
   const weekDays = useMemo(() => new Set(Object.keys(b.week || {}).map(Number)), [b])
@@ -414,6 +809,15 @@ function PlanCard({ p, S, update, toast, nav, refresh }) {
         <Button onClick={discard}>{t('Discard')}</Button>
       </div>
     </div>
+    <OutputMeta
+      outputId={`pending:${p.id || 'plan'}`}
+      at={p.createdAt}
+      speakable={summarizePending(p)}
+      snippet={summarizePending(p)}
+      messageId={p.id || 'plan'}
+      flagged={actions?.isFlagged(`pending:${p.id || 'plan'}`)}
+      actions={actions}
+    />
     <div className="msg-t">{t('Not quite right? Say what to change below and I will revise the whole plan.')}</div>
   </div>
 }
@@ -438,7 +842,7 @@ const RoutineBlock = ({ r, unit, speedUnit }) => <div className="pcard-rt">
 
 /* ---------------------------------- a review ---------------------------------- */
 
-function ReviewCard({ p, S, update, toast, refresh }) {
+function ReviewCard({ p, S, update, toast, refresh, actions }) {
   const marked = useMemo(() => markStale(p, S), [p, S])
   const usable = applicable(marked)
   const [accepted, setAccepted] = useState(() => new Set(usable.map(c => c.id)))
@@ -503,6 +907,15 @@ function ReviewCard({ p, S, update, toast, refresh }) {
         <Button onClick={discard}>{t('Dismiss all')}</Button>
       </div>
     </div>
+    <OutputMeta
+      outputId={`pending:${p.id || 'review'}`}
+      at={p.createdAt}
+      speakable={summarizePending(p)}
+      snippet={summarizePending(p)}
+      messageId={p.id || 'review'}
+      flagged={actions?.isFlagged(`pending:${p.id || 'review'}`)}
+      actions={actions}
+    />
   </div>
 }
 
@@ -625,7 +1038,7 @@ const DebriefList = ({ icon, tint, title, items }) => !!items?.length && <div cl
 </div>
 const scoreWord = s => s >= 9 ? t('Excellent session') : s >= 7 ? t('Good session') : s >= 5 ? t('Solid session') : t('Tough session')
 
-function DebriefCard({ p, S, update, toast, refresh }) {
+function DebriefCard({ p, S, update, toast, refresh, actions }) {
   const done = () => {
     update(s => { const ref = recordDebrief(s, p); appendChat(s, { role: 'coach', kind: 'debrief', ref, text: '' }) })
     resolvePending({ accepted: ['debrief'] }).catch(() => {})
@@ -644,6 +1057,15 @@ function DebriefCard({ p, S, update, toast, refresh }) {
         <Button variant="primary" icon="check" onClick={done}>{t('Got it')}</Button>
       </div>
     </div>
+    <OutputMeta
+      outputId={`pending:${p.id || 'debrief'}`}
+      at={p.createdAt}
+      speakable={summarizePending(p)}
+      snippet={summarizePending(p)}
+      messageId={p.id || 'debrief'}
+      flagged={actions?.isFlagged(`pending:${p.id || 'debrief'}`)}
+      actions={actions}
+    />
     <div className="msg-t">{t('Want changes to the plan from this? Ask for a review below.')}</div>
   </div>
 }

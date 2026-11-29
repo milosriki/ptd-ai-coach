@@ -1,6 +1,9 @@
 // @vitest-environment happy-dom
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { phoneSignIn, appPair, startAddress, openForReturn, APP_RETURN } from './oidc-app.js'
+import { phoneSignIn as openRouterPhoneSignIn } from './openrouter-signin.js'
 
 /* The phone's provider sign-in (#130): the verifier never leaves the phone, the app state has to
    come back unchanged, and the system browser's way back is waited for on each platform. */
@@ -17,10 +20,11 @@ describe('lib/oidc-app', () => {
     expect((await appPair()).verifier).not.toBe(p.verifier)
   })
 
-  it('asks for the exact return address and sends only the challenge', () => {
+  it('asks for the exact ptdcoach://oidc return address and sends only the challenge', () => {
+    expect(APP_RETURN).toBe('ptdcoach://oidc')
     const u = new URL(startAddress('https://gym.example', fixedPair))
     expect(u.pathname).toBe('/api/oidc/start')
-    expect(u.searchParams.get('return')).toBe(APP_RETURN)
+    expect(u.searchParams.get('return')).toBe('ptdcoach://oidc')
     expect(u.searchParams.get('challenge')).toBe(fixedPair.challenge)
     expect(u.toString()).not.toContain(fixedPair.verifier)
   })
@@ -42,14 +46,30 @@ describe('lib/oidc-app', () => {
     expect(redeem).not.toHaveBeenCalled()
   })
 
-  it('iPhone: the session hands the address back; a cancel is a cancel', async () => {
+  it('iPhone: passes dynamic callbackScheme (ptdcoach for OIDC, opengym for OpenRouter) and handles cancel', async () => {
     const OidcBrowser = { open: vi.fn(async () => ({ url: APP_RETURN + '?code=1' })) }
     expect(await openForReturn('https://x', { OidcBrowser, platform: 'ios' })).toBe(APP_RETURN + '?code=1')
+    expect(OidcBrowser.open).toHaveBeenCalledWith({ url: 'https://x', callbackScheme: 'ptdcoach' })
+
+    // OpenRouter keeps opengym scheme so BYOK/OpenRouter sign-in stays intact.
+    const orBrowser = { open: vi.fn(async () => ({ url: 'opengym://openrouter?code=or1' })) }
+    expect(await openForReturn('https://openrouter.ai/auth', { OidcBrowser: orBrowser, platform: 'ios' }, 'opengym://openrouter', 'opengym')).toBe('opengym://openrouter?code=or1')
+    expect(orBrowser.open).toHaveBeenCalledWith({ url: 'https://openrouter.ai/auth', callbackScheme: 'opengym' })
+    const orSrc = readFileSync(resolve(process.cwd(), 'src/lib/openrouter-signin.js'), 'utf8')
+    expect(orSrc).toContain("openForReturn(url, undefined, APP_RETURN, 'opengym')")
+    expect(typeof openRouterPhoneSignIn).toBe('function')
+
+    // Swift parity: OidcBrowserPlugin.swift reads dynamic callbackScheme with 'ptdcoach' default.
+    const swiftSrc = readFileSync(resolve(process.cwd(), 'ios/App/App/OidcBrowserPlugin.swift'), 'utf8')
+    expect(swiftSrc).toContain('call.getString("callbackScheme") ?? "ptdcoach"')
+    expect(swiftSrc).toContain('callbackURLScheme: callbackScheme')
+    expect(swiftSrc).not.toContain('callbackURLScheme: "opengym"')
+
     OidcBrowser.open = vi.fn(async () => { throw Object.assign(new Error('c'), { code: 'cancelled' }) })
     await expect(openForReturn('https://x', { OidcBrowser, platform: 'ios' })).rejects.toMatchObject({ code: 'cancelled' })
   })
 
-  it('Android: waits for opengym://oidc, ignores other links, and a return without one is a cancel', async () => {
+  it('Android: waits for ptdcoach://oidc, ignores other links, and a return without one is a cancel', async () => {
     vi.useFakeTimers()
     try {
       const listeners = {}
@@ -57,8 +77,8 @@ describe('lib/oidc-app', () => {
       const OidcBrowser = { open: vi.fn(async () => ({ opened: true })) }
       const p = openForReturn('https://x', { OidcBrowser, App, platform: 'android' })
       await vi.advanceTimersByTimeAsync(0)
-      expect(OidcBrowser.open).toHaveBeenCalledWith({ url: 'https://x' })
-      listeners.appUrlOpen({ url: 'opengym://home' })
+      expect(OidcBrowser.open).toHaveBeenCalledWith({ url: 'https://x', callbackScheme: 'ptdcoach' })
+      listeners.appUrlOpen({ url: 'ptdcoach://home' })
       listeners.resume()
       listeners.appUrlOpen({ url: APP_RETURN + '?code=9' })
       await expect(p).resolves.toBe(APP_RETURN + '?code=9')

@@ -164,7 +164,7 @@ describe('the Coach chat', () => {
   it('shows the typing bubble with an estimate while a job runs, and disables the composer', async () => {
     await mount(null, { id: 'j1', kind: 'create', state: 'running', startedAt: Date.now() })
     expect(container.querySelector('.typing')).toBeTruthy()
-    expect(container.textContent).toContain('usually takes')
+    expect(container.textContent).toContain('Usually under 20 seconds.')
     expect(container.querySelector('.composer textarea').disabled).toBe(true)
   })
 

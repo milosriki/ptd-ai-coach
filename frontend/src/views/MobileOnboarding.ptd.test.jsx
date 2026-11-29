@@ -1,0 +1,203 @@
+// @vitest-environment happy-dom
+import React, { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import MobileOnboarding from './MobileOnboarding.jsx'
+import { useStore } from '../store/useStore.js'
+import { _resetRevenueCatState } from '../lib/ptd-mobile-auth.js'
+import { _setLangState } from '../lib/i18n-core.js'
+
+const coachApiMocks = vi.hoisted(() => ({
+  api: vi.fn(async () => ({ job: { id: 'server_job_1' } })),
+  localAsk: vi.fn(async () => ({ job: { id: 'local_job_1' } })),
+  mobile: true,
+}))
+
+vi.mock('../lib/mobile.js', async orig => ({
+  ...(await orig()),
+  get MOBILE() { return coachApiMocks.mobile },
+  nativePlatform: vi.fn(async () => 'ios'),
+}))
+vi.mock('../lib/api.js', async orig => ({
+  ...(await orig()),
+  api: (...a) => coachApiMocks.api(...a),
+}))
+vi.mock('../lib/coach-local.js', () => ({
+  localAsk: (...a) => coachApiMocks.localAsk(...a),
+  setNotifier: vi.fn(),
+}))
+vi.mock('../lib/coach-consent.js', () => ({
+  consentTarget: () => null,
+  hasAiConsent: async () => true,
+  allowAi: async () => {},
+}))
+
+let host, root
+
+const setInput = async (el, value) => {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(el, value)
+    el.dispatchEvent(new Event('input', { bubbles: true }))
+    el.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+}
+
+const findBtn = text => [...host.querySelectorAll('button')].find(b => b.textContent.trim() === text)
+const flush = () => act(async () => { await new Promise(r => setTimeout(r, 10)) })
+const clickAndFlush = async el => {
+  expect(el).toBeTruthy()
+  await act(async () => { el.click() })
+  await flush()
+}
+
+beforeEach(() => {
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  vi.clearAllMocks()
+  vi.stubEnv('VITE_PTD_COACH', '1')
+  vi.stubEnv('VITE_REVENUECAT_IOS_KEY', 'appl_test_key_123')
+  _setLangState('en', null, null, null)
+  _resetRevenueCatState()
+  host = document.createElement('div')
+  document.body.appendChild(host)
+  root = createRoot(host)
+})
+
+afterEach(async () => {
+  vi.unstubAllEnvs()
+  await act(async () => { root.unmount() })
+  host.remove()
+})
+
+describe('PTD Auth-First MobileOnboarding (iOS dual-door, Android sign-in-only) & BYOK gate', () => {
+  it('Android: sign-in-only with visible labels, zero checkout URL/price/CTA, and calm inactive recovery', async () => {
+    const connectWithProvider = vi.fn(async () => {})
+    useStore.setState({ connectWithProvider, config: { ptdMode: true, brainUrl: 'https://my.ptdcoach.ai' } })
+
+    const fetchFn = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ userId: 'usr_and_1', email: 'member@example.com', active: false, sessionToken: 'tok_and_1' }),
+    }))
+
+    await act(async () => {
+      root.render(<MobileOnboarding platformOverride="android" authDeps={{ fetchFn }} />)
+    })
+
+    // Signed out Android: visible Email/Password labels, primary Sign in, neutral footnote, ZERO price/URL/Create account
+    expect(host.textContent).toContain('Sign in to PTD AI Coach')
+    expect(host.querySelector('label[for="ptd-email"]')?.textContent).toBe('Email')
+    expect(host.querySelector('label[for="ptd-password"]')?.textContent).toBe('Password')
+    expect(host.textContent).toContain('Available for active PTD AI Coach members.')
+    expect(findBtn('Create account')).toBeUndefined()
+    expect(host.textContent).not.toMatch(/AED|367|https?:\/\/|Subscribe|checkout/i)
+
+    // Submit sign-in for inactive Android member -> Android OPERATE inactive screen (still zero checkout/price!)
+    await setInput(host.querySelector('#ptd-email'), 'member@example.com')
+    await setInput(host.querySelector('#ptd-password'), 'secretpass123')
+    await clickAndFlush(findBtn('Sign in'))
+
+    expect(host.textContent).toContain('No active membership on this account')
+    expect(host.textContent).toContain('member@example.com')
+    expect(findBtn('Check again')).toBeTruthy()
+    expect(findBtn('Use another account')).toBeTruthy()
+    expect(host.textContent).not.toMatch(/AED|367|https?:\/\/|Subscribe|checkout/i)
+    expect(connectWithProvider).not.toHaveBeenCalled()
+  })
+
+  it('iOS dual-door: shows Create account toggle, RevenueCat single offer + Restore, handles cancel/empty restore, and bridges purchase -> OIDC', async () => {
+    const connectWithProvider = vi.fn(async () => {})
+    useStore.setState({ connectWithProvider, config: { ptdMode: true, brainUrl: 'https://my.ptdcoach.ai' } })
+
+    const fetchFn = vi.fn(async url => {
+      if (url.endsWith('/api/auth/mobile-session')) {
+        return { ok: true, status: 200, json: async () => ({ userId: 'usr_ios_1', email: 'ios@example.com', active: false, sessionToken: 'tok_ios_1' }) }
+      }
+      if (url.endsWith('/api/billing/sync-revenuecat')) {
+        return { ok: true, status: 200, json: async () => ({ active: true }) }
+      }
+      return { ok: false, status: 404, json: async () => ({}) }
+    })
+
+    const monthlyPkg = { identifier: '$rc_monthly', packageType: 'MONTHLY', product: { priceString: 'AED 367.00' } }
+    const Purchases = {
+      configure: vi.fn(async () => {}),
+      logIn: vi.fn(async () => ({ customerInfo: { entitlements: { active: {} } } })),
+      getOfferings: vi.fn(async () => ({ current: { monthly: monthlyPkg, availablePackages: [monthlyPkg] } })),
+      restorePurchases: vi.fn(async () => ({ customerInfo: { entitlements: { active: {} } } })),
+      purchasePackage: vi.fn()
+        .mockRejectedValueOnce(Object.assign(new Error('User cancelled'), { userCancelled: true }))
+        .mockResolvedValueOnce({ customerInfo: { entitlements: { active: { ptd_coach: { isActive: true } } } } }),
+    }
+
+    await act(async () => {
+      root.render(<MobileOnboarding platformOverride="ios" authDeps={{ fetchFn, Purchases, sleep: async () => {} }} />)
+    })
+
+    // Signed out iOS shows Create account toggle
+    expect(findBtn('Create account')).toBeTruthy()
+
+    // Sign in as inactive iOS user -> lands on iOS HYBRID offer screen
+    await setInput(host.querySelector('#ptd-email'), 'ios@example.com')
+    await setInput(host.querySelector('#ptd-password'), 'secretpass123')
+    await clickAndFlush(findBtn('Sign in'))
+
+    expect(Purchases.logIn).toHaveBeenCalledWith({ appUserID: 'usr_ios_1' })
+    expect(host.textContent).toContain('Your PTD AI Coach membership')
+    expect(host.textContent).toContain('AED 367.00/month')
+    expect(host.textContent).toContain('automatically renews monthly')
+    expect(findBtn('Subscribe')).toBeTruthy()
+    expect(findBtn('Restore Purchases')).toBeTruthy()
+
+    // Empty Restore shows calm Apple ID hint
+    await clickAndFlush(findBtn('Restore Purchases'))
+    expect(host.textContent).toContain('No App Store purchase found for this Apple ID. Subscribed on the web? Sign in with your email.')
+
+    // Cancelled purchase returns calmly without red alert
+    await clickAndFlush(findBtn('Subscribe'))
+    expect(host.querySelector('[role="alert"]')).toBeNull()
+    expect(host.textContent).toContain('Your PTD AI Coach membership')
+
+    // Confirmed purchase triggers sync bridge -> completes Zone A OIDC
+    await clickAndFlush(findBtn('Subscribe'))
+    expect(fetchFn).toHaveBeenCalledWith('https://my.ptdcoach.ai/api/billing/sync-revenuecat', expect.objectContaining({ method: 'POST' }))
+    expect(connectWithProvider).toHaveBeenCalledWith('https://ptdcoach.ai', 'PTD AI Coach', expect.any(Function))
+  })
+
+  it('Active member completes Zone A OIDC immediately without showing paywall', async () => {
+    const connectWithProvider = vi.fn(async () => {})
+    useStore.setState({ connectWithProvider, config: { ptdMode: true, brainUrl: 'https://my.ptdcoach.ai' } })
+    const fetchFn = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ userId: 'usr_active_1', email: 'webbuyer@example.com', active: true, sessionToken: 'tok_act_1' }),
+    }))
+
+    await act(async () => {
+      root.render(<MobileOnboarding platformOverride="ios" authDeps={{ fetchFn }} />)
+    })
+    await setInput(host.querySelector('#ptd-email'), 'webbuyer@example.com')
+    await setInput(host.querySelector('#ptd-password'), 'secretpass123')
+    await clickAndFlush(findBtn('Sign in'))
+
+    expect(connectWithProvider).toHaveBeenCalledTimes(1)
+    expect(host.textContent).not.toContain('Your PTD AI Coach membership')
+  })
+
+  it('disables BYOK localAsk under VITE_PTD_COACH=1 even on upgraded installs with stale BYOK coachLocal', async () => {
+    useStore.setState({
+      S: { unit: 'kg', coach: { consent: { agreedAt: '2026-11-01', version: 3 } }, routines: [], workouts: [] },
+      coachLocal: { mode: 'byok', provider: 'openai', model: 'gpt-5' },
+    })
+
+    const { askCoach, coachVia } = await import('../lib/coach-api.js')
+    expect(coachVia()).toBe('server')
+    await askCoach('How should I adjust squats for knee pain?')
+
+    expect(coachApiMocks.localAsk).not.toHaveBeenCalled()
+    expect(coachApiMocks.api).toHaveBeenCalledWith('/api/coach/ask', expect.objectContaining({ method: 'POST' }))
+
+    // Also verify setCoachLocal normalizes mode: 'byok' -> 'server' under VITE_PTD_COACH=1
+    await useStore.getState().setCoachLocal({ mode: 'byok', provider: 'openai' })
+    expect(useStore.getState().coachLocal.mode).toBe('server')
+  })
+})

@@ -15,6 +15,20 @@ import { useSheetKeyboard } from '../lib/use-sheet-keyboard.js'
 import { useOfflineBuild } from '../lib/use-offline-build.js'
 import { serverConfig } from '../lib/api.js'
 import { oidcOn, oidcLabel } from '../lib/oidc.js'
+import { nativePlatform } from '../lib/mobile.js'
+import {
+  FALLBACK_IOS_PRICE,
+  resolveBrainUrl,
+  resolveServerUrl,
+  authenticateMobileSession,
+  checkMobileMembership,
+  initRevenueCat,
+  loadIosOffering,
+  purchaseIosPackage,
+  restoreIosPurchases,
+  syncRevenueCatEntitlement,
+  clearBrainSession,
+} from '../lib/ptd-mobile-auth.js'
 
 // Whether the server being typed in offers sign-in with an identity provider, asked once the
 // address has been still for a moment. null while unknown or when it offers none.
@@ -175,10 +189,321 @@ export function ConnectSheet({ close, initialUrl = '', again = false }) {
   </div>
 }
 
-export default function MobileOnboarding() {
-  const { chooseLocalMode } = useStore()
+export function PtdMobileOnboarding({ platformOverride = null, authDeps = {} } = {}) {
+  const config = useStore(s => s.config)
+  const connectWithProvider = useStore(s => s.connectWithProvider)
+  const [platform, setPlatform] = useState(() => platformOverride || 'ios')
+  const [step, setStep] = useState('auth') // 'auth' | 'checking' | 'ios_offer' | 'ios_syncing' | 'android_inactive'
+  const [authMode, setAuthMode] = useState('signin') // 'signin' | 'signup' (iOS only)
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [name, setName] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [session, setSession] = useState(null)
+  const [offering, setOffering] = useState({ pkg: null, priceLabel: FALLBACK_IOS_PRICE, loading: false })
+
+  useEffect(() => {
+    if (platformOverride) { setPlatform(platformOverride); return }
+    let live = true
+    nativePlatform().then(p => { if (live && p) setPlatform(p) }).catch(() => {})
+    return () => { live = false }
+  }, [platformOverride])
+
+  const isIos = platform === 'ios'
+  const brainUrl = resolveBrainUrl(config)
+  const serverUrl = resolveServerUrl(config)
+  const labelStyle = { display: 'block', textAlign: 'left', fontSize: '1rem', fontWeight: 600, marginBottom: 6, color: 'var(--label)' }
+  const fieldStyle = { fontSize: '1rem', minHeight: 48 }
+  const primaryStyle = { minHeight: 48, fontSize: '1rem' }
+  const secondaryStyle = { minHeight: 44, fontSize: '1rem' }
+
+  const finishOidc = async () => {
+    setBusy(true)
+    setError('')
+    setStep('checking')
+    try {
+      await connectWithProvider(serverUrl, 'PTD AI Coach', askAddDeviceData)
+    } catch (e) {
+      if (e?.code === 'cancelled') {
+        setError('Sign-in was cancelled. Tap Try again to finish opening PTD AI Coach.')
+      } else {
+        setError(e?.message || 'Could not complete sign-in. Try again.')
+      }
+      setBusy(false)
+    }
+  }
+
+  const prepareIosOffer = async sess => {
+    setStep('ios_offer')
+    setNotice('')
+    setError('')
+    setOffering(o => ({ ...o, loading: true }))
+    try {
+      await initRevenueCat({ appUserId: sess.userId }, authDeps)
+      const off = await loadIosOffering(authDeps)
+      setOffering({ pkg: off.pkg, priceLabel: off.priceLabel || FALLBACK_IOS_PRICE, loading: false })
+    } catch (e) {
+      setOffering({ pkg: null, priceLabel: FALLBACK_IOS_PRICE, loading: false })
+      setError(e?.message || 'Could not load App Store membership details. Try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const routeAfterSession = async sess => {
+    setSession(sess)
+    if (sess.active) {
+      await finishOidc()
+      return
+    }
+    if (isIos) {
+      await prepareIosOffer(sess)
+    } else {
+      setStep('android_inactive')
+      setBusy(false)
+    }
+  }
+
+  const submitAuth = async e => {
+    e?.preventDefault?.()
+    if (busy) return
+    setBusy(true)
+    setError('')
+    setNotice('')
+    setStep('checking')
+    try {
+      const effectiveMode = isIos ? authMode : 'signin'
+      const sess = await authenticateMobileSession(brainUrl, { email, password, mode: effectiveMode, name }, authDeps)
+      await routeAfterSession(sess)
+    } catch (err) {
+      setError(err?.message || 'Could not sign in. Please check your details and try again.')
+      setStep('auth')
+      setBusy(false)
+    }
+  }
+
+  const recheckMembership = async () => {
+    if (!session || busy) return
+    setBusy(true)
+    setError('')
+    setNotice('')
+    setStep('checking')
+    try {
+      const st = await checkMobileMembership(brainUrl, session.sessionToken, authDeps)
+      const next = { ...session, ...st }
+      setSession(next)
+      await routeAfterSession(next)
+    } catch (err) {
+      setError(err?.message || 'Could not check your membership right now. Try again.')
+      setBusy(false)
+    }
+  }
+
+  const resetAccount = async () => {
+    await clearBrainSession()
+    setSession(null)
+    setPassword('')
+    setError('')
+    setNotice('')
+    setBusy(false)
+    setStep('auth')
+  }
+
+  const subscribeIos = async () => {
+    if (!session || busy) return
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      await initRevenueCat({ appUserId: session.userId }, authDeps)
+      let pkg = offering.pkg
+      if (!pkg) {
+        const off = await loadIosOffering(authDeps)
+        pkg = off.pkg
+        setOffering({ pkg: off.pkg, priceLabel: off.priceLabel || FALLBACK_IOS_PRICE, loading: false })
+      }
+      const purchase = await purchaseIosPackage(pkg, authDeps)
+      if (purchase.cancelled) {
+        setBusy(false)
+        return
+      }
+      setStep('ios_syncing')
+      const synced = await syncRevenueCatEntitlement(brainUrl, session.sessionToken, authDeps)
+      if (synced.active) {
+        await finishOidc()
+        return
+      }
+      setError('Your App Store purchase is still confirming. Tap Check again in a moment.')
+      setBusy(false)
+    } catch (err) {
+      setError(err?.message || 'Could not complete App Store purchase. Try again.')
+      setStep('ios_offer')
+      setBusy(false)
+    }
+  }
+
+  const restoreIos = async () => {
+    if (!session || busy) return
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      await initRevenueCat({ appUserId: session.userId }, authDeps)
+      const res = await restoreIosPurchases(authDeps)
+      if (!res.restored) {
+        setNotice('No App Store purchase found for this Apple ID. Subscribed on the web? Sign in with your email.')
+        setBusy(false)
+        return
+      }
+      setStep('ios_syncing')
+      const synced = await syncRevenueCatEntitlement(brainUrl, session.sessionToken, authDeps)
+      if (synced.active) {
+        await finishOidc()
+        return
+      }
+      setError('Your restored App Store membership is still confirming. Tap Check again.')
+      setBusy(false)
+    } catch (err) {
+      setError(err?.message || 'Could not restore App Store purchases. Try again.')
+      setStep('ios_offer')
+      setBusy(false)
+    }
+  }
+
+  const head = <h1 style={{ margin: '0 0 14px', display: 'flex', justifyContent: 'center' }}><BrandLogo size={36} /></h1>
+  const wrap = { display: 'flex', flexDirection: 'column', justifyContent: 'center', minHeight: '78vh', textAlign: 'center', maxWidth: 420, margin: '0 auto' }
+
+  return (
+    <div className="narrow ptd-onboarding" style={wrap}>
+      {head}
+
+      {step === 'auth' && (
+        <form onSubmit={submitAuth} noValidate style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <h2 style={{ margin: '0 0 6px', fontSize: '1.375rem', fontWeight: 600 }}>Sign in to PTD AI Coach</h2>
+          {isIos && authMode === 'signup' && (
+            <div>
+              <label htmlFor="ptd-name" style={labelStyle}>Full name</label>
+              <input id="ptd-name" className="input" style={fieldStyle} type="text" value={name}
+                onChange={e => setName(e.target.value)} autoComplete="name" />
+            </div>
+          )}
+          <div>
+            <label htmlFor="ptd-email" style={labelStyle}>Email</label>
+            <input id="ptd-email" className="input" style={fieldStyle} type="email" inputMode="email" value={email}
+              onChange={e => setEmail(e.target.value)} autoCapitalize="none" autoCorrect="off" autoComplete="email" required />
+          </div>
+          <div>
+            <label htmlFor="ptd-password" style={labelStyle}>Password</label>
+            <input id="ptd-password" className="input" style={fieldStyle} type="password" value={password}
+              onChange={e => setPassword(e.target.value)} autoComplete={isIos && authMode === 'signup' ? 'new-password' : 'current-password'} required />
+          </div>
+          {error && <div role="alert" style={{ color: 'var(--red)', fontSize: '1rem', textAlign: 'left', lineHeight: 1.45 }}>{error}</div>}
+          <Button type="submit" variant="primary" disabled={busy} style={primaryStyle}>
+            {isIos && authMode === 'signup' ? 'Create account' : 'Sign in'}
+          </Button>
+          {isIos ? (
+            <Button type="button" variant="ghost" style={secondaryStyle} disabled={busy}
+              onClick={() => { setError(''); setAuthMode(m => (m === 'signin' ? 'signup' : 'signin')) }}>
+              {authMode === 'signin' ? 'Create account' : 'Already have an account? Sign in'}
+            </Button>
+          ) : (
+            <p className="muted" style={{ fontSize: '1rem', marginTop: 8, lineHeight: 1.5 }}>
+              Available for active PTD AI Coach members.
+            </p>
+          )}
+        </form>
+      )}
+
+      {step === 'checking' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <h2 aria-live="polite" style={{ margin: 0, fontSize: '1.25rem', fontWeight: 600 }}>Checking your membership...</h2>
+          {error && <>
+            <div role="alert" style={{ color: 'var(--red)', fontSize: '1rem', lineHeight: 1.45 }}>{error}</div>
+            <Button type="button" variant="primary" style={primaryStyle} onClick={session?.active ? finishOidc : recheckMembership}>
+              Try again
+            </Button>
+            <Button type="button" style={secondaryStyle} onClick={resetAccount}>
+              Use another account
+            </Button>
+          </>}
+        </div>
+      )}
+
+      {step === 'ios_offer' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <h2 style={{ margin: 0, fontSize: '1.375rem', fontWeight: 600 }}>Your PTD AI Coach membership</h2>
+          <p className="muted" style={{ margin: 0, fontSize: '1rem', lineHeight: 1.5 }}>
+            Personalized training plans, meal &amp; barcode nutrition sync, and your PTD AI Coach in one place.
+          </p>
+          <div style={{ fontSize: '1.5rem', fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: 'var(--label)' }}>
+            {offering.loading ? 'Loading App Store price...' : offering.priceLabel}
+          </div>
+          <p className="muted" style={{ margin: 0, fontSize: '1rem', lineHeight: 1.5 }}>
+            Subscription automatically renews monthly unless canceled at least 24 hours before the end of the current period. Manage or cancel anytime in Apple ID Account Settings.
+          </p>
+          {error && <div role="alert" style={{ color: 'var(--red)', fontSize: '1rem', lineHeight: 1.45 }}>{error}</div>}
+          {notice && <div role="status" aria-live="polite" style={{ color: 'var(--label-2)', fontSize: '1rem', lineHeight: 1.45 }}>{notice}</div>}
+          <Button type="button" variant="primary" style={primaryStyle} disabled={busy || offering.loading} onClick={subscribeIos}>
+            Subscribe
+          </Button>
+          <Button type="button" style={secondaryStyle} disabled={busy} onClick={restoreIos}>
+            Restore Purchases
+          </Button>
+          {session?.email && (
+            <div className="muted" style={{ fontSize: '1rem', marginTop: 4 }}>
+              Signed in as {session.email}
+            </div>
+          )}
+          <Button type="button" variant="ghost" style={secondaryStyle} disabled={busy} onClick={resetAccount}>
+            Use another account
+          </Button>
+        </div>
+      )}
+
+      {step === 'ios_syncing' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <h2 aria-live="polite" style={{ margin: 0, fontSize: '1.25rem', fontWeight: 600 }}>Confirming your App Store membership...</h2>
+          {error && <>
+            <div role="alert" style={{ color: 'var(--red)', fontSize: '1rem', lineHeight: 1.45 }}>{error}</div>
+            <Button type="button" variant="primary" style={primaryStyle} onClick={recheckMembership}>
+              Check again
+            </Button>
+            <Button type="button" style={secondaryStyle} onClick={resetAccount}>
+              Use another account
+            </Button>
+          </>}
+        </div>
+      )}
+
+      {step === 'android_inactive' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <h2 style={{ margin: 0, fontSize: '1.375rem', fontWeight: 600 }}>No active membership on this account</h2>
+          {session?.email && (
+            <p className="muted" style={{ margin: 0, fontSize: '1rem', lineHeight: 1.5 }}>
+              Signed in as {session.email}
+            </p>
+          )}
+          {error && <div role="alert" style={{ color: 'var(--red)', fontSize: '1rem', lineHeight: 1.45 }}>{error}</div>}
+          <Button type="button" variant="primary" style={primaryStyle} disabled={busy} onClick={recheckMembership}>
+            Check again
+          </Button>
+          <Button type="button" style={secondaryStyle} disabled={busy} onClick={resetAccount}>
+            Use another account
+          </Button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+export default function MobileOnboarding({ platformOverride = null, authDeps = {} } = {}) {
+  const { chooseLocalMode, config } = useStore()
   // openGym Offline (lib/build-caps.js): there is no server to connect to, so one way in.
   const offline = useOfflineBuild()
+  const isPtdMode = !offline && (import.meta.env?.VITE_PTD_COACH === '1' || !!config?.ptdMode)
+  if (isPtdMode) return <PtdMobileOnboarding platformOverride={platformOverride} authDeps={authDeps} />
   const head = <>
     {/* The official lockup (assets/logo), not an icon from the app's set. */}
     <h1 style={{ margin: '0 0 10px', display: 'flex', justifyContent: 'center' }}><BrandLogo size={36} /></h1>

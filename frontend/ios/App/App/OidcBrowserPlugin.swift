@@ -27,14 +27,16 @@ public class OidcBrowserPlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthentication
             call.reject("not a web address", "failed")
             return
         }
+        let callbackScheme = call.getString("callbackScheme") ?? "ptdcoach"
+        let allowedHosts = callbackScheme == "opengym" ? ["oidc", "openrouter"] : ["oidc"]
         DispatchQueue.main.async {
-            let session = ASWebAuthenticationSession(url: url, callbackURLScheme: "opengym") { [weak self] back, error in
+            let session = ASWebAuthenticationSession(url: url, callbackURLScheme: callbackScheme) { [weak self] back, error in
                 self?.session = nil
                 if let e = error as? ASWebAuthenticationSessionError, e.code == .canceledLogin {
                     call.reject("cancelled", "cancelled")
                     return
                 }
-                guard error == nil, let back = back, back.host == "oidc" else {
+                guard error == nil, let back = back, let host = back.host, allowedHosts.contains(host) else {
                     call.reject("the sign-in did not come back", "failed", error)
                     return
                 }

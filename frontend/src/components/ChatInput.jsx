@@ -24,7 +24,7 @@ export function composerHeight({ scrollHeight = 0, visible = 0, expanded = false
   return Math.max(MIN_HEIGHT, Math.min(Math.ceil(scrollHeight || 0), Math.round(room * GROW_SHARE)))
 }
 
-export default function ChatInput({ value, onChange, onSend, placeholder, disabled, maxLength, expanded, setExpanded }) {
+export default function ChatInput({ id, ariaLabel, value, onChange, onSend, placeholder, disabled, maxLength, expanded, setExpanded }) {
   const ref = useRef(null)
   const [tall, setTall] = useState(false)   // whether the text needs more than a few lines
   // The keyboard coming up or going down changes the room: measured again then.
@@ -53,7 +53,7 @@ export default function ChatInput({ value, onChange, onSend, placeholder, disabl
       aria-label={expanded ? t('Make the box smaller') : t('Make the box bigger')} aria-pressed={expanded}>
       <Icon name={expanded ? 'minimize' : 'expand'} />
     </button>}
-    <textarea ref={ref} rows={1} value={value} maxLength={maxLength} placeholder={placeholder} disabled={disabled}
+    <textarea id={id} aria-label={ariaLabel} ref={ref} rows={1} value={value} maxLength={maxLength} placeholder={placeholder} disabled={disabled}
       onChange={e => onChange(e.target.value)}
       // Enter sends; Shift+Enter makes a new line. In the tall editor Enter is a new line too:
       // that is what it is opened for.

@@ -1,0 +1,75 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  routeForPushAction,
+  startNativePush,
+  registerNativePushToken,
+  deregisterNativePushToken,
+  readStoredPushToken,
+} from './native-push-client.js'
+import { saveBrainSession, clearBrainSession } from './ptd-mobile-auth.js'
+
+beforeEach(async () => {
+  localStorage.clear()
+  await clearBrainSession()
+})
+
+afterEach(async () => {
+  localStorage.clear()
+  await clearBrainSession()
+})
+
+describe('lib/native-push-client', () => {
+  it('routes ptdcoach://coach and falls back safely to /coach for arbitrary URLs', () => {
+    expect(routeForPushAction({ notification: { data: { url: 'ptdcoach://coach' } } })).toBe('/coach')
+    expect(routeForPushAction({ notification: { data: { url: 'ptdcoach://stats' } } })).toBe('/stats')
+    expect(routeForPushAction({ notification: { data: { url: 'https://evil.example/phish' } } })).toBe('/coach')
+    expect(routeForPushAction({})).toBe('/coach')
+  })
+
+  it('wires pushNotificationActionPerformed to nav(/coach) and registers/deregisters tokens against Zone B', async () => {
+    await saveBrainSession({ userId: 'u1', email: 'm@example.com', sessionToken: 'sess_tok_1', brainUrl: 'https://my.ptdcoach.ai' })
+
+    const listeners = {}
+    const PushNotifications = {
+      addListener: vi.fn(async (ev, fn) => {
+        listeners[ev] = fn
+        return { remove: vi.fn(() => { delete listeners[ev] }) }
+      }),
+      checkPermissions: vi.fn(async () => ({ receive: 'granted' })),
+      register: vi.fn(async () => {}),
+    }
+    const fetchFn = vi.fn(async () => ({ ok: true, status: 200 }))
+    const nav = vi.fn()
+
+    const stop = await startNativePush({ nav, mobile: true, deps: { PushNotifications, fetchFn } })
+    expect(PushNotifications.register).toHaveBeenCalledTimes(1)
+
+    // Receiving a native token registers it with Zone B /api/push/register
+    await listeners.registration({ value: 'apns_device_token_abc' })
+    expect(readStoredPushToken()).toBe('apns_device_token_abc')
+    expect(fetchFn).toHaveBeenCalledWith('https://my.ptdcoach.ai/api/push/register', expect.objectContaining({
+      method: 'POST',
+      headers: expect.objectContaining({ Authorization: 'Bearer sess_tok_1' }),
+    }))
+
+    // Tapping a notification opens /coach
+    listeners.pushNotificationActionPerformed({ notification: { data: { url: 'ptdcoach://coach' } } })
+    expect(nav).toHaveBeenCalledWith('/coach')
+
+    // Signing out deregisters the token from Zone B and clears local storage
+    const delRes = await deregisterNativePushToken({ fetchFn })
+    expect(delRes).toEqual({ ok: true, hadToken: true })
+    expect(fetchFn).toHaveBeenLastCalledWith('https://my.ptdcoach.ai/api/push/register', expect.objectContaining({
+      method: 'DELETE',
+      headers: expect.objectContaining({ Authorization: 'Bearer sess_tok_1' }),
+    }))
+    expect(readStoredPushToken()).toBe('')
+
+    // Direct register with empty token is a safe no-op
+    expect(await registerNativePushToken('', { fetchFn })).toEqual({ ok: false, skipped: 'empty_token' })
+
+    stop()
+    expect(listeners.pushNotificationActionPerformed).toBeUndefined()
+  })
+})

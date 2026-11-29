@@ -1,5 +1,5 @@
 import TrainerNotice from '../components/TrainerNotice.jsx'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store/useStore.js'
 import { effectiveRoutines, effectiveRoutineIds, nextTrainingDay, lastBW, setsDoneActive } from '../lib/history.js'
@@ -37,12 +37,29 @@ import RecoveryHint from '../components/RecoveryHint.jsx'
 import { FastingLine } from '../components/SisterApps.jsx'
 import { ChallengesCard } from '../components/Challenges.jsx'
 import { isOn } from '../lib/modules.js'
+import { offlineBuild } from '../lib/build-caps.js'
+import { loadLink, onNutritionChange, refresh as refreshNutrition } from '../lib/sister-nutrition.js'
+import { resolveBrainUrl } from '../lib/ptd-mobile-auth.js'
 
 // Home = what to do now + a quick glance. Deep charts & history live in Stats.
 export default function Home() {
   const nav = useNavigate()
   const S = useStore(s => s.S)
   const user = useStore(s => s.user)
+  const config = useStore(s => s.config)
+  const [nutLink, setNutLink] = useState(() => loadLink())
+  useEffect(() => onNutritionChange(setNutLink), [])
+  useEffect(() => {
+    if (offlineBuild()) return
+    const syncFuel = () => { if (loadLink()) refreshNutrition({ force: true }).catch(() => {}) }
+    const onVis = () => { if (typeof document !== 'undefined' && document.visibilityState === 'visible') syncFuel() }
+    window.addEventListener('focus', syncFuel)
+    document.addEventListener('visibilitychange', onVis)
+    return () => {
+      window.removeEventListener('focus', syncFuel)
+      document.removeEventListener('visibilitychange', onVis)
+    }
+  }, [])
   // The banner switched off and the sync stuck: a dot on the gear (Settings → Show connection status).
   const trouble = useConnectionTrouble()
   const [weekOffset, setWeekOffset] = useState(0)
@@ -206,6 +223,41 @@ export default function Home() {
       </div>}
       {/* openNutrition's fasting window (lib/sister-nutrition.js), when this device is linked. */}
       <FastingLine />
+      {/* D3 Mobile Nutrition Bridge: one compact hairline Today's Fuel row opening Zone B Nutrition
+          and refreshing synced macros on focus/visibility return while keeping all 5 tabs intact. */}
+      {!offlineBuild() && (() => {
+        const fuelDay = nutLink?.days?.[todayKey] || null
+        const hasFuel = !!(fuelDay && (fuelDay.kcal != null || fuelDay.protein != null))
+        const kcalText = fuelDay?.kcal != null
+          ? `${fmtNum(Math.round(fuelDay.kcal))}${fuelDay.target?.kcal ? ' / ' + fmtNum(Math.round(fuelDay.target.kcal)) : ''} kcal`
+          : null
+        const proteinText = fuelDay?.protein != null ? `${fmtNum(Math.round(fuelDay.protein))}g P` : null
+        const summaryText = hasFuel ? [kcalText, proteinText].filter(Boolean).join(' · ') : t('No meals logged today')
+        const fuelUrl = `${resolveBrainUrl(config)}/?tab=nutrition`
+        return (
+          <a
+            href={fuelUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="fuel-bridge-row"
+            style={{
+              display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10,
+              minHeight: 44, padding: '10px 2px 6px', marginTop: 8,
+              borderTop: 'var(--hair) solid var(--sep)', textDecoration: 'none', color: 'var(--label)',
+              fontVariantNumeric: 'tabular-nums'
+            }}
+          >
+            <span style={{ minWidth: 0 }}>
+              <span className="lbl2" style={{ display: 'block' }}>{t("Today's Fuel")}</span>
+              <span className="small" style={{ color: hasFuel ? 'var(--label)' : 'var(--label-2)', fontWeight: hasFuel ? 600 : 400 }}>{summaryText}</span>
+            </span>
+            <span className="small" style={{ color: 'var(--acc-ink)', fontWeight: 600, whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+              {hasFuel ? t('Log Meal') : t('Log meals & barcode macros →')}
+              {hasFuel && <Icon name="chevronRight" style={{ fontSize: 'var(--fs-caption)' }} />}
+            </span>
+          </a>
+        )
+      })()}
       {/* The row above starts today's plan in one tap, and so does the Start button in the tab
           bar — which is the whole problem when you want something else. Both jump straight into
           the planned session whenever there is one, so the Start screen (a freestyle session,

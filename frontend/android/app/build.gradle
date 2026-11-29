@@ -148,10 +148,16 @@ apply from: 'capacitor.build.gradle'
 // Its entry also has to go from capacitor.plugins.json, or Capacitor would fail to load every
 // plugin over the one missing class: the F-Droid build gets a copy without it (its own assets,
 // which win over main's).
-def fdroidDroppedPlugins = ['@capacitor-mlkit/barcode-scanning']
+def fdroidDroppedPlugins = [
+    '@capacitor-mlkit/barcode-scanning',
+    '@capacitor/push-notifications',
+    '@revenuecat/purchases-capacitor',
+]
 configurations.configureEach { c ->
     if (c.name.toLowerCase().contains('fdroid') || c.name.toLowerCase().contains('offline')) {
         c.exclude module: 'capacitor-mlkit-barcode-scanning'
+        c.exclude module: 'capacitor-push-notifications'
+        c.exclude module: 'revenuecat-purchases-capacitor'
     }
 }
 def fdroidAssetsDir = layout.buildDirectory.dir('generated/fdroid-assets')

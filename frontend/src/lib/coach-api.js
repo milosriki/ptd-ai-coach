@@ -34,7 +34,8 @@ const S = () => useStore.getState().S
 // validator only ever load on a phone that chose this). A paired phone takes the api() branch
 // like the web app does; nothing on the web or demo builds reaches this.
 let localMod = null
-const LOCAL = () => MOBILE && useStore.getState().coachLocal?.mode === 'byok'
+export const isPtdCoachBuild = () => import.meta.env?.VITE_PTD_COACH === '1'
+const LOCAL = () => MOBILE && !isPtdCoachBuild() && useStore.getState().coachLocal?.mode === 'byok'
 const local = async () => {
   if (!localMod) {
     localMod = await import('./coach-local.js')
@@ -179,6 +180,9 @@ export const setCohortShare = async share => (DEMO || LOCAL()) ? { ok: true, sha
 export const resolvePending = async body => DEMO ? (await demo()).demoResolve() : LOCAL() ? (await local()).localResolve(body) : api('/api/coach/pending/resolve', { method: 'POST', body: JSON.stringify(body) })
 export const forgetCoach = async () => DEMO ? (await demo()).demoResolve() : LOCAL() ? (await local()).localForget() : api('/api/coach/forget', { method: 'POST', body: '{}' })
 export const disclosure = async () => DEMO ? (await demo()).demoDisclosure() : LOCAL() ? (await local()).localDisclosure() : api('/api/coach/disclosure')
+export const reportCoachResponse = async ({ chatId = '', messageId = '', reason, note = '', snippet = '' }) =>
+  DEMO ? { ok: true, id: 'demo_report', forwarded: false }
+    : api('/api/coach/report', { method: 'POST', body: JSON.stringify({ chatId, messageId, reason, note, snippet }) })
 
 /**
  * Live job/proposal state.

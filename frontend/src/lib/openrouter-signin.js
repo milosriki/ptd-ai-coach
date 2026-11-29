@@ -80,6 +80,6 @@ export async function phoneSession({ fetch: fetchImpl } = {}) {
  *  'cancelled' when the person backed out or the way back never came. */
 export async function phoneSignIn({ open, fetch: fetchImpl, session } = {}) {
   const sess = session || await phoneSession({ fetch: fetchImpl })
-  const opener = open || (async url => (await import('./oidc-app.js')).openForReturn(url, undefined, APP_RETURN))
+  const opener = open || (async url => (await import('./oidc-app.js')).openForReturn(url, undefined, APP_RETURN, 'opengym'))
   return sess.finish(await opener(sess.url))
 }

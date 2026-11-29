@@ -32,6 +32,15 @@ describe('parseWidgetLink', () => {
     expect(parseWidgetLink('opengym://weigh-in?w=')).toEqual({ action: 'weigh-in' })
   })
 
+  it('reads the coach deep link and rejects injection attempts', () => {
+    expect(parseWidgetLink('ptdcoach://coach')).toEqual({ to: '/coach' })
+    expect(parseWidgetLink('ptdcoach://coach/')).toEqual({ to: '/coach' })
+    expect(parseWidgetLink('opengym://coach')).toEqual({ to: '/coach' })
+    for (const bad of ['ptdcoach://coach/../admin', 'ptdcoach://coach/extra', 'ptdcoach://evil', 'https://ptdcoach.ai/coach', 'evil://coach']) {
+      expect(parseWidgetLink(bad), bad).toBeNull()
+    }
+  })
+
   it('takes at most 8 routines', () => {
     const ids = Array.from({ length: 20 }, (_, i) => 'r' + i).join(',')
     expect(parseWidgetLink('opengym://start?r=' + ids).ids).toHaveLength(8)

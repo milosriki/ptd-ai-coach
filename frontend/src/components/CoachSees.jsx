@@ -1,12 +1,16 @@
 // "What the Coach sees" (Coach menu, and the phone's Coach setup): the categories every answer is
 // built from, the ones each person switches on or off (api/coach/core/categories.js
 // OPTIONAL_CATEGORIES, stored in S.coach.share), and whether the Coach may search the web.
+import { useEffect, useState } from 'react'
 import { t } from '../lib/i18n.js'
 import { useStore } from '../store/useStore.js'
 import { CATEGORY_TEXT, OPTIONAL_TEXT, emptyCoach } from '../lib/coach.js'
 import { DATA_CATEGORIES, OPTIONAL_CATEGORIES, shareOf } from '../../../api/coach/core/categories.js'
 import { HTTP_PROVIDERS } from '../../../api/coach/core/providers.js'
 import { MOBILE } from '../lib/mobile.js'
+import { fmtNum, todayISO, isoOf } from '../lib/format.js'
+import { lastBW } from '../lib/history.js'
+import { loadLink, onNutritionChange, daysIn, nutritionSummary, FRESH_MS } from '../lib/sister-nutrition.js'
 import { Section, Row, Switch } from './ui.jsx'
 
 /** Whether web research can be offered here, and if not, why not (null when it can). */
@@ -20,11 +24,27 @@ export function CoachSeesSection() {
   const update = useStore(s => s.update)
   const config = useStore(s => s.config)
   const coachLocal = useStore(s => s.coachLocal)
+  const [nutLink, setNutLink] = useState(() => loadLink())
+  useEffect(() => onNutritionChange(setNutLink), [])
   const share = shareOf(S)
   const set = (id, on) => update(s => { s.coach = s.coach || emptyCoach(); s.coach.share = { ...(s.coach.share || {}), [id]: on } })
   const blocked = webBlocker(config, coachLocal)
+  const syncedFuel = (() => {
+    if (!nutLink || !(nutLink.at > Date.now() - Math.max(FRESH_MS, 24 * 3600e3))) return null
+    const to = todayISO()
+    const d = new Date(); d.setDate(d.getDate() - 13)
+    const sum = nutritionSummary(daysIn(nutLink, isoOf(d), to), { from: isoOf(d), to })
+    if (!sum || (sum.kcal == null && sum.protein == null)) return null
+    const parts = []
+    if (sum.kcal != null) parts.push(`${fmtNum(sum.kcal)} kcal`)
+    if (sum.protein != null) parts.push(`${fmtNum(sum.protein)}g P avg`)
+    const bw = lastBW(S)
+    if (bw?.w != null) parts.push(`${fmtNum(bw.w)} ${S?.unit || 'kg'}`)
+    return parts.length ? `Synced: ${parts.join(' · ')}` : null
+  })()
   return <>
     <h3>{t('What the Coach sees')}</h3>
+    {syncedFuel && <div className="muted small" style={{ margin: '-4px 4px 12px', fontVariantNumeric: 'tabular-nums' }}>{syncedFuel}</div>}
     <Section title={t('Always')} footer={t('The Coach needs these to plan anything at all.')}>
       {DATA_CATEGORIES.map(k => {
         const [title, sub] = CATEGORY_TEXT[k]?.() || [k, '']
