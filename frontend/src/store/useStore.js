@@ -2134,7 +2134,11 @@ export const useStore = create((set, get) => {
       if (left.owed && !force) return owedResult(left)
       await stopTimers()
       await api('/api/logout/all', { method: 'POST', body: '{}' })
-      try { await deregisterNativePushToken({ config: get().config }) } catch { /* best-effort logout push cleanup */ }
+      if (MOBILE) {
+        await import('../lib/native-push-client.js')
+          .then(m => m.deregisterNativePushToken({ config: get().config }))
+          .catch(() => {})
+      }
       if (left.owed && !(await stashOwed())) return owedResult(left, { stashed: false })
       if (!left.owed && !(await stashActive())) return { owed: true, count: 0, stashed: false }
       await clearLocalSession()
