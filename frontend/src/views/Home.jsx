@@ -38,8 +38,9 @@ import { FastingLine } from '../components/SisterApps.jsx'
 import { ChallengesCard } from '../components/Challenges.jsx'
 import { isOn } from '../lib/modules.js'
 import { offlineBuild } from '../lib/build-caps.js'
+import { MOBILE } from '../lib/mobile.js'
 import { loadLink, onNutritionChange, refresh as refreshNutrition } from '../lib/sister-nutrition.js'
-import { resolveBrainUrl } from '../lib/ptd-mobile-auth.js'
+import { openBrainWebSurface, resolveBrainUrl } from '../lib/ptd-mobile-auth.js'
 
 // Home = what to do now + a quick glance. Deep charts & history live in Stats.
 export default function Home() {
@@ -233,12 +234,22 @@ export default function Home() {
           : null
         const proteinText = fuelDay?.protein != null ? `${fmtNum(Math.round(fuelDay.protein))}g P` : null
         const summaryText = hasFuel ? [kcalText, proteinText].filter(Boolean).join(' · ') : t('No meals logged today')
-        const fuelUrl = `${resolveBrainUrl(config)}/?tab=nutrition`
+        const brainBase = resolveBrainUrl(config)
+        const fuelUrl = `${brainBase}/?tab=nutrition`
+        const onFuelClick = MOBILE
+          ? e => {
+              e.preventDefault()
+              openBrainWebSurface(brainBase, '/?tab=nutrition')
+                .then(() => { if (loadLink()) refreshNutrition({ force: true }).catch(() => {}) })
+                .catch(() => {})
+            }
+          : undefined
         return (
           <a
             href={fuelUrl}
             target="_blank"
             rel="noopener noreferrer"
+            onClick={onFuelClick}
             className="fuel-bridge-row"
             style={{
               display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10,

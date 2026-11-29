@@ -102,6 +102,7 @@ export async function authenticateMobileSession(brainUrl, { email, password, mod
     email: String(data.email || data.user?.email || cleanEmail),
     active: Boolean(data.active ?? data.entitlement?.active),
     sessionToken: String(data.sessionToken || data.token || ''),
+    idToken: typeof data.idToken === 'string' && data.idToken ? data.idToken : null,
     subscriptionStatus: String(data.subscriptionStatus || data.status || data.entitlement?.status || (data.active ? 'active' : 'none')),
     provider: data.provider || data.billingProviders?.[0] || data.entitlement?.provider || null,
     brainUrl: base,
@@ -137,6 +138,7 @@ export async function checkMobileMembership(brainUrl, sessionToken, { fetchFn = 
     userId: String(data.userId || data.user?.id || ''),
     email: String(data.email || data.user?.email || ''),
     active: Boolean(data.active ?? data.entitlement?.active),
+    idToken: typeof data.idToken === 'string' && data.idToken ? data.idToken : null,
     subscriptionStatus: String(data.subscriptionStatus || data.status || data.entitlement?.status || (data.active ? 'active' : 'none')),
     provider: data.provider || data.billingProviders?.[0] || data.entitlement?.provider || null,
   }
@@ -250,7 +252,7 @@ export async function syncRevenueCatEntitlement(brainUrl, sessionToken, {
     if (r?.ok) {
       const body = await parseJson(r)
       if (body?.active === true || body?.entitlement?.active === true) {
-        return { active: true, synced: true }
+        return { active: true, synced: true, idToken: typeof body.idToken === 'string' && body.idToken ? body.idToken : null }
       }
     }
   } catch { /* fall through to polling */ }
@@ -260,8 +262,60 @@ export async function syncRevenueCatEntitlement(brainUrl, sessionToken, {
     await sleep(Math.min(pollMs, Math.max(0, deadline - now())))
     try {
       const st = await checkMobileMembership(base, sessionToken, { fetchFn })
-      if (st.active) return { active: true, synced: true }
+      if (st.active) return { active: true, synced: true, idToken: st.idToken || null }
     } catch { /* keep retrying until deadline */ }
   }
   return { active: false, timedOut: true }
+}
+
+/**
+ * Mints a 60-second signed web handoff URL (`POST /api/auth/handoff`) using the mobile
+ * Keychain session token so opening web Nutrition never asks the member to sign in twice.
+ */
+export async function createBrainWebHandoffUrl(brainUrl, sessionToken, next = '/?tab=nutrition', { fetchFn = defaultFetch } = {}) {
+  const base = String(brainUrl || DEFAULT_BRAIN_URL).replace(/\/+$/, '')
+  const fallback = `${base}${next.startsWith('/') ? next : '/?tab=nutrition'}`
+  if (!sessionToken) return fallback
+  try {
+    const res = await fetchFn(`${base}/api/auth/handoff`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        Authorization: `Bearer ${sessionToken}`,
+      },
+      body: JSON.stringify({ next }),
+      signal: AbortSignal.timeout?.(6000),
+    })
+    if (!res?.ok) return fallback
+    const data = await parseJson(res)
+    return typeof data?.url === 'string' && data.url.startsWith(`${base}/`) ? data.url : fallback
+  } catch {
+    return fallback
+  }
+}
+
+/**
+ * Opens a Zone B web surface (e.g. Nutrition) already authenticated from the native mobile app.
+ * On iOS, uses an in-app SFSafariViewController sheet via `OidcBrowser.openSheet` so tapping Done
+ * returns immediately to the app and triggers a live macro refresh.
+ */
+export async function openBrainWebSurface(brainUrl, next = '/?tab=nutrition', { fetchFn = defaultFetch } = {}) {
+  const base = String(brainUrl || DEFAULT_BRAIN_URL).replace(/\/+$/, '')
+  const saved = await loadBrainSession()
+  const targetUrl = await createBrainWebHandoffUrl(saved?.brainUrl || base, saved?.sessionToken || '', next, { fetchFn })
+  try {
+    const { Capacitor, registerPlugin } = await import('@capacitor/core')
+    if (Capacitor?.isNativePlatform?.() && Capacitor.getPlatform?.() === 'ios') {
+      const OidcBrowser = registerPlugin('OidcBrowser')
+      if (OidcBrowser && typeof OidcBrowser.openSheet === 'function') {
+        await OidcBrowser.openSheet({ url: targetUrl })
+        return { usedSheet: true, url: targetUrl }
+      }
+    }
+  } catch { /* fall through to standard browser window */ }
+  if (typeof window !== 'undefined' && typeof window.open === 'function') {
+    window.open(targetUrl, '_blank', 'noopener,noreferrer')
+  }
+  return { usedSheet: false, url: targetUrl }
 }

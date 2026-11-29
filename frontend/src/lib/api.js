@@ -376,6 +376,18 @@ export async function oidcRedeem(serverBase, code, verifier) {
   return data
 }
 
+// Native mobile single-login exchange: trades a short-lived RS256 ID token from the configured
+// OIDC provider directly for a Zone A session token, avoiding a redundant Safari login prompt.
+export async function oidcMobileExchange(serverBase, idToken) {
+  const data = await request(serverBase + '/api/oidc/app/exchange', {
+    method: 'POST',
+    headers: Object.assign({ 'Content-Type': 'application/json' }, accessFor(serverBase)),
+    body: JSON.stringify({ id_token: idToken }),
+  }, TIMEOUT_GET_MS)
+  if (!data.token || !data.user) throw failure(t('The server answered with something other than openGym data.'), 'bad-response', 200)
+  return data
+}
+
 // What a server offers before this phone is connected to it (the provider button on the
 // connect sheet). null when it cannot be read: the pairing code still works then.
 export async function serverConfig(serverBase) {

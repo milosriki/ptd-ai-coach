@@ -163,9 +163,38 @@ describe('PTD Auth-First MobileOnboarding (iOS dual-door, Android sign-in-only) 
     expect(connectWithProvider).toHaveBeenCalledWith('https://ptdcoach.ai', 'PTD AI Coach', expect.any(Function))
   })
 
-  it('Active member completes Zone A OIDC immediately without showing paywall', async () => {
+  it('Active member with idToken signs in ONCE via direct exchange without launching Safari OIDC', async () => {
     const connectWithProvider = vi.fn(async () => {})
-    useStore.setState({ connectWithProvider, config: { ptdMode: true, brainUrl: 'https://my.ptdcoach.ai' } })
+    const connectWithIdToken = vi.fn(async () => {})
+    useStore.setState({ connectWithProvider, connectWithIdToken, config: { ptdMode: true, brainUrl: 'https://my.ptdcoach.ai' } })
+    const fetchFn = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        userId: 'usr_active_2',
+        email: 'milos@ptdcoach.ai',
+        active: true,
+        sessionToken: 'tok_act_2',
+        idToken: 'eyJ.direct.token',
+      }),
+    }))
+
+    await act(async () => {
+      root.render(<MobileOnboarding platformOverride="ios" authDeps={{ fetchFn }} />)
+    })
+    await setInput(host.querySelector('#ptd-email'), 'milos@ptdcoach.ai')
+    await setInput(host.querySelector('#ptd-password'), 'secretpass123')
+    await clickAndFlush(findBtn('Sign in'))
+
+    expect(connectWithIdToken).toHaveBeenCalledWith('https://ptdcoach.ai', 'eyJ.direct.token', expect.any(Function))
+    expect(connectWithProvider).not.toHaveBeenCalled()
+    expect(host.textContent).not.toContain('Your PTD AI Coach membership')
+  })
+
+  it('Active member falls back to Zone A OIDC when server omits idToken', async () => {
+    const connectWithProvider = vi.fn(async () => {})
+    const connectWithIdToken = vi.fn(async () => {})
+    useStore.setState({ connectWithProvider, connectWithIdToken, config: { ptdMode: true, brainUrl: 'https://my.ptdcoach.ai' } })
     const fetchFn = vi.fn(async () => ({
       ok: true,
       status: 200,
@@ -179,6 +208,7 @@ describe('PTD Auth-First MobileOnboarding (iOS dual-door, Android sign-in-only) 
     await setInput(host.querySelector('#ptd-password'), 'secretpass123')
     await clickAndFlush(findBtn('Sign in'))
 
+    expect(connectWithIdToken).not.toHaveBeenCalled()
     expect(connectWithProvider).toHaveBeenCalledTimes(1)
     expect(host.textContent).not.toContain('Your PTD AI Coach membership')
   })

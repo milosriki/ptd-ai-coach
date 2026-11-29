@@ -22,7 +22,7 @@ import { countChanges, syncFingerprint } from '../lib/sync-changes.js'
 import { saveWorkoutEdit, deleteEditedWorkout } from '../lib/session-edit.js'
 import { appBase } from '../lib/app-base.js'
 import { linkTokenFromSearch, stripLinkFromUrl } from '../lib/device-link.js'
-import { loadRemote, chooseLocal, forgetRemote, connect, connectWithProvider, normalizeServerUrl, renewToken } from '../lib/remote.js'
+import { loadRemote, chooseLocal, forgetRemote, connect, connectWithProvider, connectWithIdToken, normalizeServerUrl, renewToken } from '../lib/remote.js'
 import { takeOidcReturn } from '../lib/oidc.js'
 import { loadCfAccess } from '../lib/cf-access.js'
 import { loadCoachDevice, saveCoachDevice, coachDeviceSettings } from '../lib/coach-device.js'
@@ -2092,6 +2092,11 @@ export const useStore = create((set, get) => {
     // exactly what a pairing does.
     async connectWithProvider(url, label, ask) {
       const user = await connectWithProvider(url, label)
+      await get().afterConnect(user, url, ask)
+    },
+    // Single-login direct exchange using a short-lived RS256 ID token from the identity provider.
+    async connectWithIdToken(url, idToken, ask) {
+      const user = await connectWithIdToken(url, idToken)
       await get().afterConnect(user, url, ask)
     },
     async afterConnect(user, url, ask) {

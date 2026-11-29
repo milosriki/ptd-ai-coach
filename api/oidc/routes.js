@@ -17,6 +17,9 @@ import { APP_RETURNS, gated } from './config.js';
 const FLOW_TTL_MS = 10 * 60000;
 const HANDOFF_TTL_MS = 2 * 60000;
 const TICKET_TTL_MS = 2 * 60000;
+const DIRECT_MAX_TTL_SEC = 300;
+const DIRECT_JTI_TTL_MS = 6 * 60000;
+const MOBILE_DIRECT_NONCE = 'ptd-mobile-direct';
 // How long after a provider sign-in it counts as "you just proved it is you" (proveOwner).
 export const PROOF_WINDOW_MS = 5 * 60000;
 const MAX_PENDING = 5000;
@@ -36,6 +39,13 @@ function pending() {
       for (const [key, e] of m) if (e.exp < now) m.delete(key);
       while (m.size >= MAX_PENDING) m.delete(m.keys().next().value);
       m.set(k, { ...v, exp: now + ttl });
+    },
+    has(k, now) {
+      if (typeof k !== 'string' || !k) return false;
+      const e = m.get(k);
+      if (!e) return false;
+      if (e.exp < now) { m.delete(k); return false; }
+      return true;
     },
     take(k, now) {
       if (typeof k !== 'string' || !k) return null;
@@ -57,6 +67,7 @@ export function oidcRoutes(d) {
   const flows = pending();
   const handoffs = pending();
   const tickets = pending();
+  const usedDirectJtis = pending();
   const FLOW_COOKIE = d.secure ? '__Host-gymoidc' : 'gymoidc';
   const flowCookie = v => `${FLOW_COOKIE}=${v}; Path=/; Max-Age=${FLOW_TTL_MS / 1000}; HttpOnly;${d.secure ? ' Secure;' : ''} SameSite=Lax`;
   const clearFlowCookie = `${FLOW_COOKIE}=; Path=/; Max-Age=0; HttpOnly;${d.secure ? ' Secure;' : ''} SameSite=Lax`;
@@ -278,6 +289,75 @@ export function oidcRoutes(d) {
       }
       audit(req, 'auth.oidc.app', { user });
       json(res, 200, { token: d.makeSession(user, 'b', h.at), user: publicUser(user) });
+    },
+
+    // Direct native mobile sign-in exchange: accepts a short-lived (<= 5 min), single-use (`jti`)
+    // RS256 ID token signed by the configured OIDC provider with `nonce: 'ptd-mobile-direct'`.
+    // Eliminates the redundant Safari sheet + second password prompt after native authentication
+    // while enforcing the exact same JWKS signature, issuer, audience, group, and account rules.
+    'POST /api/oidc/app/exchange': async (req, res) => {
+      const body = await readBody(req);
+      if (throttled(req)) return json(res, 429, { error: 'too many attempts, try again later', code: 'locked' });
+      const rawToken = typeof body.id_token === 'string' ? body.id_token.trim() : '';
+      if (!rawToken) {
+        d.strike?.(req);
+        auditFail(req, 'auth.oidc.fail', { ok: false, msg: 'app-exchange:missing' });
+        return json(res, 400, { error: 'that sign-in has expired, try again', code: 'oidc-invalid' });
+      }
+      let meta, jwks;
+      try {
+        meta = await provider.discover();
+        jwks = await provider.jwks();
+      } catch {
+        return json(res, 503, { error: 'sign-in provider is unavailable, try again', code: 'oidc-provider' });
+      }
+      const at = now();
+      let claims;
+      try {
+        claims = await verifyIdToken(rawToken, {
+          jwks,
+          refetch: () => provider.jwks({ force: true }),
+          issuer: meta.issuer,
+          clientId: cfg.clientId,
+          nonce: MOBILE_DIRECT_NONCE,
+          algs: allowedAlgs(meta.id_token_signing_alg_values_supported),
+          now: at,
+        });
+      } catch (e) {
+        d.strike?.(req);
+        auditFail(req, 'auth.oidc.fail', { ok: false, msg: 'app-exchange:' + (e instanceof OidcError ? e.code : 'verify') });
+        return json(res, 400, { error: 'that sign-in has expired, try again', code: 'oidc-invalid' });
+      }
+      const ttlSec = typeof claims.exp === 'number' && typeof claims.iat === 'number' ? claims.exp - claims.iat : Infinity;
+      const jti = typeof claims.jti === 'string' ? claims.jti : '';
+      if (ttlSec <= 0 || ttlSec > DIRECT_MAX_TTL_SEC || jti.length < 16 || usedDirectJtis.has(jti, at)) {
+        d.strike?.(req);
+        auditFail(req, 'auth.oidc.fail', { ok: false, msg: 'app-exchange:replay-or-ttl' });
+        return json(res, 400, { error: 'that sign-in has expired, try again', code: 'oidc-invalid' });
+      }
+      usedDirectJtis.put(jti, { used: true }, DIRECT_JTI_TTL_MS, at);
+
+      const db = d.db();
+      const verdict = decide(db, claims, cfg, { inviteOnly: d.inviteOnly, normalizeEmail: d.normalizeEmail });
+      if (verdict.kind === 'refuse') {
+        if (verdict.code === 'group' && verdict.user && gated(cfg)) { verdict.user.sv = (verdict.user.sv || 0) + 1; saveDb(); }
+        audit(req, 'auth.oidc.denied', { ok: false, ...(verdict.user ? { user: verdict.user } : {}), msg: verdict.code });
+        return json(res, 403, { error: 'your membership is not active for this account', code: verdict.code });
+      }
+      let user = verdict.user;
+      if (verdict.kind === 'link') {
+        user.oidc = identity(claims);
+        audit(req, 'auth.oidc.link', { user, msg: 'email' });
+      } else if (verdict.kind === 'create') {
+        user = { id: rand(12), name: nameFor(claims, n => d.nameTaken(n)), created: new Date(at).toISOString(), oidc: identity(claims) };
+        d.claimFirstAdmin(req, user);
+        db.users.push(user);
+        audit(req, 'auth.oidc.create', { user });
+      }
+      applyRoles(user, accessOf(claims, cfg).roles);
+      saveDb();
+      audit(req, 'auth.oidc.app', { user, msg: 'direct' });
+      json(res, 200, { token: d.makeSession(user, 'b', at), user: publicUser(user) });
     },
 
     // Settings → "Link {provider}": the same proof as every other new way in, then a ticket the

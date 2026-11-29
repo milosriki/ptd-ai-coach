@@ -192,6 +192,7 @@ export function ConnectSheet({ close, initialUrl = '', again = false }) {
 export function PtdMobileOnboarding({ platformOverride = null, authDeps = {} } = {}) {
   const config = useStore(s => s.config)
   const connectWithProvider = useStore(s => s.connectWithProvider)
+  const connectWithIdToken = useStore(s => s.connectWithIdToken)
   const [platform, setPlatform] = useState(() => platformOverride || 'ios')
   const [step, setStep] = useState('auth') // 'auth' | 'checking' | 'ios_offer' | 'ios_syncing' | 'android_inactive'
   const [authMode, setAuthMode] = useState('signin') // 'signin' | 'signup' (iOS only)
@@ -219,12 +220,17 @@ export function PtdMobileOnboarding({ platformOverride = null, authDeps = {} } =
   const primaryStyle = { minHeight: 48, fontSize: '1rem' }
   const secondaryStyle = { minHeight: 44, fontSize: '1rem' }
 
-  const finishOidc = async () => {
+  const finishOidc = async (sessOverride = null) => {
     setBusy(true)
     setError('')
     setStep('checking')
     try {
-      await connectWithProvider(serverUrl, 'PTD AI Coach', askAddDeviceData)
+      const idToken = sessOverride?.idToken || session?.idToken || null
+      if (idToken && typeof connectWithIdToken === 'function') {
+        await connectWithIdToken(serverUrl, idToken, askAddDeviceData)
+      } else {
+        await connectWithProvider(serverUrl, 'PTD AI Coach', askAddDeviceData)
+      }
     } catch (e) {
       if (e?.code === 'cancelled') {
         setError('Sign-in was cancelled. Tap Try again to finish opening PTD AI Coach.')
@@ -255,7 +261,7 @@ export function PtdMobileOnboarding({ platformOverride = null, authDeps = {} } =
   const routeAfterSession = async sess => {
     setSession(sess)
     if (sess.active) {
-      await finishOidc()
+      await finishOidc(sess)
       return
     }
     if (isIos) {
@@ -332,7 +338,7 @@ export function PtdMobileOnboarding({ platformOverride = null, authDeps = {} } =
       setStep('ios_syncing')
       const synced = await syncRevenueCatEntitlement(brainUrl, session.sessionToken, authDeps)
       if (synced.active) {
-        await finishOidc()
+        await finishOidc({ ...session, active: true, idToken: synced.idToken || session.idToken || null })
         return
       }
       setError('Your App Store purchase is still confirming. Tap Check again in a moment.')
@@ -360,7 +366,7 @@ export function PtdMobileOnboarding({ platformOverride = null, authDeps = {} } =
       setStep('ios_syncing')
       const synced = await syncRevenueCatEntitlement(brainUrl, session.sessionToken, authDeps)
       if (synced.active) {
-        await finishOidc()
+        await finishOidc({ ...session, active: true, idToken: synced.idToken || session.idToken || null })
         return
       }
       setError('Your restored App Store membership is still confirming. Tap Check again.')
@@ -423,7 +429,7 @@ export function PtdMobileOnboarding({ platformOverride = null, authDeps = {} } =
           <h2 aria-live="polite" style={{ margin: 0, fontSize: '1.25rem', fontWeight: 600 }}>Checking your membership...</h2>
           {error && <>
             <div role="alert" style={{ color: 'var(--red)', fontSize: '1rem', lineHeight: 1.45 }}>{error}</div>
-            <Button type="button" variant="primary" style={primaryStyle} onClick={session?.active ? finishOidc : recheckMembership}>
+            <Button type="button" variant="primary" style={primaryStyle} onClick={recheckMembership}>
               Try again
             </Button>
             <Button type="button" style={secondaryStyle} onClick={resetAccount}>
