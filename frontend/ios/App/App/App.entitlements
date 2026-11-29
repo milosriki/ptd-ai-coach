@@ -2,9 +2,12 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyLists-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>aps-environment</key>
+	<string>production</string>
 	<key>com.apple.developer.associated-domains</key>
 	<array>
-		<string>applinks:opengym.ch</string>
+		<string>applinks:ptdcoach.ai</string>
+		<string>applinks:my.ptdcoach.ai</string>
 	</array>
 	<key>com.apple.developer.healthkit</key>
 	<true/>
