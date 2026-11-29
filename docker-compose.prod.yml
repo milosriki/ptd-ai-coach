@@ -5,6 +5,10 @@
 # Usage on VPS:
 #   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 services:
+  api:
+    volumes:
+      - /etc/ptd-coach:/etc/ptd-coach:ro
+
   web:
     # Only expose internally on Docker network; Caddy owns public :80/:443 with TLS.
     ports: !reset []
