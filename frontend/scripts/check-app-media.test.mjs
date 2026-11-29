@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { bundleMediaConfig, checkAppMedia, wantedMedia, webpWidth } from './check-app-media.mjs'
+import { bundleMediaConfig, checkAppMedia, isValidWebpHeader, parseCliArgs, wantedMedia, webpWidth } from './check-app-media.mjs'
 import { EXDB } from '../src/lib/exercises-data.js'
 
 const DB = [
@@ -84,6 +84,39 @@ describe('check-app-media', () => {
 
   it('leaves a build that loads its media from elsewhere alone', () => {
     expect(run([], { env: 'VITE_GIF_BASE:`https://cdn.example/clip/`,VITE_IMG_BASE:`https://cdn.example/still/`,' })).toEqual([])
+  })
+
+  it('rejects CDN fallback when --require-local is set and validates every WebP clip header under --check-all-webp', () => {
+    expect(parseCliArgs(['--require-local', '--check-all-webp', 'dist'])).toEqual({
+      requireLocal: true, checkAllWebp: true, dirs: ['dist']
+    })
+    expect(isValidWebpHeader(header(360))).toBe(true)
+    expect(isValidWebpHeader(Buffer.from('NOTWEBP00000'))).toBe(false)
+
+    const cdnDir = mkdtempSync(join(tmpdir(), 'check-media-cdn-'))
+    try {
+      mkdirSync(join(cdnDir, 'assets'), { recursive: true })
+      writeFileSync(join(cdnDir, 'assets/exercises-abc.js'), chunk('VITE_GIF_BASE:`https://cdn.example/clip/`,'))
+      const errs = checkAppMedia(cdnDir, DB, { requireLocal: true })
+      expect(errs).toHaveLength(1)
+      expect(errs[0]).toMatch(/--require-local/)
+    } finally { rmSync(cdnDir, { recursive: true, force: true }) }
+
+    // Corrupt second clip passes default first-clip check but fails --check-all-webp.
+    const webpDir = mkdtempSync(join(tmpdir(), 'check-media-all-'))
+    try {
+      mkdirSync(join(webpDir, 'assets'), { recursive: true })
+      writeFileSync(join(webpDir, 'assets/exercises-abc.js'), chunk('VITE_CLIP_EXT:`webp`,VITE_BUILTIN_CLIP_PX:`360`,'))
+      for (const f of [...STILLS, ...clipsOf('.webp')]) {
+        mkdirSync(join(webpDir, f, '..'), { recursive: true })
+        writeFileSync(join(webpDir, f), f.endsWith('.webp') && f.includes('/clip/') ? header(360) : '')
+      }
+      writeFileSync(join(webpDir, 'exercise-media/clip/9002.webp'), Buffer.from('corrupt-bytes-not-a-webp'))
+      expect(checkAppMedia(webpDir, DB)).toEqual([])
+      const allErrs = checkAppMedia(webpDir, DB, { checkAllWebp: true })
+      expect(allErrs).toHaveLength(1)
+      expect(allErrs[0]).toMatch(/RIFF\/WEBP header check.*9002\.webp/)
+    } finally { rmSync(webpDir, { recursive: true, force: true }) }
   })
 
   it('reads a WebP canvas width, and nothing from what is not one', () => {

@@ -12,7 +12,8 @@
  * LICENCE: the media are Gym visual's. This only lists file names and reads one header; it never
  * decodes a picture.
  *
- * Usage: node scripts/check-app-media.mjs <public dir> [...]   exit code 1 on any problem.
+ * Usage: node scripts/check-app-media.mjs [--require-local] [--check-all-webp] <public dir> [...]
+ *        exit code 1 on any problem.
  * Run by check-mobile-bundle.mjs (npm run build:mobile) and scripts/ios/finish-ipa.sh. */
 import { existsSync, readdirSync, readFileSync, openSync, readSync, closeSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -52,10 +53,16 @@ export function wantedMedia(exdb, ext) {
   return { clips, stills }
 }
 
+/** True when the first 12 bytes carry a valid RIFF/WEBP container header. */
+export function isValidWebpHeader(head) {
+  if (!head || head.length < 12) return false
+  return head.toString('latin1', 0, 4) === 'RIFF' && head.toString('latin1', 8, 12) === 'WEBP'
+}
+
 /** The canvas width of an animated WebP from its VP8X header, or null. */
 export function webpWidth(head) {
   if (!head || head.length < 30) return null
-  if (head.toString('latin1', 0, 4) !== 'RIFF' || head.toString('latin1', 8, 12) !== 'WEBP') return null
+  if (!isValidWebpHeader(head)) return null
   if (head.toString('latin1', 12, 16) !== 'VP8X') return null
   return head.readUIntLE(24, 3) + 1
 }
@@ -85,12 +92,18 @@ function exercisesChunk(dir) {
 const sample = names => names.slice(0, 5).join(', ') + (names.length > 5 ? ` and ${names.length - 5} more` : '')
 
 /** Problems with one built copy (dist/, ios/App/App/public, ...); [] when it is whole. */
-export function checkAppMedia(dir, exdb) {
+export function checkAppMedia(dir, exdb, { requireLocal = false, checkAllWebp = false } = {}) {
   const js = exercisesChunk(dir)
   if (!js) return [`${dir}: no bundle chunk names ${DEFAULT_CLIP_BASE}, cannot tell what the app asks for`]
   const cfg = bundleMediaConfig(js)
-  // A build that points the media at a CDN (the demo) has nothing of its own to check.
-  if (cfg.clipBase || cfg.stillBase) return []
+  // A build that points the media at a CDN (the demo) has nothing of its own to check unless
+  // --require-local enforces bundled release media with no CDN fallback.
+  if (cfg.clipBase || cfg.stillBase) {
+    if (requireLocal) {
+      return [`${dir}: CDN media fallback is disallowed under --require-local (VITE_GIF_BASE=${cfg.clipBase || ''}, VITE_IMG_BASE=${cfg.stillBase || ''})`]
+    }
+    return []
+  }
   const problems = []
   const { clips, stills } = wantedMedia(exdb, cfg.ext)
   const list = sub => {
@@ -109,11 +122,35 @@ export function checkAppMedia(dir, exdb) {
     }
   }
   if (cfg.ext === '.webp') {
-    const first = [...clips].sort().find(n => existsSync(join(dir, DEFAULT_CLIP_BASE, n)))
-    const w = first ? webpWidth(readHead(join(dir, DEFAULT_CLIP_BASE, first))) : null
-    if (first && w == null) problems.push(`${dir}/${DEFAULT_CLIP_BASE}${first}: not an animated WebP`)
-    else if (w != null && w !== cfg.builtinPx)
-      problems.push(`${dir}/${DEFAULT_CLIP_BASE}: the animations are ${w} px but the bundle says ${cfg.builtinPx} px (VITE_BUILTIN_CLIP_PX), so the quality packs would be offered wrong`)
+    const sortedClips = [...clips].sort()
+    if (checkAllWebp) {
+      const badHeader = []
+      const badWidth = []
+      for (const name of sortedClips) {
+        const full = join(dir, DEFAULT_CLIP_BASE, name)
+        if (!existsSync(full)) continue
+        const head = readHead(full)
+        if (!isValidWebpHeader(head)) {
+          badHeader.push(name)
+          continue
+        }
+        const w = webpWidth(head)
+        if (w == null) badHeader.push(name)
+        else if (w !== cfg.builtinPx) badWidth.push(`${name} (${w}px)`)
+      }
+      if (badHeader.length) {
+        problems.push(`${dir}/${DEFAULT_CLIP_BASE}: ${badHeader.length} local WebP clip(s) failed RIFF/WEBP header check: ${sample(badHeader)}`)
+      }
+      if (badWidth.length) {
+        problems.push(`${dir}/${DEFAULT_CLIP_BASE}: ${badWidth.length} local WebP clip(s) do not match expected ${cfg.builtinPx} px (VITE_BUILTIN_CLIP_PX): ${sample(badWidth)}`)
+      }
+    } else {
+      const first = sortedClips.find(n => existsSync(join(dir, DEFAULT_CLIP_BASE, n)))
+      const w = first ? webpWidth(readHead(join(dir, DEFAULT_CLIP_BASE, first))) : null
+      if (first && w == null) problems.push(`${dir}/${DEFAULT_CLIP_BASE}${first}: not an animated WebP`)
+      else if (w != null && w !== cfg.builtinPx)
+        problems.push(`${dir}/${DEFAULT_CLIP_BASE}: the animations are ${w} px but the bundle says ${cfg.builtinPx} px (VITE_BUILTIN_CLIP_PX), so the quality packs would be offered wrong`)
+    }
   }
   return problems
 }
@@ -122,11 +159,23 @@ export async function loadCatalogue() {
   return (await import('../src/lib/exercises-data.js')).EXDB
 }
 
+export function parseCliArgs(argv) {
+  let requireLocal = false
+  let checkAllWebp = false
+  const dirs = []
+  for (const arg of argv) {
+    if (arg === '--require-local') requireLocal = true
+    else if (arg === '--check-all-webp') checkAllWebp = true
+    else dirs.push(arg)
+  }
+  return { requireLocal, checkAllWebp, dirs }
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const dirs = process.argv.slice(2)
-  if (!dirs.length) { console.error('usage: check-app-media.mjs <public dir> [...]'); process.exit(2) }
+  const { requireLocal, checkAllWebp, dirs } = parseCliArgs(process.argv.slice(2))
+  if (!dirs.length) { console.error('usage: check-app-media.mjs [--require-local] [--check-all-webp] <public dir> [...]'); process.exit(2) }
   const exdb = await loadCatalogue()
-  const problems = dirs.flatMap(d => checkAppMedia(resolve(d), exdb))
+  const problems = dirs.flatMap(d => checkAppMedia(resolve(d), exdb, { requireLocal, checkAllWebp }))
   if (problems.length) {
     for (const p of problems) console.error('✗ ' + p)
     process.exit(1)
