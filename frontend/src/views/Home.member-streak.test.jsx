@@ -35,6 +35,7 @@ const mountAs = (user, config) => {
   act(() => root.render(<Home />))
 }
 const ASK = 'How strict should your streak be?'
+const heads = () => [...host.querySelectorAll('.card-head-title')].map(el => el.textContent)
 
 describe('the weekly streak question on Home', () => {
   it('is asked of a new profile outside the members build, as before', () => {
@@ -46,5 +47,29 @@ describe('the weekly streak question on Home', () => {
     mountAs({ id: 'u1', name: 'Fresh Member' }, { ptdMode: true })
     expect(host.querySelector('[data-testid="today-room"]')).toBeTruthy()
     expect(host.textContent).not.toContain(ASK)
+  })
+})
+
+// The same goes for the card: "N week streak" with its freezes is the weekly streak. A member
+// already reads the daily one in the Today room, so Home does not show a second streak under it.
+describe('the week streak card on Home', () => {
+  it('is shown outside the members build, as before', () => {
+    mountAs(null, null)
+    expect(host.querySelector('.streak-card')).toBeTruthy()
+    expect(heads().some(h => /week streak/.test(h))).toBe(true)
+  })
+
+  it('is not shown to a member', () => {
+    mountAs({ id: 'u1', name: 'Fresh Member' }, { ptdMode: true })
+    expect(host.querySelector('[data-testid="today-room"]')).toBeTruthy()
+    expect(host.querySelector('.streak-card')).toBeNull()
+    expect(host.textContent).not.toMatch(/week streak/i)
+  })
+
+  it('leaves a member the weekly sets line in a card of its own, as with Motivation off', () => {
+    mountAs({ id: 'u1', name: 'Fresh Member' }, { ptdMode: true })
+    act(() => useStore.setState(s => ({ S: { ...s.S, homeMuscleSets: true } })))
+    expect(host.querySelector('.streak-card')).toBeNull()
+    expect(host.querySelector('.wsets-solo')).toBeTruthy()
   })
 })

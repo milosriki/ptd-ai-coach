@@ -4,7 +4,7 @@ import { useStore } from '../../store/useStore.js'
 import { t, tn, dateLocale } from '../../lib/i18n.js'
 import { fmtNum, todayISO } from '../../lib/format.js'
 import { COACHES, coachOf, coachPortrait } from '../../lib/ptd-coaches.js'
-import { READINESS, briefFor, dayPart, flavorOf, nextFlavor, readinessOf, ringsFor } from '../../lib/ptd-today.js'
+import { READINESS, briefFor, dayPart, firstMission, flavorOf, nextFlavor, readinessOf, ringsFor } from '../../lib/ptd-today.js'
 import { foodDaysToRemember, habitDays, habitWalk } from '../../lib/ptd-habit.js'
 import { Button, Slider } from '../ui.jsx'
 import Icon from '../Icon.jsx'
@@ -19,6 +19,7 @@ import '../../today-room.css'
 const GREETING = { morning: 'Good morning, {0}', afternoon: 'Good afternoon, {0}', evening: 'Good evening, {0}' }
 const FLAVOR_NAME = { sky: 'Sunlit sky', apricot: 'Warm apricot', teal: 'Evening teal' }
 const RING_COLOR = { fuel: '#de6969', strength: '#6d4aff', recovery: '#f59e0b' }
+const MISSION_STEP = { meal: ['utensils', 'Log your first meal to get a score'], session: ['dumbbell', 'Do your first session'] }
 const base = () => { const b = import.meta.env?.BASE_URL || '/'; return b.endsWith('/') ? b : b + '/' }
 
 /** Ask the dock to open its quick-log menu (components/RoomDock.jsx listens). */
@@ -29,6 +30,7 @@ export default function TodayRoom({ fuel, tally, session, restDay, done, onStart
   const S = useStore(s => s.S)
   const user = useStore(s => s.user)
   const update = useStore(s => s.update)
+  const loaded = useStore(s => s.ready) !== false
   const today = todayISO()
   const fuelDay = fuel?.days?.[today] || null
   const [pickCoach, setPickCoach] = useState(false)
@@ -38,9 +40,9 @@ export default function TodayRoom({ fuel, tally, session, restDay, done, onStart
   const first = String(user?.name || '').trim().split(/\s+/)[0] || t('there')
 
   // The day streak and its shields, from what was really logged (lib/ptd-habit.js).
-  const habit = useMemo(() => {
-    const { activeDays } = habitDays(S, fuel?.days)
-    return habitWalk({ activeDays, flexWeekday: Number.isInteger(S.ptdFlexDay) ? S.ptdFlexDay : null, today })
+  const [habit, mealDays] = useMemo(() => {
+    const { days, activeDays } = habitDays(S, fuel?.days)
+    return [habitWalk({ activeDays, flexWeekday: Number.isInteger(S.ptdFlexDay) ? S.ptdFlexDay : null, today }), Object.values(days).filter(d => d.meal).length]
   }, [S.workouts, S.ptdFoodDays, S.ptdFlexDay, fuel, today]) // eslint-disable-line react-hooks/exhaustive-deps
   // The service answers for two weeks only; remember the meal days it named for the 12-week grid.
   useEffect(() => {
@@ -52,6 +54,13 @@ export default function TodayRoom({ fuel, tally, session, restDay, done, onStart
   const ready = S.ptdReadiness?.d === today ? S.ptdReadiness.v : null
   const [slide, setSlide] = useState(ready ?? 1)
   useEffect(() => { if (ready != null) setSlide(ready) }, [ready])
+
+  // The day-1 mission (lib/ptd-today.js): a member who has logged nothing yet gets two first
+  // steps. It is remembered the moment it is first shown, so it stays for the second step after
+  // the first is done; never before the profile has loaded, when everyone looks new.
+  const mission = firstMission({ workouts: Array.isArray(S.workouts) ? S.workouts.length : 0, mealDays, started: S.ptdMission })
+  const startMission = loaded && mission.start
+  useEffect(() => { if (startMission) update(s => { s.ptdMission = today }) }, [startMission]) // eslint-disable-line react-hooks/exhaustive-deps
   const level = readinessOf(slide)
   const [fuelRing, strengthRing, recoveryRing] = ringsFor({ fuel: fuelDay, tally, readiness: ready })
   const [food, train] = briefFor({ fuel: fuelDay, session, restDay, done, active: !!S.active })
@@ -113,6 +122,16 @@ export default function TodayRoom({ fuel, tally, session, restDay, done, onStart
         <div className="sub">{flavor === 'apricot' ? t('Your daily coaching') : new Date().toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long' })}</div>
       </div></div>
 
+      {loaded && mission.show && <section className="ptd-card today-menu" data-mission aria-label={t('Your first steps')}>
+        <div className="today-eye-s">{t('YOUR FIRST STEPS')}</div>
+        {mission.steps.map(step => (
+          <button key={step.id} type="button" className="today-settings" data-done={step.done} onClick={() => nav(step.to)}>
+            <Icon name={step.done ? 'checkCircle' : MISSION_STEP[step.id][0]} /><span>{t(MISSION_STEP[step.id][1])}</span>
+            {step.done && <span className="ptd-pill mint">{t('Done')}</span>}<Icon name="chevronRight" className="chev" />
+          </button>
+        ))}
+      </section>}
+
       <section className="ptd-card today-rings" aria-label={t('Today at a glance')}>
         <div className="today-rings-row">
           <div className="today-ring-col">
@@ -161,7 +180,7 @@ export default function TodayRoom({ fuel, tally, session, restDay, done, onStart
       <section className="ptd-card today-ready">
         <div className="row between">
           <div>
-            <div className="today-eye-s mint">{t('MORNING READINESS')}</div>
+            <div className="today-eye-s mint">{t('READINESS')}</div>
             <h2 className="today-ready-q">{t('How does your body feel?')}</h2>
           </div>
           <span className={'today-level tint-' + level.tint}>{t(level.label)}</span>

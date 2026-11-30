@@ -11,6 +11,7 @@ import {
   FAT_CHIPS, WATER_GOAL_ML, WATER_STEP_ML, addWater, calorieBudget, caloriesView, dailyScore, draftFromMeal, fastingState, goalOf,
   healthScore, hoursMinutes, macroView, makeRow, mealPayload, waterOn, weekStrip, weeklyBank, yesterdayUnused,
 } from '../lib/nutrition-studio.js'
+import { countEndedFast, countSavedMeal } from '../lib/ptd-badge-counts.js'
 import Icon from '../components/Icon.jsx'
 import { Button } from '../components/ui.jsx'
 import FoodRing from '../components/food/FoodRing.jsx'
@@ -64,7 +65,13 @@ export default function FoodStudio() {
   useEffect(() => { const id = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(id) }, [])
 
   // ---- the ways to log a meal ----
-  const confirm = (props) => openSheet(close => <ConfirmMeal {...props} date={date} close={close} onSaved={() => load()} />)
+  // Every way in ends on the one confirm sheet, which hands back the meal as it was stored. A meal
+  // scored 8 or higher counts towards the Clean precision badge, once (lib/ptd-badge-counts.js).
+  const mealSaved = meal => {
+    useStore.getState().update(s => { const counted = countSavedMeal(s, meal); if (counted) Object.assign(s, counted) })
+    load()
+  }
+  const confirm = (props) => openSheet(close => <ConfirmMeal {...props} date={date} close={close} onSaved={mealSaved} />)
   const fridge = file => openSheet(close => <FridgeSheet close={close} file={file} onDraft={(draft, again) => (draft ? confirm({ draft }) : fridge(again))} />)
   const words = () => openSheet(close => <WordsSheet close={close} onDraft={draft => confirm({ draft })} />)
   const manual = (barcode) => openSheet(close => <ManualSheet close={close} barcode={barcode} onDraft={draft => confirm({ draft })} />)
@@ -119,6 +126,9 @@ export default function FoodStudio() {
   const fast = fastingState(S.ptdFast, now)
   const update = fn => useStore.getState().update(fn)
   const drink = ml => update(s => { s.ptdWater = addWater(s.ptdWater, date, ml) })
+  // The fasting sheet writes the fast back: a plan picked, a start, an end. Ending one that ran
+  // its hours counts towards the Fasting discipline badge, once (lib/ptd-badge-counts.js).
+  const setFast = next => update(s => { const counted = countEndedFast(s, next, Date.now()); if (counted) Object.assign(s, counted); s.ptdFast = next })
 
   const remove = async meal => {
     try {
@@ -236,7 +246,7 @@ export default function FoodStudio() {
           <button type="button" className="fs-add" aria-label={t('Add 250 ml of water')} onClick={() => drink(WATER_STEP_ML)}>+250</button>
         </div>
         <button type="button" className="ptd-card fs-fast" onClick={() => openSheet(close => <FastSheet close={close} fast={S.ptdFast} state={fast}
-          onChange={next => update(s => { s.ptdFast = next })} />)}>
+          onChange={setFast} />)}>
           <span className="fs-fast-ic"><Icon name="clock" /></span>
           <span className="fs-pair-body">
             <span className="ttl">{fast.plan}</span>

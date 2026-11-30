@@ -42,6 +42,8 @@ import { ActionCards, Sources } from '../components/CoachActions.jsx'
 import { CoachSeesSection } from '../components/CoachSees.jsx'
 import { BrandMark } from '../components/BrandLogo.jsx'
 import { useCoachGate } from '../lib/use-coach-gate.js'
+import { ptdMember } from '../lib/ptd-member.js'
+import { coachOf } from '../lib/ptd-coaches.js'
 import { confirmSheet } from '../sheets.jsx'
 import { EXIDX, isCustomEx } from '../lib/exercises.js'
 // The Coach names exercises in English, title-cased by its CSS: your own keep the casing you typed.
@@ -408,7 +410,9 @@ export default function CoachChat() {
       <button className="iconbtn" data-back="/plan" onClick={() => nav('/plan')} aria-label={t('Back')}><Icon name="chevronLeft" /></button>
       <div className="chat-av"><BrandMark height={24} /></div>
       <div className="grow">
-        <h1>PTD AI Coach</h1>
+        {/* A member talks to the coach persona they picked (lib/ptd-coaches.js, S.ptdCoach), so the
+            header carries that name; everyone else keeps the product's. */}
+        <h1>{ptdMember(config, user) ? coachOf(S.ptdCoach).name : 'PTD AI Coach'}</h1>
         <div className={'chat-st' + (job ? ' live' : '')}>{status}</div>
         {nutritionSub && <div className="chat-nut">{nutritionSub}</div>}
       </div>

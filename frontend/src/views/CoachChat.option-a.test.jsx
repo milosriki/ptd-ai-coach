@@ -29,7 +29,7 @@ const mocks = vi.hoisted(() => {
     S: state.S,
     user: { id: 'u_member_1' },
     ready: true,
-    config: { coach: { enabled: true, voiceOptionA: state.voiceOptionA } },
+    config: { coach: { enabled: true, voiceOptionA: state.voiceOptionA }, ptdMode: state.ptdMode },
     coachLocal: null,
     update: mut => mut(state.S),
   })
@@ -136,6 +136,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   mocks.voiceSupported = true
   mocks.ttsSupported = true
+  mocks.ptdMode = undefined
   mocks.apiImpl = vi.fn(async () => ({ ok: true, id: 'rep_1', forwarded: true }))
   mocks.startDictation = vi.fn(async () => ({ ok: true }))
   host = document.createElement('div')
@@ -280,5 +281,31 @@ describe('CoachChat Option A voice, AAA brand polish & decoupled AI reporting', 
     expect(mocks.cancelDictation).toHaveBeenCalled()
     // Recreate root for afterEach cleanup safety
     root = createRoot(host)
+  })
+})
+
+// A member picks one of four coach personas (lib/ptd-coaches.js, S.ptdCoach); the chat is with
+// that coach, so its header carries the name. Outside the members build it stays the product name.
+describe('CoachChat header names the coach a member chose', () => {
+  const heading = () => host.querySelector('.chat-hdr h1')?.textContent
+
+  it('stays PTD AI Coach outside the members build, whatever the profile holds', async () => {
+    await mount({ S: { ...baseState(), ptdCoach: 'marcus' } })
+    expect(heading()).toBe('PTD AI Coach')
+  })
+
+  it('is the chosen coach for a member', async () => {
+    mocks.ptdMode = true
+    await mount({ S: { ...baseState(), ptdCoach: 'marcus' } })
+    expect(heading()).toBe('Coach Marcus')
+    expect(host.querySelector('.chat-hdr').textContent).not.toContain('PTD AI Coach')
+  })
+
+  it('is the default coach for a member who has not picked one, or whose pick is unknown', async () => {
+    mocks.ptdMode = true
+    await mount()
+    expect(heading()).toBe('Coach Maya')
+    await mount({ S: { ...baseState(), ptdCoach: 'nobody' } })
+    expect(heading()).toBe('Coach Maya')
   })
 })

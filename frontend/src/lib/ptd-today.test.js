@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FLAVORS, READINESS, briefFor, dayPart, flavorOf, nextFlavor, readinessOf, readinessPercent, ringsFor } from './ptd-today.js'
+import { FLAVORS, READINESS, briefFor, dayPart, firstMission, flavorOf, nextFlavor, readinessOf, readinessPercent, ringsFor } from './ptd-today.js'
 
 describe('the three atmospheres', () => {
   it('teal is the dark theme, the other two the member\'s pick by day', () => {
@@ -87,5 +87,43 @@ describe('the coach brief', () => {
     for (const args of [{}, { restDay: true }, { session: 'A', done: true }, { fuel: { kcal: 1, protein: 1, target: { kcal: 2, protein: 2 } }, session: 'A' }])
       for (const [s] of briefFor(args)) expect(s).not.toMatch(/[—–]/)
     for (const r of READINESS) expect(r.advice).not.toMatch(/[—–]/)
+  })
+})
+
+describe('the day-1 mission', () => {
+  const steps = m => m.steps.map(s => [s.id, s.done, s.to])
+
+  it('starts for a member with no workout and no meal day: two open steps, into Food and Train', () => {
+    const m = firstMission({ workouts: 0, mealDays: 0, started: undefined })
+    expect(m.show).toBe(true)
+    expect(m.start).toBe(true)
+    expect(steps(m)).toEqual([['meal', false, '/food'], ['session', false, '/plan']])
+  })
+
+  it('once started it is not started again', () => {
+    expect(firstMission({ workouts: 0, mealDays: 0, started: '2026-11-30' })).toMatchObject({ show: true, start: false })
+  })
+
+  it('ticks the step that is done and stays for the other one', () => {
+    const meal = firstMission({ workouts: 0, mealDays: 1, started: '2026-11-30' })
+    expect(meal.show).toBe(true)
+    expect(steps(meal)).toEqual([['meal', true, '/food'], ['session', false, '/plan']])
+    const session = firstMission({ workouts: 2, mealDays: 0, started: '2026-11-30' })
+    expect(session.show).toBe(true)
+    expect(steps(session)).toEqual([['meal', false, '/food'], ['session', true, '/plan']])
+  })
+
+  it('goes away when both are done', () => {
+    expect(firstMission({ workouts: 1, mealDays: 1, started: '2026-11-30' })).toMatchObject({ show: false, start: false })
+  })
+
+  it('is never started for a member who already trains or already logs meals', () => {
+    expect(firstMission({ workouts: 40, mealDays: 0, started: undefined })).toMatchObject({ show: false, start: false })
+    expect(firstMission({ workouts: 0, mealDays: 3, started: undefined })).toMatchObject({ show: false, start: false })
+  })
+
+  it('reads a missing or broken count as none', () => {
+    expect(firstMission()).toMatchObject({ show: true, start: true })
+    expect(firstMission({ workouts: undefined, mealDays: NaN, started: null })).toMatchObject({ show: true, start: true })
   })
 })

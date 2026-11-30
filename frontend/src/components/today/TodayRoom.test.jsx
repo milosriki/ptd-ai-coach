@@ -9,7 +9,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true
 const mocks = vi.hoisted(() => {
   const state = { S: {}, user: { id: 'u1', name: 'Milos Vukovic' }, config: { ptdMode: true } }
   state.update = mut => { const next = structuredClone(state.S); mut(next); state.S = next }
-  state.snapshot = () => ({ S: state.S, user: state.user, config: state.config, update: state.update })
+  state.snapshot = () => ({ S: state.S, user: state.user, config: state.config, ready: state.ready, update: state.update })
   return state
 })
 vi.mock('../../store/useStore.js', () => {
@@ -27,7 +27,7 @@ const Where = () => { const l = useLocation(); where = l.pathname + l.search; re
 beforeEach(() => {
   host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host)
   document.documentElement.dataset.theme = 'light'
-  mocks.S = { workouts: [] }
+  mocks.S = { workouts: [] }; mocks.ready = true
 })
 afterEach(() => { act(() => root.unmount()); host.remove(); delete document.documentElement.dataset.theme })
 const fuel = { days: { '2026-11-30': { kcal: 800, protein: 60, target: { kcal: 2200, protein: 165 }, logged: true } } }
@@ -106,5 +106,65 @@ describe('TodayRoom', () => {
     act(() => host.querySelector('.today-cta.coral').click())
     expect(heard).toHaveBeenCalledTimes(1)
     window.removeEventListener('ptd:quicklog', heard)
+  })
+  // The day-1 mission (lib/ptd-today.js firstMission): for a member who has logged nothing yet.
+  const mission = () => host.querySelector('[data-mission]')
+  const missionSteps = () => [...host.querySelectorAll('[data-mission] button')]
+
+  it('gives a member with no workout and no meal the day-1 mission, as the first card', () => {
+    mount()
+    expect(mission()).toBeTruthy()
+    expect(host.querySelector('.ptd-card')).toBe(mission())
+    expect(missionSteps().map(b => b.textContent)).toEqual(['Log your first meal to get a score', 'Do your first session'])
+    expect(missionSteps().map(b => b.dataset.done)).toEqual(['false', 'false'])
+    // remembered, so the card stays for the second step once the first is done
+    expect(mocks.S.ptdMission).toBe('2026-11-30')
+  })
+
+  it('the two steps go to Food and to Train', () => {
+    mount()
+    act(() => missionSteps()[0].click())
+    expect(where).toBe('/food')
+    act(() => missionSteps()[1].click())
+    expect(where).toBe('/plan')
+  })
+
+  it('ticks the meal step once a meal is logged and keeps the session step open', () => {
+    mocks.S = { workouts: [], ptdMission: '2026-11-29' }
+    mount({ fuel })
+    expect(missionSteps().map(b => b.dataset.done)).toEqual(['true', 'false'])
+    expect(missionSteps()[0].textContent).toBe('Log your first meal to get a scoreDone')
+    expect(missionSteps()[1].textContent).toBe('Do your first session')
+  })
+
+  it('ticks the session step once a workout is logged and keeps the meal step open', () => {
+    mocks.S = { workouts: [{ id: 'w1', d: '2026-11-30', entries: [] }], ptdMission: '2026-11-29' }
+    mount()
+    expect(missionSteps().map(b => b.dataset.done)).toEqual(['false', 'true'])
+  })
+
+  it('takes the mission away when both are done', () => {
+    mocks.S = { workouts: [{ id: 'w1', d: '2026-11-30', entries: [] }], ptdFoodDays: ['2026-11-29'], ptdMission: '2026-11-29' }
+    mount()
+    expect(mission()).toBeNull()
+    expect(host.textContent).not.toContain('Do your first session')
+  })
+
+  it('does not start it for a member who already trains, or before the profile has loaded', () => {
+    mocks.S = { workouts: [{ id: 'w1', d: '2026-11-20', entries: [] }] }
+    mount()
+    expect(mission()).toBeNull()
+    expect(mocks.S.ptdMission).toBeUndefined()
+    act(() => root.unmount()); root = createRoot(host)
+    mocks.S = { workouts: [] }; mocks.ready = false
+    mount()
+    expect(mission()).toBeNull()
+    expect(mocks.S.ptdMission).toBeUndefined()
+  })
+
+  it('heads the readiness card with a name that fits any hour', () => {
+    mount()
+    expect(host.querySelector('.today-ready .today-eye-s').textContent).toBe('READINESS')
+    expect(host.querySelector('.today-ready').textContent).not.toMatch(/morning/i)
   })
 })

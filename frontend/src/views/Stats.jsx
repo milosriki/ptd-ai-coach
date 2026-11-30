@@ -54,6 +54,7 @@ import { tappable } from '../lib/use-sheet-keyboard.js'
 import { isWarmupRow } from '../lib/workout-model.js'
 import { exView, exUnitOf, shownWeight } from '../lib/ex-unit.js'
 import { isOn } from '../lib/modules.js'
+import { ptdMember } from '../lib/ptd-member.js'
 import { activityStimuli } from '../lib/activities.js'
 import { isoRun } from '../lib/bidi.js'
 
@@ -583,6 +584,8 @@ export default function Stats() {
   const S = countedS(useStore(s => s.S))
   const photoUser = useStore(s => s.user)
   const photoConfig = useStore(s => s.config)
+  // A member's streak is the daily one in the Progress room; the weekly streak card is not theirs.
+  const member = ptdMember(photoConfig, photoUser)
   const [range, setRange] = useState(90)
   // Plan's "Weekly muscle volume" row lands here (/stats?focus=weekly-volume): the Muscles card
   // opens on Planned and scrolls into view. The router is a HashRouter, so the query sits in the
@@ -943,7 +946,9 @@ export default function Stats() {
       </div>}
     </div>
 
-    {workouts.length > 0 && motivationOn && <StreakCard info={streak} onHelp={() => calendarSheet(undefined, { help: true })} />}
+    {/* Not a member: this is the weekly streak with freezes, and theirs is the daily one with
+        shields in the Progress room above. */}
+    {workouts.length > 0 && motivationOn && !member && <StreakCard info={streak} onHelp={() => calendarSheet(undefined, { help: true })} />}
     {/* The month's challenges and the trophy shelf (lib/challenges.js), folded to one line. */}
     {workouts.length > 0 && motivationOn && <ChallengesStatsCard S={S} />}
     {/* Daily form (v1.4.5): vitals from the phone's health store and what the check-ins say. */}

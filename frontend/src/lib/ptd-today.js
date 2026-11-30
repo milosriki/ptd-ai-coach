@@ -1,6 +1,7 @@
 // The Today room's own rules (components/today/TodayRoom.jsx), pure so they can be tested:
-// the greeting, the three atmospheres, the readiness scale, the three rings and the coach's
-// two-sentence brief. Nothing here invents a number: a figure the app does not have is left out.
+// the greeting, the three atmospheres, the readiness scale, the three rings, the day-1 mission
+// and the coach's two-sentence brief. Nothing here invents a number: a figure the app does not
+// have is left out.
 
 /** The atmospheres Today can wear: two by day, one for the evening. */
 export const FLAVORS = ['sky', 'apricot', 'teal']
@@ -61,6 +62,25 @@ export function ringsFor({ fuel = null, tally = {}, readiness = null } = {}) {
     { id: 'recovery', known: readiness != null, progress: readiness != null ? readinessPercent(readiness) / 100 : 0,
       value: readiness != null ? readinessPercent(readiness) : null, level: readiness != null ? readinessOf(readiness).id : null },
   ]
+}
+
+/**
+ * The day-1 mission: two first steps for a member who has logged nothing yet, a meal and a
+ * session. `workouts` and `mealDays` are how many of each the profile holds; `started` is what
+ * the profile remembers of the mission having begun (S.ptdMission, a date) or nothing.
+ *   - it begins only for a member with no workout and no meal day (`start`: remember it now);
+ *   - once begun it stays, each step ticked as it is done, until both are;
+ *   - a member who already trains or already logs meals is never given it.
+ * Answers { show, start, steps: [{ id, done, to }] }; `to` is the room the step is done in.
+ */
+export function firstMission({ workouts = 0, mealDays = 0, started = null } = {}) {
+  const meal = Number(mealDays) > 0, session = Number(workouts) > 0
+  const fresh = !meal && !session
+  return {
+    show: fresh || (!!started && !(meal && session)),
+    start: fresh && !started,
+    steps: [{ id: 'meal', done: meal, to: '/food' }, { id: 'session', done: session, to: '/plan' }],
+  }
 }
 
 /**

@@ -103,4 +103,18 @@ describe('ProgressRoom', () => {
     expect(4 * food.saved.protein_g + 4 * food.saved.carbs_g + 9 * food.saved.fat_g).toBe(food.saved.kcal)
     expect(mocks.S.ptdCheckIn).toEqual({ week: '2026-11-30', kcal: food.saved.kcal })
   })
+  // The Food room writes these two counters (lib/ptd-badge-counts.js); here they open their badges.
+  it('opens Clean precision at 2 high-score meals and Fasting discipline at 5 fasts, not before', () => {
+    mocks.user = { id: 'u1', name: 'Milos' }; mocks.config = { ptdMode: true }
+    const on = () => [...host.querySelectorAll('.progress-badge.on')].map(el => el.textContent)
+    mocks.S = { workouts: [], ptdHighScoreMeals: 1, ptdFastsDone: 4 }
+    mount()
+    expect(on()).toHaveLength(0)
+    act(() => root.unmount()); root = createRoot(host)
+    mocks.S = { workouts: [], ptdHighScoreMeals: 2, ptdFastsDone: 5 }
+    mount()
+    expect(on().some(b => b.includes('Clean precision'))).toBe(true)
+    expect(on().some(b => b.includes('Fasting discipline'))).toBe(true)
+    expect(on()).toHaveLength(2)
+  })
 })
