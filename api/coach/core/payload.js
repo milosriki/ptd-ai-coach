@@ -122,6 +122,75 @@ function cleanProfile(profile) {
   };
 }
 
+/* ---------- what a member told the app outside the training log ----------
+   The members' build keeps a handful of answers beside the plan: the tone of coach they picked,
+   the session length and kit they chose, what they want to focus on, what trips them up, how
+   they eat, today's shortened session, how the last session felt, and how ready they feel. The
+   Coach read none of it, so it could not use any of it.
+
+   Every value here is one of a fixed set of ids or a small number: the state document is the
+   client's, and free text from it never travels in this block. The id lists are copies of the
+   app's own (the api image is built without the frontend); api/test/payload-member.test.js
+   pins them, so a list that moves in the app fails a test here.
+
+   Consent: these are intake answers ('profile'), the plan ('plan') and the log ('training'),
+   which the consent screen already names. Readiness is how the member feels, so it follows the
+   health switch, off until asked for. Calorie targets are not repeated here: the linked food
+   service sends them with nutrition.days. */
+export const MEMBER_IDS = Object.freeze({
+  coachTone: Object.freeze(['alex', 'maya', 'marcus', 'elena']),
+  sessionMinutes: Object.freeze([20, 30, 45, 60]),
+  kit: Object.freeze(['gym', 'dumbbells', 'bodyweight']),
+  focus: Object.freeze(['chest', 'back', 'shoulders', 'arms', 'core', 'glutes', 'legs']),
+  obstacles: Object.freeze(['schedule', 'eatingOut', 'travel', 'tracking']),
+  diet: Object.freeze(['vegetarian', 'vegan', 'pescatarian', 'keto', 'halal']),
+  allergies: Object.freeze(['gluten', 'dairy', 'nuts', 'eggs', 'shellfish', 'soy']),
+  likedFoods: Object.freeze(['chicken', 'beef', 'lamb', 'fish', 'eggs', 'rice', 'bread', 'pasta', 'potatoes', 'oats', 'hummus', 'lentils', 'yoghurt', 'cheese', 'salad', 'fruit', 'nuts', 'dates']),
+  felt: Object.freeze(['easy', 'right', 'hard', 'max']),
+  readiness: Object.freeze(['recover', 'steady', 'primed'])
+});
+const oneOf = (v, list) => (list.includes(v) ? v : null);
+const someOf = (v, list) => list.filter(id => Array.isArray(v) && v.includes(id));
+const MUSCLE_SLUG = /^[a-z][a-z-]{1,24}$/;
+/** The readiness slider (0 to 2) as one of three words, at the app's own thresholds. */
+export function readinessId(value) {
+  const v = Math.min(2, Math.max(0, Number(value) || 0));
+  return MEMBER_IDS.readiness[v < 0.65 ? 0 : v < 1.35 ? 1 : 2];
+}
+function memberOf(S, today, share) {
+  const m = {};
+  const put = (key, value) => { if (value !== null && value !== undefined && !(Array.isArray(value) && !value.length)) m[key] = value; };
+  put('coachTone', oneOf(S.ptdCoach, MEMBER_IDS.coachTone));
+  put('sessionMinutes', oneOf(S.ptdTier, MEMBER_IDS.sessionMinutes));
+  put('kit', oneOf(S.ptdEquip, MEMBER_IDS.kit));
+  put('focus', someOf(S.ptdFocus, MEMBER_IDS.focus));
+  put('obstacles', someOf(S.ptdObstacles, MEMBER_IDS.obstacles));
+  put('diet', oneOf(S.ptdDiet, MEMBER_IDS.diet));
+  put('allergies', someOf(S.ptdAllergies, MEMBER_IDS.allergies));
+  put('likedFoods', someOf(S.ptdLikedFoods, MEMBER_IDS.likedFoods));
+  // Today's adaptation ("20 minutes, bodyweight, left biceps out"): for its own day only.
+  const a = S.ptdAdapt && typeof S.ptdAdapt === 'object' ? S.ptdAdapt : null;
+  if (a && a.day === today && a.opts && typeof a.opts === 'object') {
+    const sore = (Array.isArray(a.opts.excludedMuscles) ? a.opts.excludedMuscles : [])
+      .filter(x => typeof x === 'string' && MUSCLE_SLUG.test(x)).slice(0, 12);
+    const t = { day: today };
+    const minutes = oneOf(a.opts.tierMinutes, MEMBER_IDS.sessionMinutes);
+    const kit = oneOf(a.opts.equipment, MEMBER_IDS.kit);
+    if (minutes) t.minutes = minutes;
+    if (kit) t.kit = kit;
+    if (sore.length) t.soreMuscles = sore;
+    if (Object.keys(t).length > 1) m.today = t;
+  }
+  // "How did that session feel?", from the newest workout that carries an answer.
+  const felt = (Array.isArray(S.workouts) ? S.workouts : [])
+    .filter(w => w && day(w.d) && oneOf(w.ptdEffort, MEMBER_IDS.felt))
+    .sort((x, y) => (x.d < y.d ? 1 : x.d > y.d ? -1 : 0))[0];
+  if (felt) m.lastSessionFelt = { day: day(felt.d), felt: felt.ptdEffort };
+  const r = S.ptdReadiness && typeof S.ptdReadiness === 'object' ? S.ptdReadiness : null;
+  if (share.health && r && r.d === today && Number.isFinite(Number(r.v))) m.readiness = readinessId(r.v);
+  return Object.keys(m).length ? m : null;
+}
+
 /* ---------- the data categories the consent screen names (FR-09/10) ----------
    Kept here, next to the code that acts on it, and rendered by the consent UI from the same
    list — a screen that drifts from the payload is worse than no screen. */
@@ -832,6 +901,9 @@ export function build(S, opts = {}) {
     const said = conversation(coach, [opts.note, opts.refine]);
     if (said.length) p.conversation = said;
   }
+  // What a member told the app outside the log (memberOf, above). Absent on any other profile.
+  const mine = memberOf(S, p.meta.today, share);
+  if (mine) p.member = mine;
   return p;
 }
 
