@@ -56,7 +56,7 @@ struct HomeView: View {
                     Text(fresh ? LocalizedStringKey("Not synced yet") : LocalizedStringKey("No workout running"))
                         .font(.system(.headline, design: .rounded))
                         .multilineTextAlignment(.center)
-                    Text(fresh ? LocalizedStringKey("Open openGym on your iPhone once and your routines show up here.")
+                    Text(fresh ? LocalizedStringKey("Open PTD AI Coach on your iPhone once and your routines show up here.")
                          : LocalizedStringKey("Start one on your iPhone and it shows up here."))
                         .font(.footnote)
                         .foregroundStyle(Theme.label2)
@@ -127,7 +127,7 @@ struct VersionLine: View {
         let info = Bundle.main.infoDictionary
         let version = info?["CFBundleShortVersionString"] as? String ?? ""
         let build = info?["CFBundleVersion"] as? String ?? ""
-        Text(verbatim: "openGym \(version)" + (build.isEmpty ? "" : " (\(build))"))
+        Text(verbatim: "PTD AI Coach \(version)" + (build.isEmpty ? "" : " (\(build))"))
             .font(.system(size: 12, design: .rounded))
             .foregroundStyle(Theme.label3)
             .frame(maxWidth: .infinity)

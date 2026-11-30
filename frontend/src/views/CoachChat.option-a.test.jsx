@@ -308,4 +308,19 @@ describe('CoachChat header names the coach a member chose', () => {
     await mount({ S: { ...baseState(), ptdCoach: 'nobody' } })
     expect(heading()).toBe('Coach Maya')
   })
+
+  // App Store review: a persona's name alone does not say the replies are written by AI.
+  it('says the member’s coach is an AI, quietly, beside the name', async () => {
+    mocks.ptdMode = true
+    await mount()
+    const label = host.querySelector('.chat-hdr .chat-ai')
+    expect(label?.textContent).toBe('AI Coach')
+    expect(heading()).toBe('Coach Maya')
+    expect(host.querySelector('.chat-hdr .chat-name').textContent).toBe('Coach MayaAI Coach')
+  })
+
+  it('adds no AI label outside the members build, where the name already says it', async () => {
+    await mount()
+    expect(host.querySelector('.chat-hdr .chat-ai')).toBeNull()
+  })
 })

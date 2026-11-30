@@ -412,7 +412,12 @@ export default function CoachChat() {
       <div className="grow">
         {/* A member talks to the coach persona they picked (lib/ptd-coaches.js, S.ptdCoach), so the
             header carries that name; everyone else keeps the product's. */}
-        <h1>{ptdMember(config, user) ? coachOf(S.ptdCoach).name : 'PTD AI Coach'}</h1>
+        {/* The persona's name alone does not say who writes the replies: a quiet "AI Coach" beside
+            it does, always (App Store review). The product name already says so for everyone else. */}
+        <div className="chat-name">
+          <h1>{ptdMember(config, user) ? coachOf(S.ptdCoach).name : 'PTD AI Coach'}</h1>
+          {ptdMember(config, user) && <span className="chat-ai">{t('AI Coach')}</span>}
+        </div>
         <div className={'chat-st' + (job ? ' live' : '')}>{status}</div>
         {nutritionSub && <div className="chat-nut">{nutritionSub}</div>}
       </div>

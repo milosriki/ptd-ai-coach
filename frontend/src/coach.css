@@ -91,6 +91,10 @@
   box-shadow:none;
 }
 .chat-hdr h1{font-size:var(--fs-title3);font-weight:700;letter-spacing:-.02em;margin:0;line-height:1.1}
+.chat-hdr .chat-name{display:flex;align-items:center;gap:6px;min-width:0}
+.chat-hdr .chat-name h1{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* The member's coach is a persona: a small, quiet tag says the replies are written by AI. */
+.chat-hdr .chat-ai{flex:none;font-size:var(--fs-caption);font-weight:600;line-height:1;color:var(--label-2);border:1px solid var(--sep-op);border-radius:999px;padding:3px 7px;white-space:nowrap}
 .chat-hdr .chat-st{font-size:var(--fs-footnote);color:var(--label-2);margin-top:2px}
 .chat-hdr .chat-st.live{color:var(--acc-ink)}
 .chat-hdr .chat-nut{font-size:var(--fs-caption);color:var(--label-2);margin-top:2px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

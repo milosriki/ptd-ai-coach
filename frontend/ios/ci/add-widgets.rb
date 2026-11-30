@@ -43,6 +43,8 @@ end
 ext.add_file_references(shared)
 group.new_file('Info.plist')
 group.new_file("#{NAME}.entitlements")
+# Its privacy manifest (the App Group defaults and file dates it reads), copied into the .appex.
+ext.add_resources([group.new_file('PrivacyInfo.xcprivacy')])
 # The gallery's words in every language the app speaks (ios/ci/widget-strings.mjs).
 Dir.children(File.join(dir, NAME)).select { |f| f.end_with?('.lproj') }.sort.each do |lproj|
   ref = group.new_file(lproj)

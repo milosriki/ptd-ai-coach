@@ -27,7 +27,7 @@ struct WidgetState: Codable, Equatable {
     /// Sets logged on the watch that have not reached the iPhone yet (nil: none).
     var unsent: Int?
 
-    static let idle = WidgetState(mode: "idle", title: "openGym", detail: "", restEndsAt: nil)
+    static let idle = WidgetState(mode: "idle", title: "PTD AI Coach", detail: "", restEndsAt: nil)
     static let groupId = "group.ai.ptdcoach.app"
     private static let key = "widgetState"
 
