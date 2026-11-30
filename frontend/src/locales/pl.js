@@ -5725,7 +5725,7 @@ export default {
   "Your own code for this set": "Twój własny kod dla tej serii",
   "openGym dark": "Ciemny openGym",
   "openGym green": "Zielony openGym",
-  "PTD Cobalt": "PTD Cobalt",
+  "PTD Twilight": "PTD Twilight",
   "Website & support": "Website & support",
   // --- sub-connect-146: Use your subscription (Claude, ChatGPT, Gemini connectors) ---
   "A model on your network": "Model w twojej sieci",
@@ -5906,4 +5906,9 @@ export default {
   "Preview on": "Podgląd na",
   // 1.4.5 UX round, P2: timed holds in the finish summary (next hold is shorter)
   "shorter": "trochę krócej",
+  // PTD v2 daily habit (lib/ptd-habit.js): the day streak and its shields
+  "{0} days in a row": { one: "{0} dzień z rzędu", few: "{0} dni z rzędu", many: "{0} dni z rzędu" },
+  "{0} shields": { one: "{0} tarcza", few: "{0} tarcze", many: "{0} tarcz" },
+  "No shields left. {0} more active days earn one.": { one: "Brak tarcz. Jeszcze {0} aktywny dzień i zdobędziesz jedną.", few: "Brak tarcz. Jeszcze {0} aktywne dni i zdobędziesz jedną.", many: "Brak tarcz. Jeszcze {0} aktywnych dni i zdobędziesz jedną." },
+  "{0} day streak": { one: "seria {0} dnia", few: "seria {0} dni", many: "seria {0} dni" },
 }

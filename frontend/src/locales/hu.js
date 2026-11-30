@@ -5728,7 +5728,7 @@ export default {
   "Your own code for this set": "A saját kódod ehhez a sorozathoz",
   "openGym dark": "openGym sötét",
   "openGym green": "openGym zöld",
-  "PTD Cobalt": "PTD Cobalt",
+  "PTD Twilight": "PTD Twilight",
   "Website & support": "Website & support",
   // --- sub-connect-146: Use your subscription (Claude, ChatGPT, Gemini connectors) ---
   "A model on your network": "Egy modell a saját hálózatodon",
@@ -5909,4 +5909,9 @@ export default {
   "Preview on": "Előnézet itt",
   // 1.4.5 UX round, P2: timed holds in the finish summary (next hold is shorter)
   "shorter": "kicsit rövidebben",
+  // PTD v2 daily habit (lib/ptd-habit.js): the day streak and its shields
+  "{0} days in a row": "{0} nap egymás után",
+  "{0} shields": "{0} pajzs",
+  "No shields left. {0} more active days earn one.": "Nincs több pajzs. Még {0} aktív nap után jár egy.",
+  "{0} day streak": "{0} napos sorozat",
 }

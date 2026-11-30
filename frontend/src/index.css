@@ -18,17 +18,18 @@
 
 /* ---------------------------------------------------------------- tokens -- */
 :root {
-  /* surfaces — PTD AI Coach "Navy 1 · Pure Ice" Midnight Navy dark theme (default) */
-  --bg:        #0b1220;
-  --bg-el:     #0f192d;   /* elevated backdrop (sheets, bars) */
-  --surface:   #131f35;   /* card / grouped-list fill */
-  --surface-2: #1b2b48;   /* pressed + nested fill */
-  --surface-3: #24375a;   /* controls (segmented track, switch off) */
-  /* Floating surfaces (dialogs, rest timer, tooltips, back-to-top): stepped navy with Pure Ice rim */
-  --surface-raised: #1d2e4c;
-  --raised-line: rgba(124,196,255,.18);
+  /* surfaces — PTD AI Coach v2 "Living Atmosphere" evening theme (default): Deep Nordic Glacier
+     Teal. Each room re-tints this ramp further down (the rooms block). */
+  --bg:        #0c2332;
+  --bg-el:     #102f42;   /* elevated backdrop (sheets, bars) */
+  --surface:   #143648;   /* card / grouped-list fill */
+  --surface-2: #1b4459;   /* pressed + nested fill */
+  --surface-3: #235268;   /* controls (segmented track, switch off) */
+  /* Floating surfaces (dialogs, rest timer, tooltips, back-to-top): stepped teal with an ice rim */
+  --surface-raised: #1a4156;
+  --raised-line: rgba(140,224,255,.18);
 
-  /* text (all WCAG AAA 7.0:1+ verified on #0b1220, #0e1836, #131f35, #1b2b48, #1d2e4c) */
+  /* text (white reads at 8.4:1 or better on every surface above) */
   --label:     #ffffff;
   --label-2:   rgba(218,228,242,.80);
   --label-3:   rgba(186,204,226,.44);
@@ -41,7 +42,7 @@
   --hair:      .5px;
 
   /* system palette (dark values) */
-  --blue:#3363ff; --green:#34d399; --red:#ff453a; --orange:#ff9f0a;
+  --blue:#2a74c4; --green:#34d399; --red:#ff453a; --orange:#ff9f0a;
   --yellow:#ffd60a; --teal:#7cc4ff; --indigo:#5e5ce6; --pink:#ff375f;
   --purple:#bf5af2; --mint:#63e6e2; --brown:#ac8e68; --grey:#8e8e93;
 
@@ -106,36 +107,37 @@
 }
 
 :root[data-theme="light"] {
-  /* Crisp White + Midnight Navy typography — PTD AI Coach light mode */
-  --bg:        #f4f7fb;
+  /* Lilac porcelain + warm plum-charcoal ink — PTD AI Coach v2 daylight theme */
+  --bg:        #f8f8fd;
   --bg-el:     #ffffff;
   --surface:   #ffffff;
-  --surface-2: #e9eff8;
-  --surface-3: #dce5f2;
+  --surface-2: #eff0f7;
+  --surface-3: #e3e5f0;
   --surface-raised: #ffffff;
-  --raised-line: rgba(11,18,32,.10);
+  --raised-line: rgba(30,26,36,.10);
 
-  --label:     #0b1220;
-  --label-2:   rgba(39,48,63,.78);
-  --label-3:   rgba(39,48,63,.38);
-  --label-4:   rgba(39,48,63,.18);
+  --label:     #1e1a24;
+  --label-2:   rgba(30,26,36,.74);
+  --label-3:   rgba(30,26,36,.40);
+  --label-4:   rgba(30,26,36,.18);
   --label-dim: var(--label-2);
 
-  --sep:       rgba(11,18,32,.14);
-  --sep-op:    rgba(11,18,32,.10);
+  --sep:       rgba(30,26,36,.14);
+  --sep-op:    rgba(30,26,36,.10);
 
-  --blue:#1d42d8; --green:#16a34a; --red:#dc2626; --orange:#ea580c;
+  --blue:#1f6fb5; --green:#16a34a; --red:#dc2626; --orange:#ea580c;
   --yellow:#eab308; --teal:#0284c7; --indigo:#4f46e5; --pink:#e11d48;
   --purple:#9333ea; --mint:#0d9488; --brown:#92704e; --grey:#64748b;
-  --acc-2:#1633b0;
+  --acc-2:#0f0d13;
   --on-acc:#ffffff;
 }
 
-/* PTD AI Coach flagship brand accent: Navy 1 · Pure Ice (Royal Cobalt fill #1d42d8 with crisp white
-   label at 7.44:1 AAA, Pure Ice #7cc4ff text/links at 8.78:1–9.98:1 AAA on Navy, and deep Royal
-   Cobalt #1435b8 ink at 8.76:1–9.41:1 AAA on Crisp White). Live completion emerald stays #34d399. */
-:root[data-accent="brand"] { --acc:#1d42d8; --acc-2:#1633b0; --on-acc:#ffffff; --acc-ink:#7cc4ff; --acc-soft:rgba(124,196,255,.15); --acc-line:rgba(124,196,255,.36); --green:#34d399; --on-green:#0b1220 }
-:root[data-theme="light"][data-accent="brand"] { --acc:#1d42d8; --acc-2:#1633b0; --acc-soft:rgba(29,66,216,.10); --acc-line:rgba(29,66,216,.28); --green:#16a34a; --green-ink:#146c38; --win-ink:#146c38 }
+/* PTD AI Coach v2 flagship brand accent. Evening: Twilight Violet fill #5233db with a white label
+   at 7.36:1, ice blue #8ce0ff text and links at 8.6:1 or better on the teal surfaces. Daylight:
+   warm plum-charcoal #1e1a24 fill with a white label at 17:1, deep violet #4a2fcb text and links
+   at 7.4:1 or better on every room canvas. Live completion emerald stays #34d399. */
+:root[data-accent="brand"] { --acc:#5233db; --acc-2:#3b2299; --on-acc:#ffffff; --acc-ink:#8ce0ff; --acc-soft:rgba(140,224,255,.15); --acc-line:rgba(140,224,255,.36); --green:#34d399; --on-green:#0c2332 }
+:root[data-theme="light"][data-accent="brand"] { --acc:#1e1a24; --acc-2:#0f0d13; --acc-soft:rgba(109,74,255,.10); --acc-line:rgba(109,74,255,.30); --green:#16a34a; --green-ink:#146c38; --win-ink:#146c38 }
 /* the other accents: clean system colours */
 :root[data-accent="lime"]  { --acc:var(--green);  --acc-2:#248a3d; --on-acc:#000 }
 :root[data-accent="sky"]   { --acc:var(--blue);   --acc-2:#0060df; --on-acc:#fff }
@@ -145,8 +147,8 @@
 :root[data-accent="red"]   { --acc:var(--red);    --acc-2:#d70015; --on-acc:#fff }
 :root[data-accent="teal"]  { --acc:var(--teal);   --acc-2:#0071a4; --on-acc:#000 }
 :root[data-accent="gold"]  { --acc:var(--yellow); --acc-2:#b25000; --on-acc:#000; --knob-ring:rgba(0,0,0,.28) }
-/* --acc-ink in the light theme, per preset: 4.5:1 or better on both --bg (#f4f7fb) and white. */
-:root[data-theme="light"][data-accent="brand"] { --acc-ink:#1435b8 }
+/* --acc-ink in the light theme, per preset: 4.5:1 or better on both --bg (#f8f8fd) and white. */
+:root[data-theme="light"][data-accent="brand"] { --acc-ink:#4a2fcb }
 :root[data-theme="light"][data-accent="lime"]  { --acc-ink:#1a7f37 }
 :root[data-theme="light"][data-accent="sky"]   { --acc-ink:#0062cc }
 :root[data-theme="light"][data-accent="orange"]{ --acc-ink:#a85200 }
@@ -176,16 +178,16 @@ input,textarea,[contenteditable]{caret-color:var(--acc-ink)}
     --sep:rgba(124,196,255,.45); --sep-op:rgba(124,196,255,.38);
   }
   :root:not([data-theme="light"]){ --on-acc:#000 }
-  :root:not([data-theme="light"])[data-accent="brand"]{ --acc:#1d42d8; --on-acc:#ffffff; --acc-ink:#a5f3fc }
+  :root:not([data-theme="light"])[data-accent="brand"]{ --acc:#5233db; --on-acc:#ffffff; --acc-ink:#b9ecff }
   :root[data-theme="light"]{
     --blue:#1e6ef4; --green:#008932; --red:#e9152d; --orange:#c55300;
     --yellow:#a16a00; --teal:#008198; --indigo:#564ade; --pink:#e7124d;
     --purple:#b02fc2; --mint:#008575; --brown:#956d51; --grey:#6c6c70;
-    --label-2:rgba(11,18,32,.90); --label-3:rgba(11,18,32,.66); --label-4:rgba(11,18,32,.44);
+    --label-2:rgba(30,26,36,.90); --label-3:rgba(30,26,36,.66); --label-4:rgba(30,26,36,.44);
     --label-dim:var(--label-2);
-    --sep:rgba(11,18,32,.45); --sep-op:rgba(11,18,32,.36);
+    --sep:rgba(30,26,36,.45); --sep-op:rgba(30,26,36,.36);
   }
-  :root[data-theme="light"][data-accent="brand"]{ --green-ink:#11572d; --acc-ink:#0f2a99; --win-ink:#11572d; --on-acc:#ffffff }
+  :root[data-theme="light"][data-accent="brand"]{ --green-ink:#11572d; --acc-ink:#3a229f; --win-ink:#11572d; --on-acc:#ffffff }
 }
 
 /* ---------------------------------------------------------------- reset -- */
@@ -200,8 +202,8 @@ html{
 }
 body{
   background:
-    radial-gradient(88% 36% at 50% 0%, rgba(51,99,255,.24) 0%, rgba(29,66,216,.10) 42%, transparent 72%),
-    radial-gradient(54% 26% at 88% 84%, rgba(124,196,255,.10) 0%, transparent 66%),
+    radial-gradient(88% 36% at 50% 0%, rgba(140,224,255,.14) 0%, rgba(109,74,255,.08) 42%, transparent 72%),
+    radial-gradient(54% 26% at 88% 84%, rgba(140,224,255,.08) 0%, transparent 66%),
     var(--bg);
   background-attachment:fixed;
   color:var(--label);
@@ -214,7 +216,7 @@ body{
 }
 :root[data-theme="light"] body{
   background:
-    radial-gradient(88% 32% at 50% 0%, rgba(51,99,255,.075) 0%, rgba(124,196,255,.05) 45%, transparent 74%),
+    radial-gradient(88% 32% at 50% 0%, rgba(109,74,255,.06) 0%, rgba(140,224,255,.05) 45%, transparent 74%),
     var(--bg);
   background-attachment:fixed;
 }
@@ -492,8 +494,8 @@ h4.sec{
   box-shadow:inset 0 1px 0 rgba(165,243,252,.08),0 10px 28px rgba(4,9,20,.26);
 }
 :root[data-theme="light"] .card{
-  border:1px solid rgba(11,18,32,.07);
-  box-shadow:0 2px 12px rgba(11,18,32,.05),0 1px 2px rgba(11,18,32,.04);
+  border:1px solid rgba(30,26,36,.07);
+  box-shadow:0 2px 12px rgba(30,26,36,.05),0 1px 2px rgba(30,26,36,.04);
 }
 .card .big{font-size:1.875rem;font-weight:600;letter-spacing:-.026em;line-height:1.1}
 /* A whole card that opens something (check-in, the streak's calendar, the advent card) answers the
@@ -540,8 +542,8 @@ h4.sec{
   box-shadow:inset 0 1px 0 rgba(165,243,252,.07),0 8px 24px rgba(4,9,20,.22);
 }
 :root[data-theme="light"] .sect-b{
-  border:1px solid rgba(11,18,32,.07);
-  box-shadow:0 2px 10px rgba(11,18,32,.045),0 1px 2px rgba(11,18,32,.03);
+  border:1px solid rgba(30,26,36,.07);
+  box-shadow:0 2px 10px rgba(30,26,36,.045),0 1px 2px rgba(30,26,36,.03);
 }
 .sect-f{font-size:var(--fs-footnote);color:var(--label-2);padding:7px 4px 0;line-height:1.38}
 /* A full-width button straight above a grouped list (Programmes: "New programme", then "Starter
@@ -657,13 +659,18 @@ h4.sec{
 .btn.primary{background:var(--acc);color:var(--on-acc)}
 .btn.primary:active{background:var(--acc-2)}
 :root[data-accent="brand"] .btn.primary{
-  background:linear-gradient(180deg,#3363ff 0%,#1d42d8 100%);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.30),0 8px 22px -4px rgba(29,66,216,.52);
+  background:linear-gradient(180deg,#5c3cf0 0%,#5233db 100%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.26),0 8px 22px -6px rgba(82,51,219,.55);
 }
 :root[data-accent="brand"] .btn.primary:active{
-  background:linear-gradient(180deg,#2752e6 0%,#1633b0 100%);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 4px 12px -2px rgba(29,66,216,.44);
+  background:linear-gradient(180deg,#4a2fcb 0%,#3b2299 100%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 4px 12px -4px rgba(82,51,219,.44);
 }
+:root[data-theme="light"][data-accent="brand"] .btn.primary{
+  background:#1e1a24;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 8px 20px -8px rgba(30,26,36,.45);
+}
+:root[data-theme="light"][data-accent="brand"] .btn.primary:active{background:#0f0d13;box-shadow:none}
 .btn.tinted{background:var(--acc-soft);color:var(--acc-ink)}
 .btn.danger{background:rgba(255,69,58,0.15);background:color-mix(in srgb,var(--red) 15%,transparent);color:var(--red)}
 .btn.ghost,.btn.plain{background:none;color:var(--acc-ink);font-weight:400}
@@ -737,8 +744,9 @@ h4.sec{
    The disc is orange in either theme, so its glyph is black, not `--on-acc`. */
 #tabbar button.start .cir{color:var(--on-acc)}
 :root[data-accent="brand"] #tabbar button.start:not(.rec) .cir{
-  background:linear-gradient(180deg,#3b6eff 0%,#1d42d8 100%);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.38),0 8px 22px -3px rgba(29,66,216,.62),0 0 0 1px rgba(124,196,255,.28);
+  background:linear-gradient(145deg,#6d4aff 0%,#5233db 55%,#3b2299 100%);
+  color:#ffffff;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.34),0 8px 22px -4px rgba(82,51,219,.6),0 0 0 1px rgba(140,224,255,.22);
 }
 #tabbar button.start.rec .cir{background:var(--orange);color:#000;box-shadow:0 6px 18px -4px var(--orange);box-shadow:0 6px 18px -4px color-mix(in srgb,var(--orange) 55%,transparent)}
 #tabbar button.start.rec span{color:var(--orange-ink)}   /* the running clock is read: #ff9500 was 2.1:1 on the light bar */
@@ -1169,8 +1177,8 @@ body.chips-dragging *{cursor:inherit}
 :root[data-theme="light"] .seg-sel{background:#fff}
 /* Dark: Navy 1 · Pure Ice segmented control — deep navy glass track with glossy Royal Cobalt
    active pill + subtle Pure Ice specular rim so active tabs read cleanly at WCAG AAA. */
-:root:not([data-theme="light"]) .seg{background:rgba(19,31,53,.88);border:1px solid rgba(124,196,255,.14)}
-:root:not([data-theme="light"]) .seg-sel{background:linear-gradient(180deg,#3363ff 0%,#1d42d8 100%);box-shadow:0 4px 12px rgba(29,66,216,.38),inset 0 1px 0 rgba(255,255,255,.28)}
+:root:not([data-theme="light"]) .seg{background:rgba(16,47,66,.88);border:1px solid rgba(140,224,255,.14)}
+:root:not([data-theme="light"]) .seg-sel{background:linear-gradient(180deg,#5c3cf0 0%,#5233db 100%);box-shadow:0 4px 12px rgba(82,51,219,.38),inset 0 1px 0 rgba(255,255,255,.24)}
 .seg button{
   position:relative;z-index:1;padding:6px 8px;font-size:.875rem;font-weight:500;
   letter-spacing:-.006em;color:var(--label);display:flex;align-items:center;
@@ -1199,7 +1207,7 @@ body.chips-dragging *{cursor:inherit}
 .seg.seg-scroll>.seg-sel{display:none}
 .seg.seg-scroll>button.on{background:var(--surface);box-shadow:0 3px 8px rgba(0,0,0,.12),0 1px 1px rgba(0,0,0,.06)}
 :root[data-theme="light"] .seg.seg-scroll>button.on{background:#fff}
-:root:not([data-theme="light"]) .seg.seg-scroll>button.on{background:linear-gradient(180deg,#3363ff 0%,#1d42d8 100%);color:#ffffff;box-shadow:0 4px 12px rgba(29,66,216,.38),inset 0 1px 0 rgba(255,255,255,.28)}
+:root:not([data-theme="light"]) .seg.seg-scroll>button.on{background:linear-gradient(180deg,#5c3cf0 0%,#5233db 100%);color:#ffffff;box-shadow:0 4px 12px rgba(82,51,219,.38),inset 0 1px 0 rgba(255,255,255,.24)}
 /* Every segment as wide as the widest label (QA 10-05: with flex:1 1 0 the track was sized by the
    labels' sum but split evenly, so "Compact" / "Versteckt" got less than its own width and
    touched the segment's edge). A grid of equal 1fr columns sizes each to the widest one, so the
@@ -2727,7 +2735,7 @@ button.mchip{border:none;font:inherit;font-size:var(--fs-caption);cursor:pointer
      the same hue in the light one, where #34c759 and #ff9500 are 2:1 on white (1.4.5 features
      pass). 4.5:1 on the page and on a card. Fills and tints keep --green / --orange. */
   --green-ink:var(--green); --orange-ink:var(--orange);
-  /* Red as words: soft coral-rose on dark navy (7.68:1 AAA on #131f35), deep crimson on white. */
+  /* Red as words: soft coral-rose on the evening teal (6.3:1 on #143648), deep crimson on white. */
   --red-ink:#ff8a84;
   /* Teal as words (a gym pin, a recovery row's glyph): #30b0c7 is 2.4:1 on white in the light theme. */
   --teal-ink:var(--teal);
@@ -2741,7 +2749,7 @@ button.mchip{border:none;font:inherit;font-size:var(--fs-caption);cursor:pointer
   --green-ink:#146c38; --orange-ink:#a85200;
   --red-ink:#b91c1c;
   --teal-ink:#0e7490;
-  --blue-ink:#1435b8;
+  --blue-ink:#155a96;
 }
 /* The flame: a warm gradient with a light core; three gentle flickers when it appears, then still. */
 .flame{display:inline-block;flex:none;overflow:visible;vertical-align:-.12em}
@@ -4659,7 +4667,7 @@ button.wl-summary{width:100%;padding:0 0 10px;text-align:start;border-radius:var
 /* ---------------------------------------------------------- brand lockup -- */
 /* PTD AI Coach lockup (components/BrandLogo.jsx): Navy 1 · Pure Ice precision mark + wordmark */
 .brand-lockup{display:inline-flex;align-items:center;gap:.24em;font-weight:700;letter-spacing:-.034em;line-height:1.08;white-space:nowrap;unicode-bidi:isolate;direction:ltr}
-.brand-lockup-mark{flex:none;display:inline-block;vertical-align:middle;filter:drop-shadow(0 4px 12px rgba(29,66,216,.38))}
+.brand-lockup-mark{flex:none;display:inline-block;vertical-align:middle;filter:drop-shadow(0 4px 12px rgba(82,51,219,.34))}
 .brand-lockup-ptd{color:#ffffff;font-weight:800;letter-spacing:-.04em}
 .brand-lockup-ai{
   display:inline-flex;align-items:center;padding:.05em .26em;border-radius:.26em;
@@ -4667,11 +4675,113 @@ button.wl-summary{width:100%;padding:0 0 10px;text-align:start;border-radius:var
   color:#7cc4ff;font-size:.82em;font-weight:800;letter-spacing:-.01em;line-height:1.12;
 }
 .brand-lockup-coach{color:rgba(226,232,240,.92);font-weight:600;letter-spacing:-.025em}
-:root[data-theme="light"] .brand-lockup-ptd{color:#0b1220}
+:root[data-theme="light"] .brand-lockup-ptd{color:#1e1a24}
 :root[data-theme="light"] .brand-lockup-ai{
-  background:rgba(29,66,216,.10);border-color:rgba(29,66,216,.30);color:#1435b8;
+  background:rgba(109,74,255,.10);border-color:rgba(109,74,255,.30);color:#4a2fcb;
 }
 :root[data-theme="light"] .brand-lockup-coach{color:#27303f}
 
 /* Add set / Warm-up / Remove: 44px tall, the leading glyph on the card's content edge; wrapped siblings share the same edge */
 .wk-add{min-height:44px;margin-inline-start:-14px}
+
+
+/* ============================================================================
+   PTD AI Coach v2 — the four rooms (brand accent only)
+   ----------------------------------------------------------------------------
+   One structural spine (type scale, radii, hairlines, tab bar, press feedback), four atmospheres.
+   lib/rooms.js names the room from the route and App.jsx writes it to <html data-room>. Each room
+   sets three canvas stops (--room-a/b/c) and re-tints the surface ramp; daylight is the light
+   theme, evening the dark one. The stops are registered colours, so a change of room is a 420 ms
+   crossfade rather than a cut. The live workout (data-room="ladder") is always the dark studio.
+   Macro colours are fills; as words they use their -ink shade (4.5:1 or better on a card).
+   ========================================================================== */
+@property --room-a{syntax:'<color>';inherits:true;initial-value:#102f42}
+@property --room-b{syntax:'<color>';inherits:true;initial-value:#0c2332}
+@property --room-c{syntax:'<color>';inherits:true;initial-value:#13384c}
+:root{
+  --ptd-plum-ink:#1e1a24; --ptd-secondary-ink:#5b5666;
+  --ptd-porcelain-bg:#f8f8fd; --ptd-porcelain-border:#eff0f7;
+  --ptd-protein-coral:#de6969; --ptd-carb-amber:#de9a69; --ptd-fat-sky:#6998de;
+  --ptd-streak-flame:#ec9838; --ptd-mint-success:#24aa6a; --ptd-mint-bright:#34e0a1;
+  --ptd-crimson-coral:#c81e3a; --ptd-ice-blue:#8ce0ff; --ptd-ice-blue-deep:#2b9ad8;
+  --ptd-solar-gold:#f5b042; --ptd-sunrise-peach:#f4a261;
+  --ptd-twilight:#6d4aff; --ptd-twilight-mid:#3b2299; --ptd-twilight-deep:#21164a;
+  --ptd-protein-ink:#f2a3a3; --ptd-carb-ink:#f2bd97; --ptd-fat-ink:#a8c4f2; --ptd-mint-ink:#34e0a1; --ptd-gold-ink:#f5b042; --ptd-flame-ink:#f5b46a;
+  --room-today-day:linear-gradient(155deg,#bbe3fc 0%,#e7f5fe 52%,#f8fafc 100%);
+  --room-today-apricot:linear-gradient(155deg,#ffe5d4 0%,#fff8f4 54%,#ffffff 100%);
+  --room-today-evening:linear-gradient(155deg,#102f42 0%,#0c2332 55%,#13384c 100%);
+  --room-food:linear-gradient(180deg,#f6f6fc 0%,#f8f8fd 65%,#ffffff 100%);
+  --room-train:linear-gradient(155deg,#ffe2d1 0%,#fff2ea 54%,#fffbf8 100%);
+  --room-train-hero:linear-gradient(145deg,#6d4aff 0%,#3b2299 55%,#21164a 100%);
+  --room-ladder-player:#0c0e14;
+  --room-progress:linear-gradient(155deg,#e8f3fc 0%,#f3efff 52%,#faf9ff 100%);
+  --room-angle:155deg;
+  --font-greeting:'New York','Iowan Old Style',Georgia,serif;
+}
+:root[data-theme="light"]{
+  --ptd-protein-ink:#b53a3a; --ptd-carb-ink:#a35a1f; --ptd-fat-ink:#2f5fa8; --ptd-mint-ink:#147a49; --ptd-gold-ink:#7a4f00; --ptd-flame-ink:#974900;
+}
+:root[data-accent="brand"][data-room]{transition:--room-a 420ms cubic-bezier(.22,1,.36,1),--room-b 420ms cubic-bezier(.22,1,.36,1),--room-c 420ms cubic-bezier(.22,1,.36,1)}
+:root[data-accent="brand"][data-room] body{
+  background:linear-gradient(var(--room-angle),var(--room-a) 0%,var(--room-b) 54%,var(--room-c) 100%);
+  background-attachment:fixed;
+}
+/* evening (the dark theme): Today keeps the teal ramp from :root */
+:root[data-accent="brand"][data-room="today"]{--room-a:#102f42;--room-b:#0c2332;--room-c:#13384c}
+:root[data-accent="brand"][data-room="food"]{
+  --room-a:#231e2b;--room-b:#1a1620;--room-c:#262030;
+  --bg:#1a1620;--bg-el:#221d2a;--surface:#2a2433;--surface-2:#352e40;--surface-3:#41394e;--surface-raised:#322b3d;
+}
+:root[data-accent="brand"][data-room="train"]{
+  --room-a:#2a1b3f;--room-b:#1b1230;--room-c:#34204a;
+  --bg:#1b1230;--bg-el:#231840;--surface:#2a1e4a;--surface-2:#35285a;--surface-3:#41326b;--surface-raised:#32255a;
+}
+:root[data-accent="brand"][data-room="progress"]{
+  --room-a:#16203a;--room-b:#111a30;--room-c:#1c2444;
+  --bg:#111a30;--bg-el:#172240;--surface:#1c2848;--surface-2:#25335a;--surface-3:#2f3f6b;--surface-raised:#223054;
+}
+/* daylight (the light theme) */
+:root[data-theme="light"][data-accent="brand"][data-room="today"]{
+  --room-a:#bbe3fc;--room-b:#e7f5fe;--room-c:#f8fafc;
+  --bg:#eef7fe;--surface-2:#e4f1fb;--surface-3:#d3e7f6;
+}
+:root[data-theme="light"][data-accent="brand"][data-room="food"]{
+  --room-a:#f6f6fc;--room-b:#f8f8fd;--room-c:#ffffff;--room-angle:180deg;
+  --bg:#f8f8fd;--bg-el:#ffffff;--surface:#ffffff;--surface-2:#eff0f7;--surface-3:#e3e5f0;--surface-raised:#ffffff;
+}
+:root[data-theme="light"][data-accent="brand"][data-room="train"]{
+  --room-a:#ffe2d1;--room-b:#fff2ea;--room-c:#fffbf8;
+  --bg:#fff6f0;--bg-el:#ffffff;--surface:#ffffff;--surface-2:#ffeee4;--surface-3:#fbdfd0;--surface-raised:#ffffff;
+}
+:root[data-theme="light"][data-accent="brand"][data-room="progress"]{
+  --room-a:#e8f3fc;--room-b:#f3efff;--room-c:#faf9ff;
+  --bg:#f4f1fe;--bg-el:#ffffff;--surface:#ffffff;--surface-2:#ece8fb;--surface-3:#dfd9f5;--surface-raised:#ffffff;
+}
+/* Today's second daylight atmosphere, the member's pick (lib/ptd-today.js): warm apricot with the
+   crimson call to action. White reads on #c81e3a at 5.67:1, #a61b34 on the canvas at 6.2:1. */
+:root[data-theme="light"][data-accent="brand"][data-room="today"][data-flavor="apricot"]{
+  --room-a:#ffe5d4;--room-b:#fff8f4;--room-c:#ffffff;
+  --bg:#fff8f4;--surface-2:#fdeee5;--surface-3:#f7e2d6;
+  --acc:#c81e3a;--acc-2:#a3142c;--on-acc:#ffffff;--acc-ink:#a61b34;
+  --acc-soft:rgba(200,30,58,.10);--acc-line:rgba(200,30,58,.28);
+}
+:root[data-theme="light"][data-accent="brand"][data-room="today"][data-flavor="apricot"] .btn.primary{
+  background:linear-gradient(180deg,#c81e3a 0%,#a3142c 100%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 8px 20px -8px rgba(200,30,58,.55);
+}
+/* The live workout: the dark studio in either theme (App.jsx holds the theme at dark while it runs). */
+:root[data-accent="brand"][data-room="ladder"]{
+  --room-a:#0c0e14;--room-b:#0c0e14;--room-c:#0c0e14;
+  --bg:#0c0e14;--bg-el:#11141c;--surface:#161923;--surface-2:#1e222f;--surface-3:#282d3d;--surface-raised:#1c2030;
+  --raised-line:rgba(245,176,66,.20);
+  --acc:#f5b042;--acc-2:#d9952b;--on-acc:#1e1a24;--acc-ink:#8ce0ff;
+  --acc-soft:rgba(245,176,66,.14);--acc-line:rgba(245,176,66,.38);
+  --green:#34e0a1;--on-green:#0c0e14;
+}
+:root[data-accent="brand"][data-room="ladder"] .btn.primary{
+  background:linear-gradient(180deg,#f8c267 0%,#f5b042 100%);color:#1e1a24;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.34),0 8px 22px -8px rgba(245,176,66,.55);
+}
+:root[data-accent="brand"][data-room="ladder"] .btn.primary:active{background:#d9952b;box-shadow:none}
+/* Today greets in the serif; every other title stays in the system face. */
+:root[data-accent="brand"][data-room="today"] .hdr h1{font-family:var(--font-greeting);font-weight:600;letter-spacing:-.018em}

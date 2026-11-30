@@ -1,0 +1,51 @@
+/* Room 4, Progress (components/progress/ProgressRoom.jsx). The canvas comes from index.css. */
+.progress-room{display:flex;flex-direction:column;gap:12px;margin-bottom:14px}
+.progress-eye{font-size:var(--fs-caption2);font-weight:700;letter-spacing:.14em;color:var(--acc-ink)}
+.progress-big{font-size:var(--fs-title2);font-weight:700;letter-spacing:var(--ls-title);font-variant-numeric:tabular-nums;margin-top:2px}
+.progress-big.sm{font-size:var(--fs-title3)}
+.progress-sub{font-size:var(--fs-callout);color:var(--label-2);margin-top:2px}
+.progress-note{font-size:var(--fs-callout);color:var(--label-2);line-height:var(--lh-small);margin-top:10px}
+.progress-streak-top,.progress-grid-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.progress-streak-top .ptd-pill{flex:none}
+.progress-flex{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px;padding-top:12px;border-top:var(--hair) solid var(--sep);flex-wrap:wrap}
+.progress-flex-l{font-size:var(--fs-callout);font-weight:600}
+.progress-flex .seg{min-width:220px;flex:1;max-width:320px}
+.progress-flex .seg button{min-height:44px}
+
+/* the 12-week grid: twelve columns of seven days, oldest on the left */
+.progress-grid{display:grid;grid-template-columns:repeat(12,1fr);gap:4px;margin-top:14px}
+.progress-week{display:grid;grid-template-rows:repeat(7,1fr);gap:4px}
+.progress-cell{display:block;aspect-ratio:1;border-radius:5px;background:var(--surface-3)}
+.progress-cell.l1{background:rgba(109,74,255,.34)}
+.progress-cell.l2{background:#6d4aff}
+.progress-cell.l3{background:#24aa6a}
+.progress-cell.l4{background:#2b9ad8}
+.progress-cell.today{box-shadow:0 0 0 2px var(--surface),0 0 0 3.5px var(--label)}
+.progress-legend{display:flex;flex-wrap:wrap;gap:14px;margin-top:12px;font-size:var(--fs-footnote);color:var(--label-2)}
+.progress-legend span{display:inline-flex;align-items:center;gap:6px}
+.progress-legend .progress-cell{width:12px;height:12px;border-radius:4px}
+.progress-grid-card .today-ring-in b{font-size:var(--fs-subhead);font-weight:700;font-variant-numeric:tabular-nums}
+
+/* the twelve badges */
+.progress-badge-list{list-style:none;display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:12px}
+@media (min-width:560px){.progress-badge-list{grid-template-columns:repeat(3,1fr)}}
+/* A flex row with one text column: Safari kept a nested grid's row heights from the wider layout
+   after a rotate or resize, and the caption ran out of its tile into the one below. */
+.progress-badge{display:flex;align-items:center;gap:10px;padding:10px;border-radius:16px;background:var(--surface-2);min-height:64px}
+.progress-badge-i{flex:none;width:40px;height:40px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:var(--surface-3);color:var(--label-2);font-size:1.25rem}
+.progress-badge-x{display:flex;flex-direction:column;min-width:0;flex:1}
+.progress-badge-t{font-size:var(--fs-subhead);font-weight:600;color:var(--label-2);overflow-wrap:anywhere}
+.progress-badge-s{font-size:var(--fs-caption);color:var(--label-2);overflow-wrap:anywhere}
+.progress-badge.on .progress-badge-i{background:linear-gradient(145deg,#ffd26e,#f5a623);color:#1e1a24}
+.progress-badge.on .progress-badge-t{color:var(--label)}
+.progress-badge.fresh{animation:ptd-badge-in 520ms cubic-bezier(.34,1.56,.64,1) both}
+@keyframes ptd-badge-in{from{transform:scale(.9);opacity:.4}to{transform:none;opacity:1}}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media (prefers-reduced-motion: reduce){.progress-badge.fresh{animation:none}}
+
+/* the weekly check-in */
+.progress-checkin-n{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+.progress-checkin-n div{background:var(--surface-2);border-radius:14px;padding:10px 8px;text-align:center;min-width:0}
+.progress-checkin-n dt{font-size:var(--fs-caption);color:var(--label-2)}
+.progress-checkin-n dd{font-size:var(--fs-callout);font-weight:700;font-variant-numeric:tabular-nums;margin-top:2px}
+.progress-checkin-go{width:100%;min-height:48px;margin-top:12px}

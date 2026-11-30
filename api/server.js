@@ -51,7 +51,7 @@ import { trainerRoutes } from './trainers/routes.js';
 import { dashboardRoutes } from './trainers/dashboard-routes.js';
 import { createNotify } from './trainers/notify.js';
 import { OrgError } from './trainers/org-store.js';
-import { nutritionSourceFrom } from './sources/nutrition.js';
+import { nutritionSourceFrom, cleanMealLog, cleanTargets } from './sources/nutrition.js';
 import { createPermissions } from './permissions.js';
 import { createShareLog } from './share-log.js';
 import { createToken, findToken, touchToken, listTokens, revokeTokens, scopedState, mergeScoped, readCategories, ScopeError, TOKEN_CATEGORIES, TOKEN_DAYS, DEFAULT_DAYS, TOKEN_PREFIX } from './tokens.js';
@@ -2364,6 +2364,28 @@ function dataWritable() {
 // The trainer feature's routes (docs/TRAINERS.md): roles and consent (trainers/routes.js) and the
 // dashboard on top of it (trainers/dashboard-routes.js), sharing one guard and one sharing log.
 const NUTRITION = nutritionSourceFrom(process.env);
+// The member's food log (GET /api/me/nutrition/day and its neighbours). A day is the member's own
+// calendar date: today, tomorrow at the latest (a timezone ahead of the server), two weeks back.
+const MEAL_ID = /^[A-Za-z0-9_-]{1,64}$/;
+function memberFoodDate(date) {
+  if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+  const at = Date.parse(date + 'T12:00:00Z');
+  if (!Number.isFinite(at) || new Date(at).toISOString().slice(0, 10) !== date) return false;
+  return at - Date.now() < 2 * 86400000 && Date.now() - at < 15 * 86400000;
+}
+// What the nutrition source answered, as this API answers it: its own refusals keep their meaning
+// (a daily limit, no active membership, not linked), anything else it could not do is a 502.
+function memberFoodAnswer(res, answer) {
+  const headers = { 'Cache-Control': 'private, no-store' };
+  if (!answer) return json(res, 503, { error: 'Nutrition is temporarily unavailable' }, headers);
+  const { status, body } = answer;
+  if (status >= 200 && status < 300 && body?.ok) return json(res, 200, body, headers);
+  if (status === 429) return json(res, 429, { error: 'Daily limit reached. Try again tomorrow.', code: 'limit' }, headers);
+  if (status === 402 || status === 403) return json(res, 403, { error: 'An active membership is required', code: 'membership' }, headers);
+  if (status === 404) return json(res, 404, { error: 'not found', code: 'not-found' }, headers);
+  if (status === 400) return json(res, 400, { error: body?.error || 'invalid request', code: 'invalid' }, headers);
+  return json(res, 502, { error: body?.error || 'Nutrition could not complete the request', code: 'upstream' }, headers);
+}
 const syncPtdAccount = ptdAccountService(process.env);
 // Persist owner-confirmed requests before contacting the account service. A restart
 // or a lost response can safely repeat the same deletion without asking for new proof.
@@ -2670,6 +2692,55 @@ const routes = {
     const summary = await NUTRITION.getSummary(user.id, { from, to: date, fresh: true });
     if (!summary) return json(res, 503, { error: 'Nutrition is temporarily unavailable' });
     json(res, 200, { memberId: user.id, linked: summary.linked !== false, days: summary.days }, { 'Cache-Control': 'private, no-store' });
+  },
+
+  // The member's own food log (the Food screen). Every one of these is for the signed-in member:
+  // the profile comes from the session, never from the request. The outside app's answer is read
+  // and cleaned in sources/nutrition.js; 503 means it could not be asked at all.
+  'GET /api/me/nutrition/day': async (req, res) => {
+    const user = readSession(req);
+    if (!user) return json(res, 401, { error: 'not signed in' });
+    const date = new URL(req.url, 'http://localhost').searchParams.get('date') || new Date().toISOString().slice(0, 10);
+    if (!memberFoodDate(date)) return json(res, 400, { error: 'invalid local date' });
+    const day = await NUTRITION.getDay(user.id, { date });
+    if (!day) return json(res, 503, { error: 'Nutrition is temporarily unavailable' });
+    json(res, 200, { memberId: user.id, ...day }, { 'Cache-Control': 'private, no-store' });
+  },
+
+  // A meal to read (a photo with `save: false` answers what it was read as, and stores nothing) or
+  // to store (`save: true`, the confirmed totals and ingredient rows).
+  'POST /api/me/nutrition/log': async (req, res) => {
+    const user = readSession(req);
+    if (!user) return json(res, 401, { error: 'not signed in' });
+    const meal = cleanMealLog(await readBody(req));
+    if (meal.error) return json(res, 400, { error: meal.error, code: 'invalid' });
+    if (meal.body.logged_date && !memberFoodDate(meal.body.logged_date)) return json(res, 400, { error: 'invalid local date', code: 'invalid' });
+    memberFoodAnswer(res, await NUTRITION.logMeal(user.id, meal.body));
+  },
+
+  'DELETE /api/me/nutrition/log': async (req, res) => {
+    const user = readSession(req);
+    if (!user) return json(res, 401, { error: 'not signed in' });
+    const id = new URL(req.url, 'http://localhost').searchParams.get('id') || '';
+    if (!MEAL_ID.test(id)) return json(res, 400, { error: 'invalid meal', code: 'invalid' });
+    memberFoodAnswer(res, await NUTRITION.deleteMeal(user.id, id));
+  },
+
+  // Undo of a delete: the meal comes back as it was.
+  'PATCH /api/me/nutrition/log': async (req, res) => {
+    const user = readSession(req);
+    if (!user) return json(res, 401, { error: 'not signed in' });
+    const id = text((await readBody(req)).restoreId);
+    if (!MEAL_ID.test(id)) return json(res, 400, { error: 'invalid meal', code: 'invalid' });
+    memberFoodAnswer(res, await NUTRITION.restoreMeal(user.id, id));
+  },
+
+  'POST /api/me/nutrition/targets': async (req, res) => {
+    const user = readSession(req);
+    if (!user) return json(res, 401, { error: 'not signed in' });
+    const targets = cleanTargets(await readBody(req));
+    if (!targets) return json(res, 400, { error: 'invalid targets', code: 'invalid' });
+    memberFoodAnswer(res, await NUTRITION.setTargets(user.id, targets));
   },
 
   'POST /api/register/options': async (req, res) => {

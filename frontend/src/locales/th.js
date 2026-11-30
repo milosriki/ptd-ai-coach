@@ -5736,7 +5736,7 @@ export default {
   "Your own code for this set": "รหัสของคุณเองสำหรับเซตนี้",
   "openGym dark": "openGym มืด",
   "openGym green": "openGym เขียว",
-  "PTD Cobalt": "PTD Cobalt",
+  "PTD Twilight": "PTD Twilight",
   "Website & support": "Website & support",
   // --- sub-connect-146: Use your subscription (Claude, ChatGPT, Gemini connectors) ---
   "A model on your network": "โมเดลในเครือข่ายของคุณ",
@@ -5917,4 +5917,9 @@ export default {
   "Preview on": "ดูตัวอย่างบน",
   // 1.4.5 UX round, P2: timed holds in the finish summary (next hold is shorter)
   "shorter": "สั้นลงหน่อย",
+  // PTD v2 daily habit (lib/ptd-habit.js): the day streak and its shields
+  "{0} days in a row": "{0} วันติดต่อกัน",
+  "{0} shields": "โล่ {0} อัน",
+  "No shields left. {0} more active days earn one.": "ไม่มีโล่เหลือ อีก {0} วันที่มีกิจกรรมจะได้รับหนึ่งอัน",
+  "{0} day streak": "ต่อเนื่อง {0} วัน",
 }

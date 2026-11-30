@@ -104,13 +104,13 @@
   background:var(--surface);color:var(--label);white-space:pre-wrap;word-break:break-word;
   border:1px solid rgba(124,196,255,.12);
 }
-:root[data-theme="light"] .bub{border-color:rgba(11,18,32,.07)}
+:root[data-theme="light"] .bub{border-color:rgba(30,26,36,.07)}
 .msg.coach .bub{border-bottom-left-radius:6px}
-.msg.user .bub{background:#1D42D8;color:#FFFFFF;border-bottom-right-radius:6px;border-color:transparent}
+.msg.user .bub{background:#5233DB;color:#FFFFFF;border-bottom-right-radius:6px;border-color:transparent}
 :root[data-accent="brand"] .msg.user .bub{
-  background:#1D42D8;
+  background:linear-gradient(145deg,#5C3CF0 0%,#5233DB 60%,#3B2299 100%);
   color:#FFFFFF;
-  box-shadow:0 2px 10px rgba(11,18,32,.22);
+  box-shadow:0 2px 10px rgba(30,26,36,.22);
 }
 .bub.err{background:linear-gradient(rgba(255,69,58,0.14),rgba(255,69,58,0.14)),var(--surface);background:color-mix(in srgb,var(--red) 14%,var(--surface));color:var(--label)}
 .bub ul{margin:6px 0 0;padding-left:18px}
@@ -131,8 +131,8 @@
   box-shadow:inset 0 1px 0 rgba(165,243,252,.08),0 12px 32px rgba(4,9,20,.28);
 }
 :root[data-theme="light"] .pcard{
-  border-color:rgba(11,18,32,.09);
-  box-shadow:0 4px 16px rgba(11,18,32,.06);
+  border-color:rgba(30,26,36,.09);
+  box-shadow:0 4px 16px rgba(30,26,36,.06);
 }
 .pcard-hd{padding:16px 18px 6px}
 .pcard-eyebrow{font-size:var(--fs-caption);font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--acc-ink);margin-bottom:4px}
@@ -210,13 +210,13 @@
 }
 .composer textarea::placeholder{color:var(--label-3)}
 .send{
-  width:44px;height:44px;border-radius:99px;background:#1D42D8;color:#FFFFFF;flex:none;
+  width:44px;height:44px;border-radius:99px;background:#5233DB;color:#FFFFFF;flex:none;
   display:flex;align-items:center;justify-content:center;font-size:var(--fs-title3);transition:transform var(--fast),opacity var(--fast)
 }
 :root[data-accent="brand"] .send{
-  background:#1D42D8;
+  background:#5233DB;
   color:#FFFFFF;
-  box-shadow:0 2px 10px rgba(11,18,32,.22);
+  box-shadow:0 2px 10px rgba(30,26,36,.22);
 }
 .send:active{transform:scale(.92)}
 .send:disabled{opacity:.38}
@@ -237,7 +237,7 @@
   width:44px;height:44px;border-radius:99px;flex:none;display:flex;align-items:center;justify-content:center;
   background:var(--surface-2);color:var(--label);font-size:var(--fs-subhead);transition:transform var(--fast)
 }
-.voice-ctl.stop{background:#1D42D8;color:#FFFFFF}
+.voice-ctl.stop{background:#5233DB;color:#FFFFFF}
 .voice-ctl:active{transform:scale(.92)}
 .voice-live{flex:1;min-width:0;display:flex;align-items:center;gap:8px;font-size:var(--fs-callout);color:var(--label);padding:0 4px;overflow:hidden}
 .voice-live span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -472,3 +472,7 @@
 .cs-steps li{padding:2px 0}
 /* Your own exercise keeps the casing you typed (views/CoachChat.jsx). */
 .pcard-ex-n.nocap,.ins-row-n.nocap{text-transform:none}
+
+/* v2 daylight: the member's own bubble and the send button are warm plum ink on the room canvas. */
+:root[data-theme="light"][data-accent="brand"] .msg.user .bub{background:#1E1A24;box-shadow:0 2px 10px rgba(30,26,36,.18)}
+:root[data-theme="light"][data-accent="brand"] .send{background:#1E1A24}

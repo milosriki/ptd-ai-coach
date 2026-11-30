@@ -5667,7 +5667,7 @@ export default {
   "Your own code for this set": "Din egen kode til dette sæt",
   "openGym dark": "openGym mørk",
   "openGym green": "openGym grøn",
-  "PTD Cobalt": "PTD Cobalt",
+  "PTD Twilight": "PTD Twilight",
   "Website & support": "Website & support",
   "A model on your network": "En model på dit netværk",
   "A paid ChatGPT plan, on the web. Business and Enterprise workspaces decide whether members may add their own.": "Et betalt ChatGPT-abonnement, på nettet. Business- og Enterprise-arbejdsområder bestemmer, om medlemmer må tilføje deres egne.",
@@ -5846,4 +5846,9 @@ export default {
   "Preview on": "Forhåndsvisning på",
   // 1.4.5 UX round, P2: timed holds in the finish summary (next hold is shorter)
   "shorter": "lidt kortere",
+  // PTD v2 daily habit (lib/ptd-habit.js): the day streak and its shields
+  "{0} days in a row": "{0} dage i træk",
+  "{0} shields": "{0} skjolde",
+  "No shields left. {0} more active days earn one.": "Ingen skjolde tilbage. {0} aktive dage mere giver et.",
+  "{0} day streak": "{0} dages streak",
 }

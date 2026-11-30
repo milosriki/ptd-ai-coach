@@ -5725,7 +5725,7 @@ export default {
   "Your own code for this set": "이 세트에 대한 나만의 표시",
   "openGym dark": "openGym 다크",
   "openGym green": "openGym 그린",
-  "PTD Cobalt": "PTD Cobalt",
+  "PTD Twilight": "PTD Twilight",
   "Website & support": "Website & support",
   // --- sub-connect-146: Use your subscription (Claude, ChatGPT, Gemini connectors) ---
   "A model on your network": "내 네트워크의 모델",
@@ -5906,4 +5906,9 @@ export default {
   "Preview on": "미리 볼 화면",
   // 1.4.5 UX round, P2: timed holds in the finish summary (next hold is shorter)
   "shorter": "조금 짧게",
+  // PTD v2 daily habit (lib/ptd-habit.js): the day streak and its shields
+  "{0} days in a row": "{0}일 연속",
+  "{0} shields": "보호막 {0}개",
+  "No shields left. {0} more active days earn one.": "남은 보호막이 없습니다. 활동한 날이 {0}일 더 쌓이면 하나를 얻습니다.",
+  "{0} day streak": "{0}일 연속 기록",
 }

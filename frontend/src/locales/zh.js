@@ -5725,7 +5725,7 @@ export default {
   "Your own code for this set": "你给这组定的记号",
   "openGym dark": "openGym 深色",
   "openGym green": "openGym 绿色",
-  "PTD Cobalt": "PTD Cobalt",
+  "PTD Twilight": "PTD Twilight",
   "Website & support": "Website & support",
   // --- sub-connect-146: Use your subscription (Claude, ChatGPT, Gemini connectors) ---
   "A model on your network": "你网络里的模型",
@@ -5906,4 +5906,9 @@ export default {
   "Preview on": "预览位置",
   // 1.4.5 UX round, P2: timed holds in the finish summary (next hold is shorter)
   "shorter": "缩短一点",
+  // PTD v2 daily habit (lib/ptd-habit.js): the day streak and its shields
+  "{0} days in a row": "连续 {0} 天",
+  "{0} shields": "{0} 个护盾",
+  "No shields left. {0} more active days earn one.": "护盾已用完。再活跃 {0} 天可获得一个。",
+  "{0} day streak": "连续 {0} 天记录",
 }

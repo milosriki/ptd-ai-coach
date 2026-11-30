@@ -63,13 +63,13 @@ export function cardPalette(style, acc = BRAND.green) {
   const light = style === 'light'
   const a = parseColor(acc) ? acc : BRAND.green
   return light
-    ? { bg: '#f4f7fb', surface: '#ffffff', tile: '#e9eff8', label: '#0b1220', label2: '#545c68', acc: a, accText: accTextOnLight(a), sep: '#dce5f2', light: true }
-    : { bg: '#0b1220', surface: '#131f35', tile: '#1b2b48', label: '#ffffff', label2: '#94a3b8', acc: a, accText: a, sep: '#25395e', light: false }
+    ? { bg: '#f8f8fd', surface: '#ffffff', tile: '#eff0f7', label: '#1e1a24', label2: '#5b5666', acc: a, accText: accTextOnLight(a), sep: '#e3e5f0', light: true }
+    : { bg: '#0c2332', surface: '#143648', tile: '#1b4459', label: '#ffffff', label2: '#a9bccb', acc: a, accText: a, sep: '#235268', light: false }
 }
 
-// PTD AI Coach brand mark (Navy 1 · Pure Ice precision chevron-barbell) on a 1:1 grid.
+// PTD AI Coach brand mark (the apex chevron on a Twilight Violet tile) on a 1:1 grid.
 export const MARK_ASPECT = 1.0
-export const BRAND = { green: '#1d42d8', ice: '#7cc4ff', ink: '#0b1220', light: '#f4f7fb', dark: '#0b1220' }
+export const BRAND = { green: '#5233db', ice: '#8ce0ff', ink: '#1e1a24', light: '#f8f8fd', dark: '#0c2332' }
 
 /** The logo mark, `h` high, its left edge at x, centred on y. */
 export function drawMark(ctx, x, y, h, color = BRAND.green) {

@@ -7,7 +7,14 @@
 //
 // `?edit=1` reuses every screen as the profile editor: consent is skipped, answers are
 // prefilled, and the last button saves instead of building.
+//
+// PTD members on the PTD builds and the member site get the twelve-screen onboarding instead
+// (lib/onboarding-v2.js onboardingV2, components/onboarding/): a welcome and the choice of coach
+// before the consent, the body and the session tier among the questions, and, once the plan
+// request has gone out, the blueprint, two try-outs, the commitment and what happens next. The
+// answers the Coach is sent keep their shape; everything new is saved beside them.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
@@ -28,6 +35,20 @@ import BrandLogo from '../components/BrandLogo.jsx'
 import Icon from '../components/Icon.jsx'
 import { Button, TextArea } from '../components/ui.jsx'
 import { HourMinuteWheel } from '../components/DurationWheel.jsx'
+import { COACHES, DEFAULT_COACH, coachOf } from '../lib/ptd-coaches.js'
+import { logWeighIn } from '../lib/bodyweight.js'
+import {
+  applyV2, burnBackOptions, computeBlueprint, equipmentFor, nearestTier, onboardingV2, presetOf, readV2, stepIndex, toKg, toggleIn,
+  DEFAULT_TIER, FOCUS_ZONES, OBSTACLES,
+} from '../lib/onboarding-v2.js'
+import Welcome from '../components/onboarding/Welcome.jsx'
+import CoachCarousel from '../components/onboarding/CoachCarousel.jsx'
+import HealthPrimer from '../components/onboarding/HealthPrimer.jsx'
+import Physiology from '../components/onboarding/Physiology.jsx'
+import Tiers from '../components/onboarding/Tiers.jsx'
+import Guardrails from '../components/onboarding/Guardrails.jsx'
+import PostBuild from '../components/onboarding/PostBuild.jsx'
+import { reduceMotion } from '../components/onboarding/bits.jsx'
 import '../coach.css'
 import '../coach-intake.css'
 
@@ -40,6 +61,15 @@ const GOALS = [
   ['muscle', () => [t('Build muscle'), t('Volume and progression.')], 'arm'],
   ['general', () => [t('General fitness'), t('Balanced, sustainable training.')], 'heart'],
   ['fatloss', () => [t('Lose fat'), t('Keep strength while leaning out.')], 'flame'],
+  ['endurance', () => [t('Endurance'), t('Higher reps, less rest, cardio.')], 'figureRun']
+]
+// The onboarding names the three missions most members come with and keeps the other two
+// goals beside them. Same goal keys as GOALS: the Coach is told exactly what it always was.
+const MISSIONS = [
+  ['fatloss', () => [t('Drop body fat'), t('Keep strength while leaning out.')], 'flame'],
+  ['muscle', () => [t('Build lean muscle'), t('Volume and progression.')], 'arm'],
+  ['general', () => [t('Recomp and longevity'), t('Balanced, sustainable training.')], 'heart'],
+  ['strength', () => [t('Get stronger'), t('Heavier lifts, lower reps.')], 'barbell'],
   ['endurance', () => [t('Endurance'), t('Higher reps, less rest, cardio.')], 'figureRun']
 ]
 const EXPERIENCE = [
@@ -60,6 +90,10 @@ const QUICK_MIN = [30, 45, 60, 90]
 const hasPlanInFlight = status => status?.pending?.kind === 'create' || status?.job?.kind === 'create'
 const sameDays = (a, b) => a.length === b.length && b.every(d => a.includes(d))
 const toHHMM = min => Math.floor(min / 60) + ':' + String(min % 60).padStart(2, '0')
+// The three stops each onboarding screen tints the page with; a screen not listed leaves the room as it is.
+const SKY = ['#bbe3fc', '#e7f5fe', '#f8fafc'], PORCELAIN = ['#f6f6fc', '#f8f8fd', '#ffffff'], PEACH = ['#ffe2d1', '#fff2ea', '#fffbf8']
+const STEP_AURA = { welcome: ['#e9deff', '#f4dbe0', '#ffd9c4'], goal: SKY, health: PORCELAIN, body: PORCELAIN, tiers: PEACH, guardrails: PEACH }
+const lastWeightKg = S => (S.bodyweight?.length ? toKg(S.bodyweight[S.bodyweight.length - 1].w, S.unit) : null)
 
 export default function CoachIntake() {
   const nav = useNavigate()
@@ -78,16 +112,27 @@ export default function CoachIntake() {
   const [reconsentOnly] = useState(() => !editing && !hasConsent(S) && !!S.coach?.profile)
   const member = ptdMember(config, user)
   const guided = member && !editing && !reconsentOnly
-  const STEPS = reconsentOnly ? ['consent'] : [
+  const v2 = guided && onboardingV2(config, { ptdBuild: import.meta.env?.VITE_PTD_COACH === '1', hostname: globalThis.location?.hostname })
+  const draft = member && !editing ? S.coach?.intakeDraft : null
+  // The welcome and the choice of coach open a first visit; a member who comes back to a draft
+  // is taken to the question they were on. Decided once: the draft appears as soon as they answer.
+  const [intro] = useState(() => v2 && (!hasConsent(S) || !S.coach?.intakeDraft))
+  const STEPS = reconsentOnly ? ['consent'] : v2 ? [
+    ...(intro ? ['welcome', 'coach'] : []), ...(needConsent ? ['consent'] : []),
+    'goal', 'health', 'body', 'tiers', 'guardrails', 'experience', 'days', 'limits', 'motivation', 'extras', 'review'
+  ] : [
     ...(needConsent && guided ? ['welcome'] : []), ...(needConsent ? ['consent'] : []),
     'goal', ...(guided ? ['motivation'] : []), 'experience', 'days', 'length', 'equipment',
     'limits', 'extras', ...(guided ? ['review'] : [])
   ]
-  const draft = member && !editing ? S.coach?.intakeDraft : null
   // Submitted drafts from older versions point to extras, previously the last screen.
-  const [step, setStep] = useState(() => needConsent ? 0 : Math.max(0, STEPS.indexOf(
+  const [step, setStep] = useState(() => needConsent || (intro && !draft) ? 0 : Math.max(0, stepIndex(STEPS,
     guided && draft?.submitted ? 'review' : draft?.step
   )))
+  // Screens 8 to 12, once the plan request has gone out (components/onboarding/PostBuild.jsx).
+  // Not for a member who comes back to a request already made: they have seen them, or left.
+  const [post, setPost] = useState(false)
+  const [cameBack] = useState(() => !!draft?.submitted)
   const [reviewEdit, setReviewEdit] = useState(() => !!(guided && !needConsent && draft?.returnToReview))
   const stepBody = useRef(null)
   const previousStep = useRef(step)
@@ -104,11 +149,19 @@ export default function CoachIntake() {
   const [p, setP] = useState(() => ({
     goal: null, experience: null, daysPerWeek: 3, preferredDays: defaultTrainingDays(3),
     // A home gym already set up under Settings → Equipment is the best first guess here.
-    sessionMin: 60, equipment: (activeProfile(S)?.equipment || []).filter(e => EQUIPMENT.includes(e)), limitations: '', likes: '', dislikes: '', notes: '',
+    sessionMin: v2 ? DEFAULT_TIER : 60, equipment: (activeProfile(S)?.equipment || []).filter(e => EQUIPMENT.includes(e)), limitations: '', likes: '', dislikes: '', notes: '',
     ...(S.coach?.profile || {}), ...(draft?.answers || {})
   }))
+  // The onboarding's own answers (coach, name, body, tier, guardrails): the member's settings,
+  // saved under their ptd keys as they are given, never part of the profile the Coach is sent.
+  const [m, setM] = useState(() => {
+    const first = readV2(S, { userName: user?.name, lastWeightKg: lastWeightKg(S), sessionMin: (S.coach?.profile || draft?.answers)?.sessionMin, equipment: (S.coach?.profile || draft?.answers)?.equipment, coachIds: COACHES.map(c => c.id) })
+    return { ...first, coach: first.coach || DEFAULT_COACH }
+  })
+  const saveM = patch => { setM(prev => ({ ...prev, ...patch })); update(s => { applyV2(s, patch) }) }
+  const [fromHealth, setFromHealth] = useState(null)
   const saveDraft = (key, answers, returnToReview = reviewEdit) => {
-    if (!guided || key === 'consent' || key === 'welcome') return
+    if (!guided || key === 'consent' || key === 'welcome' || key === 'coach') return
     update(s => {
       const c = (s.coach = s.coach || emptyCoach())
       c.intakeDraft = { step: key, answers, ...(returnToReview ? { returnToReview: true } : {}) }
@@ -133,14 +186,21 @@ export default function CoachIntake() {
   const gate = useCoachGate()
   useEffect(() => { if (gate.known && !gate.ok) nav('/home', { replace: true }) }, [gate.known, gate.ok])
   if (!gate.ok) return null
+  if (post) return <PostBuild m={m} saveM={saveM} profile={p} config={config} onDone={() => nav('/coach', { replace: true })} />
 
   const key = STEPS[step]
   const last = step === STEPS.length - 1
   const canNext = key === 'goal' ? !!p.goal : key === 'experience' ? !!p.experience : key === 'length' ? p.sessionMin >= 10 : true
-  const optional = ['motivation', 'equipment', 'limits', 'extras'].includes(key)
+  const optional = ['motivation', 'equipment', 'limits', 'extras', 'health', 'guardrails'].includes(key)
+  const coach = coachOf(m.coach)
 
   const next = () => {
     if (last) return finish()
+    // The first weight a member gives starts their curve, the way a weigh-in before a workout does.
+    if (key === 'body' && !S.bodyweight?.length) update(s => { logWeighIn(s, s.unit === 'lb' ? m.weightKg / 0.45359237 : m.weightKg) })
+    if (key === 'coach') saveM({ coach: m.coach })
+    // Left as they stood, the tier and the preset are still the member's answer.
+    if (key === 'tiers') saveM({ tier: nearestTier(p.sessionMin), equip: presetOf(p.equipment) || m.equip, focus: m.focus })
     move(reviewEdit ? STEPS.indexOf('review') : step + 1)
   }
   // A lost response can leave a working plan on the server. Reconcile it before allowing
@@ -209,7 +269,12 @@ export default function CoachIntake() {
     try {
       const previous = recovering ? await coachStatus() : null
       if (!hasPlanInFlight(previous)) await requestPlan(profile)
-      if (member) openMemberPlan()
+      if (v2 && !cameBack) {
+        // The plan is on its way. The rest of the onboarding plays while the Coach builds it.
+        update(s => { delete s.coach.intakeDraft; delete s.coach.intakeDeferred })
+        setBusy(false)
+        setPost(true)
+      } else if (member) openMemberPlan()
       else nav('/coach', { replace: true })
     } catch (e) {
       // The server's refusal is English with its class beside it; the class picks the line.
@@ -232,14 +297,36 @@ export default function CoachIntake() {
   const toggleDay = d => set({
     preferredDays: p.preferredDays.includes(d) ? p.preferredDays.filter(x => x !== d) : [...p.preferredDays, d].sort()
   })
-  const toggleEq = e => set({
-    equipment: p.equipment.includes(e) ? p.equipment.filter(x => x !== e) : [...p.equipment, e]
-  })
+  const toggleEq = e => {
+    const equipment = p.equipment.includes(e) ? p.equipment.filter(x => x !== e) : [...p.equipment, e]
+    set({ equipment })
+    if (v2 && presetOf(equipment)) saveM({ equip: presetOf(equipment) })
+  }
+  // The onboarding's tier is the session length the Coach plans for, and its equipment preset the list.
+  const pickTier = min => { set({ sessionMin: min }); saveM({ tier: min }) }
+  const pickEquip = preset => { set({ equipment: equipmentFor(preset, EQUIPMENT) }); saveM({ equip: preset }) }
+  // The first pick turns the 2x2 grid into a list, each tile travelling to its row where the
+  // browser can do that; everywhere else, and with Reduce Motion, it simply changes.
+  const pickMission = goal => {
+    const morph = !p.goal && typeof document.startViewTransition === 'function' && !reduceMotion()
+    if (morph) document.startViewTransition(() => flushSync(() => set({ goal })))
+    else set({ goal })
+  }
+  // Only a weigh-in that came in with this very request is "from Health"; the badge names the store.
+  const onHealth = ({ weighIn, store }) => {
+    if (!weighIn) return
+    saveM({ weightKg: readV2({}, { lastWeightKg: toKg(weighIn.w, S.unit) }).weightKg })
+    setFromHealth(store)
+  }
 
-  const dots = STEPS.filter(s => s !== 'consent' && s !== 'welcome')
+  const dots = STEPS.filter(s => s !== 'consent' && s !== 'welcome' && s !== 'coach')
   const dotIndex = dots.indexOf(key)
+  const aura = v2 ? (key === 'coach' ? coach.aura : STEP_AURA[key]) : null
+  const goals = v2 ? MISSIONS : GOALS
 
-  return <div className={'narrow ob' + (guided ? ' member-intake' : '')} data-intake-step={key}>
+  return <div className={'narrow ob' + (guided ? ' member-intake' : '') + (v2 ? ' ob2' : '') + (aura ? ' has-aura' : '')} data-intake-step={key}
+    style={aura ? { '--ob2-a': aura[0], '--ob2-b': aura[1], '--ob2-c': aura[2] } : undefined}>
+    {v2 && <div className="ob2-aura" aria-hidden="true" />}
     <div className="ob-top">
       <button className="iconbtn" data-back={step ? '' : editing ? '/coach' : member ? '/home' : '/plan'} onClick={back} disabled={busy} aria-label={t('Back')}><Icon name="chevronLeft" /></button>
       {dotIndex >= 0 && <div className="ob-dots" role="progressbar" aria-label={t('Progress')} aria-valuemin={0} aria-valuemax={dots.length} aria-valuenow={dotIndex + 1}>
@@ -249,14 +336,41 @@ export default function CoachIntake() {
     </div>
 
     <div className="ob-body" ref={stepBody}>
-      {key === 'welcome' && <div className="intake-welcome">
+      {key === 'welcome' && !v2 && <div className="intake-welcome">
         <BrandLogo size={26} />
         <h1 tabIndex={-1} className="ob-h">{t('A plan built around you')}</h1>
         <p className="ob-p">{t('Your goals, your time, your equipment. Let’s work out what fits your life.')}</p>
       </div>}
+      {key === 'welcome' && v2 && <Welcome name={m.name} />}
+      {key === 'coach' && <CoachCarousel value={m.coach} onChange={id => saveM({ coach: id })} />}
       {key === 'consent' && <Consent onAgree={agree} onDecline={leave} />}
 
-      {key === 'goal' && <>
+      {key === 'goal' && v2 && <>
+        <div className="ob-eyebrow">{t('Your goal')}</div>
+        <h1 tabIndex={-1} id="intake-goal" className="ob-h">{t('What are you training for?')}</h1>
+        <p className="ob-p">{t('The Coach builds the whole plan around this.')}</p>
+        <label className="ob-sub ob-sub-first" htmlFor="ob2-name">{t('What should {0} call you?', coach.name)}</label>
+        <div className="ob-field"><input id="ob2-name" className="field" type="text" autoComplete="given-name" maxLength={24} value={m.name}
+          onChange={e => saveM({ name: e.target.value.slice(0, 24) })} /></div>
+        <div className={'ob-choices ' + (p.goal ? 'ob2-mission-list' : 'intake-goals')} role="group" aria-labelledby="intake-goal">
+          {MISSIONS.map(([v, text, icon]) => { const [title, sub] = text(); return (
+            <button key={v} type="button" aria-pressed={p.goal === v} className={'ob-choice' + (p.goal === v ? ' on' : '')} style={{ viewTransitionName: 'ob2-goal-' + v }} onClick={() => pickMission(v)}>
+              <Icon name={icon} />
+              <span className="ob-choice-t">{title}{p.goal && <span className="ob-choice-s">{sub}</span>}</span>
+              <Icon name="check" className="ob-k" />
+            </button>
+          ) })}
+        </div>
+      </>}
+      {key === 'health' && <HealthPrimer onResult={onHealth} />}
+      {key === 'body' && <Physiology body={m} onChange={saveM} fromHealth={fromHealth} />}
+      {key === 'tiers' && <Tiers tier={p.sessionMin} onTier={pickTier} focus={m.focus} onFocus={z => saveM({ focus: toggleIn(m.focus, z, FOCUS_ZONES) })}
+        equip={presetOf(p.equipment)} onEquip={pickEquip} allEquipment={EQUIPMENT} equipment={p.equipment} onToggleEquipment={toggleEq} />}
+      {key === 'guardrails' && <Guardrails obstacles={m.obstacles} onObstacle={o => saveM({ obstacles: toggleIn(m.obstacles, o, OBSTACLES) })}
+        rollover={m.rollover} onRollover={on => saveM({ rollover: !!on })} burnBack={m.burnBack} onBurnBack={v => saveM({ burnBack: v })}
+        options={burnBackOptions({ kcal: computeBlueprint({ sex: m.sex, age: m.age, heightCm: m.heightCm, weightKg: m.weightKg, goal: p.goal, daysPerWeek: p.daysPerWeek }).kcal, weightKg: m.weightKg, sessionMin: p.sessionMin })} />}
+
+      {key === 'goal' && !v2 && <>
         <div className="ob-eyebrow">{t('Your goal')}</div>
         <h1 tabIndex={-1} id="intake-goal" className="ob-h">{t('What are you training for?')}</h1>
         <p className="ob-p">{t('The Coach builds the whole plan around this.')}</p>
@@ -346,23 +460,23 @@ export default function CoachIntake() {
         {!guided && <><label className="ob-sub" htmlFor="intake-notes" style={{ marginTop: 4 }}>{t('Anything you want the Coach to know')}</label>
         <div className="ob-field"><TextArea id="intake-notes" rows={3} maxLength={600} value={p.notes} onChange={e => set({ notes: e.target.value })} placeholder={t('e.g. “I want visible arms progress by spring”')} /></div></>}
       </>}
-      {key === 'review' && <Review profile={p} onEdit={s => changeFromReview(STEPS.indexOf(s), true)} disabled={busy} />}
+      {key === 'review' && <Review profile={p} goals={goals} onEdit={s => changeFromReview(stepIndex(STEPS, s), true)} disabled={busy} />}
     </div>
 
     {key !== 'consent' && <div className="ob-foot">
       <Button variant="primary" style={{ flex: 1 }} disabled={!canNext || busy} icon={last ? 'sparkles' : undefined} onClick={next}>
-        {last ? (editing ? t('Save') : t('Build my plan')) : t('Continue')}
+        {last ? (editing ? t('Save') : t('Build my plan')) : v2 && key === 'welcome' ? t('Meet your coach') : key === 'coach' ? t('Continue with {0}', coach.name) : t('Continue')}
       </Button>
     </div>}
     {(key === 'goal' || key === 'experience') && !canNext && <div className="ob-hint">{t('Pick one to continue.')}</div>}
   </div>
 }
 
-function Review({ profile, onEdit, disabled }) {
+function Review({ profile, goals = GOALS, onEdit, disabled }) {
   const choiceTitle = (choices, value) => choices.find(([key]) => key === value)?.[1]()[0]
   const days = [profile.daysPerWeek, ...profile.preferredDays.map(d => t(DAYN[d]))].join(' · ')
   const rows = [
-    ['goal', t('Your goal'), choiceTitle(GOALS, profile.goal)],
+    ['goal', t('Your goal'), choiceTitle(goals, profile.goal)],
     ['motivation', t('What would progress mean to you?'), profile.notes],
     ['experience', t('Experience'), choiceTitle(EXPERIENCE, profile.experience)],
     ['days', t('Days per week'), days],

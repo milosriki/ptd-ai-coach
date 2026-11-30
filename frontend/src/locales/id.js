@@ -5690,7 +5690,7 @@ export default {
   "Your own code for this set": "Kode milikmu untuk set ini",
   "openGym dark": "Gelap openGym",
   "openGym green": "Hijau openGym",
-  "PTD Cobalt": "PTD Cobalt",
+  "PTD Twilight": "PTD Twilight",
   "Website & support": "Website & support",
   // --- sub-connect-146: Use your subscription (Claude, ChatGPT, Gemini connectors) ---
   "A model on your network": "Model di jaringanmu",
@@ -5871,4 +5871,9 @@ export default {
   "Preview on": "Pratinjau di",
   // 1.4.5 UX round, P2: timed holds in the finish summary (next hold is shorter)
   "shorter": "sedikit lebih singkat",
+  // PTD v2 daily habit (lib/ptd-habit.js): the day streak and its shields
+  "{0} days in a row": "{0} hari berturut-turut",
+  "{0} shields": "{0} perisai",
+  "No shields left. {0} more active days earn one.": "Perisai habis. {0} hari aktif lagi untuk mendapat satu.",
+  "{0} day streak": "rentetan {0} hari",
 };

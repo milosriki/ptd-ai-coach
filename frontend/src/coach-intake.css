@@ -70,7 +70,7 @@
 }
 .intake-goals .ob-choice:last-child .ob-k { top: 50%; transform: translateY(-50%); }
 .intake-goals .ob-choice.on {
-  background: linear-gradient(125deg, #1d42d8, #1633b0);
+  background: linear-gradient(135deg, #6d4aff, #21164a);
   color: #fff;
   border-color: var(--acc-ink);
 }
@@ -117,4 +117,253 @@
     background: none;
     padding-block: 0 14px;
   }
+}
+
+/* ============================================================================
+   The twelve-screen member onboarding (components/onboarding/, lib/onboarding-v2.js)
+   ----------------------------------------------------------------------------
+   One layer under the screen takes three colour stops per screen (the coach's own on the
+   carousel) and crossfades between them over 420 ms; the stops are registered colours, so it
+   is a morph where the browser can and a plain change where it cannot. In the evening theme
+   the layer is a tint over the room instead of a light sheet, so text keeps its contrast.
+   Instructions are 16 px or more, every control is 44 px or more, nothing here blurs.
+   ========================================================================== */
+@property --ob2-a { syntax: '<color>'; inherits: true; initial-value: rgba(255, 255, 255, 0); }
+@property --ob2-b { syntax: '<color>'; inherits: true; initial-value: rgba(255, 255, 255, 0); }
+@property --ob2-c { syntax: '<color>'; inherits: true; initial-value: rgba(255, 255, 255, 0); }
+.ob2 {
+  --ob2-a: rgba(255, 255, 255, 0); --ob2-b: rgba(255, 255, 255, 0); --ob2-c: rgba(255, 255, 255, 0);
+  --ob2-ink: var(--acc-ink);
+  transition: --ob2-a 420ms cubic-bezier(.22, 1, .36, 1), --ob2-b 420ms cubic-bezier(.22, 1, .36, 1), --ob2-c 420ms cubic-bezier(.22, 1, .36, 1);
+}
+.ob2-aura {
+  position: fixed; inset: 0; z-index: 0; pointer-events: none;
+  background: linear-gradient(155deg, var(--ob2-a) 0%, var(--ob2-b) 54%, var(--ob2-c) 100%);
+}
+:root:not([data-theme="light"]) .ob2-aura { opacity: .1; }
+/* Over an aura the stepped fills are neutral, so a pill reads the same on sky, peach or lavender. */
+:root[data-theme="light"] .ob2.has-aura { --surface-2: rgba(30, 26, 36, .06); --surface-3: rgba(30, 26, 36, .12); }
+.ob2 > .ob-top, .ob2 > .ob-body, .ob2 > .ob-hint { position: relative; z-index: 1; }
+/* The intake has no tab bar under it, so its foot sits on the screen's edge (the base rule leaves
+   58px for the bar, where the page showed through under the button). */
+.ob2 .ob-foot { z-index: 2; bottom: 0; padding-bottom: calc(14px + var(--sab)); }
+/* Over an aura the foot's band is the aura's own last stop, fading out upwards: the room's page
+   colour would show as a stripe, and no band at all lets the text scroll through the button. */
+.ob2.has-aura > .ob-foot { background: linear-gradient(to top, var(--ob2-c, var(--bg)) 62%, transparent); }
+:root:not([data-theme="light"]) .ob2.has-aura > .ob-foot { background: linear-gradient(to top, var(--bg) 62%, transparent); }
+.ob2 .ob-top .iconbtn { background: var(--surface); }
+.ob2-serif { font-family: var(--font-greeting); font-weight: 600; letter-spacing: -.018em; }
+.ob2-center { text-align: center; }
+.ob2 .ob-h.ob2-serif { font-size: clamp(1.75rem, 6.4vw, 2.4rem); line-height: 1.1; text-wrap: balance; }
+.ob2-note { font-size: 1rem; line-height: 1.45; color: var(--label-2); margin: 10px 0; }
+.ob2-fine { font-size: var(--fs-footnote); line-height: 1.4; color: var(--label-2); margin: 8px 0 0; }
+.ob2-ok { display: inline-flex; align-items: center; gap: 6px; margin: 6px 0 12px; font-size: 1rem; font-weight: 600; color: var(--ptd-mint-ink); }
+.ob2-badge { padding: 6px 12px; border-radius: 99px; background: rgba(36, 170, 106, .14); }
+
+/* 1: the welcome */
+.ob2-hero { position: relative; margin-bottom: 14px; }
+.ob2-hero-img {
+  display: block; width: 100%; height: auto; max-height: min(46vh, 420px); aspect-ratio: 765 / 520; object-fit: cover;
+  border-radius: 28px; background: var(--surface-2); box-shadow: 0 18px 40px -24px rgba(30, 26, 36, .5);
+}
+.ob2-chat { position: relative; display: grid; margin: -46px 12px 0; }
+.ob2-bub {
+  display: flex; align-items: center; gap: 10px; max-width: 88%; padding: 10px 12px; border-radius: 20px;
+  background: #ffffff; color: #1e1a24; box-shadow: 0 8px 20px -12px rgba(30, 26, 36, .5);
+}
+.ob2-bub p { margin: 0; font-size: 1rem; line-height: 1.3; }
+.ob2-bub b { display: block; font-size: var(--fs-footnote); font-weight: 600; color: #a61b34; }
+.ob2-bub.me { justify-self: end; margin-bottom: -8px; position: relative; z-index: 1; background: #1e1a24; color: #ffffff; }
+.ob2-bub.coach { justify-self: start; }
+.ob2-av { width: 40px; height: 40px; flex: none; border-radius: 50%; object-fit: cover; border: 2px solid #ffffff; }
+.ob2-av.me { display: inline-flex; align-items: center; justify-content: center; background: #6d4aff; color: #ffffff; font-weight: 600; border-color: rgba(255, 255, 255, .6); }
+.ob2-proof { margin: 0 0 12px; }
+.ob2-proof .ptd-pill { white-space: normal; }
+.ob2-laurel { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0; font-size: 1rem; color: var(--label-2); }
+.ob2-stars { display: inline-flex; gap: 1px; color: var(--ptd-streak-flame); }
+
+/* 2: the coaches */
+.ob2-orb-row { display: flex; justify-content: center; margin: 6px 0 22px; }
+.ob2-coach-card {
+  padding: 16px; border-radius: 28px; background: var(--surface); border: 1px solid var(--sep-op);
+  box-shadow: 0 18px 40px -26px rgba(30, 26, 36, .45); touch-action: pan-y; user-select: none; -webkit-user-select: none;
+}
+.ob2-coach-top { display: flex; align-items: center; gap: 14px; }
+.ob2-coach-pic { width: 96px; height: 96px; flex: none; border-radius: 22px; object-fit: cover; border: 3px solid #ffffff; box-shadow: 0 6px 16px -8px rgba(30, 26, 36, .4); }
+.ob2-coach-who { display: grid; gap: 3px; min-width: 0; }
+.ob2-coach-who b { font-size: 1.375rem; font-weight: 700; letter-spacing: -.02em; }
+.ob2-coach-role { font-size: 1rem; font-weight: 600; color: var(--ob2-ink); }
+.ob2-coach-tag { font-size: 1rem; line-height: 1.35; color: var(--label-2); }
+.ob2-quote { margin: 14px 0 0; padding: 14px 16px; border-radius: 18px; background: rgba(30, 26, 36, .05); font-size: 1.0625rem; line-height: 1.35; }
+:root:not([data-theme="light"]) .ob2-quote { background: rgba(255, 255, 255, .07); }
+.ob2-quote::before { content: '\201C'; }
+.ob2-quote::after { content: '\201D'; }
+.ob2-coach-row { display: flex; justify-content: center; gap: 8px; margin-top: 18px; }
+.ob2-face {
+  display: grid; justify-items: center; align-content: start; gap: 6px; min-width: 64px; min-height: 44px; padding: 4px;
+  border-radius: 14px; color: var(--label-2); font-size: var(--fs-footnote); text-align: center;
+}
+.ob2-face img { width: 56px; height: 56px; border-radius: 50%; object-fit: cover; border: 3px solid transparent; transition: transform var(--med) var(--ease), border-color var(--med); }
+.ob2-face.on { color: var(--label); font-weight: 600; }
+.ob2-face.on img { border-color: var(--ob2-ink); transform: scale(1.08); }
+.ob2-coach-row.small .ob2-face img { width: 44px; height: 44px; }
+:root:not([data-theme="light"]) .ob2-coach-role { color: var(--acc-ink); }
+:root:not([data-theme="light"]) .ob2-face.on img { border-color: var(--acc-ink); }
+
+/* 3: the mission tiles once one is picked (the grid before it is .intake-goals above) */
+.ob2-mission-list .ob-choice { min-height: 60px; }
+
+/* 4: the health sheet, drawn */
+.ob2-sheet { margin-bottom: 12px; padding: 14px; border-radius: 22px; background: var(--surface); border: 1px solid var(--sep-op); box-shadow: 0 14px 34px -26px rgba(30, 26, 36, .45); }
+.ob2-sheet-h { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; font-size: 1.0625rem; }
+.ob2-sheet-ic { width: 32px; height: 32px; border-radius: 9px; display: inline-flex; align-items: center; justify-content: center; background: #ffe3e8; color: #c81e3a; }
+.ob2-sheet-all {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; padding: 10px 12px; border-radius: 12px;
+  font-weight: 600; color: var(--acc-ink); background: var(--acc-soft); outline: 2px solid var(--acc-line);
+}
+.ob2-point { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-footnote); color: var(--label); }
+.ob2-sheet-row { display: flex; align-items: center; justify-content: space-between; padding: 9px 12px; border-top: var(--hair) solid var(--sep); font-size: 1rem; }
+.ob2-sw { display: block; position: relative; width: 42px; height: 26px; border-radius: 99px; background: var(--ptd-mint-success); }
+.ob2-sw::after { content: ''; position: absolute; top: 3px; inset-inline-end: 3px; width: 20px; height: 20px; border-radius: 50%; background: #ffffff; }
+
+/* 5 to 7: pills, steppers, tiers, switches */
+.ob2-pills { display: flex; flex-wrap: wrap; gap: 8px; }
+.ob2-pillb {
+  min-height: 44px; padding: 10px 16px; border-radius: 99px; background: var(--surface-2); color: var(--label);
+  font-size: 1rem; font-weight: 500; border: 1.5px solid transparent; transition: transform var(--fast) var(--ease), background-color var(--fast);
+}
+.ob2-pillb:active { transform: scale(var(--press-scale)); }
+.ob2-pillb.on { background: var(--acc-soft); color: var(--acc-ink); border-color: var(--acc); }
+.ob2-step { display: grid; grid-template-columns: minmax(0, 1fr) 44px minmax(5.5rem, auto) 44px; align-items: center; gap: 8px; min-height: 56px; }
+.ob2-steps .ob2-step + .ob2-step { border-top: var(--hair) solid var(--sep); }
+.ob2-step-l { font-size: 1rem; }
+.ob2-step-b { width: 44px; height: 44px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--surface-2); color: var(--label); font-size: 1.25rem; transition: transform var(--fast) var(--ease), background-color var(--fast); }
+.ob2-step-b:active { transform: scale(var(--press-scale-sm)); background: var(--surface-3); }
+.ob2-step-v { text-align: center; font-size: 1.375rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ob2-step-v small { font-size: var(--fs-footnote); font-weight: 500; color: var(--label-2); }
+.ob2-tiers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.ob2-tier {
+  display: grid; gap: 4px; justify-items: start; align-content: start; min-height: 96px; padding: 14px; border-radius: var(--r-lg);
+  background: var(--surface-2); color: var(--label); border: 2px solid transparent; text-align: start;
+  transition: transform var(--fast) var(--ease);
+}
+.ob2-tier:active { transform: scale(var(--press-scale)); }
+.ob2-tier .icn { font-size: 1.5rem; color: var(--acc-ink); }
+.ob2-tier b { font-size: 1.0625rem; font-weight: 600; }
+.ob2-tier span { font-size: var(--fs-footnote); color: var(--label-2); }
+.ob2-tier.on { background: linear-gradient(145deg, #6d4aff 0%, #3b2299 55%, #21164a 100%); color: #ffffff; border-color: rgba(140, 224, 255, .5); }
+.ob2-tier.on .icn { color: #f5b042; }
+.ob2-tier.on span { color: #ffffff; }
+.ob2-more { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 44px; margin-top: 8px; color: var(--acc-ink); font-size: 1rem; font-weight: 600; }
+.ob2-toggles { margin-top: 18px; }
+.ob2-toggle { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 60px; padding: 8px 0; }
+.ob2-toggle + .ob2-toggle { border-top: var(--hair) solid var(--sep); }
+.ob2-toggle b { display: block; font-size: 1rem; font-weight: 600; }
+.ob2-toggle div > span { display: block; font-size: 1rem; line-height: 1.35; color: var(--label-2); }
+.ob2-burn { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 4px; }
+.ob2-burn-o { display: grid; gap: 2px; justify-items: center; align-content: center; min-height: 76px; padding: 10px 4px; border-radius: 14px; background: var(--surface-2); color: var(--label); border: 2px solid transparent; }
+.ob2-burn-o.on { border-color: var(--acc); background: var(--acc-soft); }
+.ob2-burn-o b { font-size: 1rem; font-weight: 600; }
+.ob2-burn-k { font-size: 1rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ob2-burn-a { font-size: var(--fs-footnote); color: var(--label-2); font-variant-numeric: tabular-nums; }
+
+/* 8: the loader */
+.ob2-ring { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.ob2-ring svg { display: block; }
+.ob2-ring-track { stroke: var(--surface-3); }
+.ob2-ring-arc { stroke: var(--ptd-twilight); transition: stroke-dashoffset 720ms cubic-bezier(.34, 1.3, .64, 1); }
+.ob2-ring.live .ob2-ring-arc { transition: none; }
+:root:not([data-theme="light"]) .ob2-ring-arc { stroke: var(--ptd-ice-blue); }
+.ob2-ring-in { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+.ob2-calib { display: flex; justify-content: center; margin: 8px 0 18px; }
+.ob2-pct { font-size: 2rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ob2-checks { list-style: none; display: grid; gap: 10px; margin: 0 0 18px; padding: 0; }
+.ob2-checks li { display: flex; align-items: center; gap: 10px; font-size: 1rem; color: var(--label-2); transition: color var(--med); }
+.ob2-checks li .icn { flex: none; font-size: 1.25rem; color: var(--label-3); }
+.ob2-checks li.done { color: var(--label); }
+.ob2-checks li.done .icn { color: var(--ptd-mint-ink); }
+.ob2-founder { display: flex; align-items: center; gap: 14px; margin: 0; padding: 14px; border-radius: 22px; background: var(--surface); border: 1px solid var(--sep-op); }
+.ob2-founder img { width: 72px; height: 92px; flex: none; border-radius: 16px; object-fit: cover; }
+.ob2-founder figcaption { display: grid; gap: 4px; min-width: 0; }
+.ob2-founder b { font-size: 1rem; font-weight: 600; }
+.ob2-rating { display: inline-flex; align-items: center; gap: 5px; font-size: var(--fs-subhead); font-weight: 600; color: var(--ptd-gold-ink); }
+.ob2-founder-line { font-size: 1rem; line-height: 1.4; color: var(--label-2); }
+
+/* 9: the blueprint */
+.ob2-bp { display: grid; gap: 4px; margin-bottom: 14px; }
+.ob2-bp-k { display: grid; grid-template-columns: minmax(0, 1fr) 44px auto 44px; align-items: center; gap: 8px; padding-bottom: 10px; border-bottom: var(--hair) solid var(--sep); }
+.ob2-bp-l { font-size: 1rem; color: var(--label-2); }
+.ob2-bp-n { min-width: 5.6ch; text-align: center; font-size: 2.125rem; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.ob2-bp-n small { font-size: 1rem; font-weight: 500; color: var(--label-2); letter-spacing: 0; }
+.ob2-macro { display: flex; align-items: center; gap: 10px; }
+.ob2-macro .ob2-step { flex: 1; }
+.ob2-dot { display: block; width: 10px; height: 10px; flex: none; border-radius: 50%; }
+.ob2-macro.protein .ob2-dot { background: var(--ptd-protein-coral); }
+.ob2-macro.carbs .ob2-dot { background: var(--ptd-carb-amber); }
+.ob2-macro.fat .ob2-dot { background: var(--ptd-fat-sky); }
+
+/* 10: the two try-outs */
+.ob2-sample { margin: 0 0 12px; }
+.ob2-sample .ptd-pill { white-space: normal; }
+.ob2-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
+.ob2-tab { min-height: 48px; border-radius: 99px; background: var(--surface); color: var(--label); font-size: 1rem; font-weight: 600; border: 1px solid var(--sep-op); }
+.ob2-tab.on { background: #1e1a24; color: #ffffff; border-color: transparent; }
+:root:not([data-theme="light"]) .ob2-tab.on { background: var(--acc); color: var(--on-acc); }
+.ob2-meal-pic { position: relative; overflow: hidden; aspect-ratio: 16 / 10; border-radius: 18px; background: var(--surface-2); }
+.ob2-meal-pic img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.ob2-prov { position: absolute; top: 10px; inset-inline-end: 10px; padding: 5px 10px; border-radius: 99px; background: #1e1a24; color: #ffffff; font-size: var(--fs-footnote); font-weight: 600; }
+.ob2-meal-h { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-top: 12px; }
+.ob2-meal-h b { min-width: 0; font-size: 1.125rem; font-weight: 600; }
+.ob2-meal-k { font-size: 1.375rem; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ob2-meal-m { margin: 4px 0 8px; font-size: 1rem; color: var(--label-2); font-variant-numeric: tabular-nums; }
+.ob2-rows { list-style: none; margin: 0 0 12px; padding: 0; }
+.ob2-rows li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 12px; padding: 9px 0; border-top: var(--hair) solid var(--sep); font-size: 1rem; font-variant-numeric: tabular-nums; }
+.ob2-rows .dim { color: var(--label-2); }
+.ob2-rows li.added { color: var(--ptd-carb-ink); }
+.ob2-rows li.added .dim { color: inherit; }
+.ob2-fatchips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.ob2-fat { min-height: 48px; padding: 6px 4px; border-radius: 99px; background: var(--surface-2); color: var(--label); font-size: .9375rem; line-height: 1.15; font-weight: 600; font-variant-numeric: tabular-nums; border: 1.5px solid transparent; }
+.ob2-fat:active { transform: scale(var(--press-scale)); }
+.ob2-fat.on { background: rgba(222, 154, 105, .2); border-color: var(--ptd-carb-amber); color: var(--ptd-carb-ink); }
+.ob2-hotel > .btn { width: 100%; min-height: 48px; }
+.ob2-diff { display: grid; gap: 8px; padding: 12px; border-radius: 14px; background: rgba(36, 170, 106, .12); }
+.ob2-diff b { font-size: 1rem; color: var(--ptd-mint-ink); }
+.ob2-diff ul { margin: 0; padding-inline-start: 1.1rem; font-size: 1rem; line-height: 1.45; }
+.ob2-diff .btn { justify-self: start; min-height: 44px; }
+
+/* 11: the hold */
+.ob2-hold-wrap { display: flex; justify-content: center; margin: 14px 0 18px; }
+.ob2-hold { position: relative; width: 168px; height: 168px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.ob2-hold .ob2-ring-track { stroke: rgba(109, 74, 255, .2); }
+.ob2-hold .ob2-ring-arc, :root:not([data-theme="light"]) .ob2-hold .ob2-ring-arc { stroke: #f5b042; }
+.ob2-hold-in {
+  width: 132px; height: 132px; border-radius: 50%; display: grid; place-content: center; justify-items: center; gap: 6px;
+  background: linear-gradient(145deg, #6d4aff 0%, #3b2299 55%, #21164a 100%); color: #ffffff;
+  box-shadow: 0 16px 34px -14px rgba(59, 34, 153, .7); transition: transform var(--fast) var(--ease);
+}
+.ob2-hold:active .ob2-hold-in { transform: scale(.96); }
+.ob2-hold-in .icn { font-size: 2.25rem; }
+.ob2-hold-in b { font-size: var(--fs-footnote); font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
+.ob2-hold.done .ob2-hold-in { background: linear-gradient(145deg, #34e0a1, #24aa6a); color: #0c2332; box-shadow: 0 16px 34px -14px rgba(36, 170, 106, .7); }
+
+/* the line under the commitment changes length when it is made; the badge must not jump */
+.ob2[data-intake-step="commit"] .ob-p { min-height: 2.9em; }
+
+/* 12: what happens next */
+.ob2-timeline { list-style: none; display: grid; margin: 18px 0; padding: 0; }
+.ob2-timeline li { display: flex; align-items: flex-start; gap: 14px; padding: 12px 0; }
+.ob2-timeline li + li { border-top: var(--hair) solid var(--sep); }
+.ob2-tl-ic { width: 40px; height: 40px; flex: none; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--surface); color: var(--acc-ink); font-size: 1.25rem; border: 1px solid var(--sep-op); }
+.ob2-timeline b { display: block; font-size: 1.0625rem; font-weight: 600; }
+.ob2-timeline div > span { display: block; font-size: 1rem; line-height: 1.4; color: var(--label-2); }
+
+@media (max-width: 340px) {
+  .ob2-coach-pic { width: 76px; height: 76px; }
+  .ob2-face { min-width: 56px; }
+  .ob2-face img { width: 48px; height: 48px; }
+  .ob2-step { grid-template-columns: minmax(0, 1fr) 44px minmax(4.6rem, auto) 44px; gap: 4px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ob2 { transition: none; }
+  .ob2-ring-arc, .ob2-face img, .ob2-checks li { transition: none; }
 }

@@ -14,6 +14,14 @@ import CardHead from './CardHead.jsx'
 import { Button } from './ui.jsx'
 import { openMonthStory } from '../lib/wrapped-ui.js'
 import { isOn } from '../lib/modules.js'
+import { useState } from 'react'
+import { sessionVolume, setsDone } from '../lib/history.js'
+import { streakInfo } from '../lib/streak.js'
+import { stampWorkout } from '../lib/sync-merge.js'
+import { CELEBRATION_SPARKS } from '../lib/particles.js'
+import { SESSION_EFFORTS, effortSuggestion, recordEffort } from '../lib/session-effort.js'
+import ParticleBurst from './ParticleBurst.jsx'
+import '../train-hub.css'
 
 const titleOf = r => (r.kind === 'month' ? t('Your month') : t('Your week'))
 const datesOf = r => fmtDateRange(r.from, r.to, true)
@@ -77,3 +85,53 @@ function RecapSheet({ period, close }) {
   </>
 }
 export const recapSheet = period => useUI.getState().openSheet(close => <RecapSheet period={period} close={close} />)
+
+/* ---------------------------------------------------------------------------------------------
+   The card a member sees when a workout ends (PTD v2): a burst of 44 sparks, what the session
+   came to, and one question, how it felt. The answer is recorded on the workout and read back as
+   a suggestion; what you lift next stays the progression rule's decision (lib/session-effort.js).
+   --------------------------------------------------------------------------------------------- */
+const EFFORT_LABEL = () => ({ easy: t('Easy'), right: t('Just right'), hard: t('Hard'), max: t('Max effort') })
+
+function effortLine(effort, unit) {
+  const s = effortSuggestion(effort, unit)
+  if (!s) return null
+  if (s.delta > 0) return t('Suggestion: try {0} more on your main lifts next time.', fmtNum(s.delta) + ' ' + s.unit)
+  if (s.delta < 0) return t('Suggestion: take {0} off your main lifts next time.', fmtNum(-s.delta) + ' ' + s.unit)
+  return t('Suggestion: hold the same loads next time.')
+}
+
+export function WorkoutCelebration({ workoutId, close }) {
+  const S = useStore(s => s.S)
+  const update = useStore(s => s.update)
+  const [burst] = useState(() => Date.now())
+  const w = S.workouts.find(x => x.id === workoutId)
+  if (!w) return null
+  const weeks = streakInfo(S).current
+  const labels = EFFORT_LABEL()
+  const pick = effort => update(s => {
+    const x = s.workouts.find(y => y.id === workoutId)
+    if (x && recordEffort(x, effort)) stampWorkout(x)
+  })
+  const line = effortLine(w.ptdEffort, S.unit)
+  return <div className="wc-card ptd-burst-host" data-testid="workout-celebration">
+    <ParticleBurst burstKey={burst} count={CELEBRATION_SPARKS} origin={{ x: 0.5, y: 0.28 }} />
+    <span className="wc-flame" aria-hidden="true"><Icon name="trophy" /></span>
+    <h3>{t('Workout complete')}</h3>
+    <p className="wc-sub">{w.name || t('Workout')}</p>
+    <div className="wc-tiles">
+      <div className="wc-tile"><b>{fmtVol(sessionVolume(w, S), S.unit)}</b><span>{t('Volume')}</span></div>
+      <div className="wc-tile"><b>{fmtNum(setsDone(w))}</b><span>{t('Sets done')}</span></div>
+      <div className="wc-tile"><b>{fmtNum(weeks)}</b><span>{tn('week in a row', 'weeks in a row', weeks)}</span></div>
+    </div>
+    <div className="wc-effort" role="group" aria-label={t('How did that session feel?')}>
+      <h4>{t('How did that session feel?')}</h4>
+      <div className="wc-effort-row">
+        {SESSION_EFFORTS.map(e => <button key={e} type="button" className={w.ptdEffort === e ? 'on' : ''} aria-pressed={w.ptdEffort === e} onClick={() => pick(e)}>{labels[e]}</button>)}
+      </div>
+      {line && <p className="wc-suggest" role="status">{line} {t('Your progression rule still decides.')}</p>}
+    </div>
+    <Button variant="primary" onClick={close}>{t('Done')}</Button>
+  </div>
+}
+export const workoutCelebrationSheet = workoutId => useUI.getState().openSheet(close => <WorkoutCelebration workoutId={workoutId} close={close} />, { kind: 'center' })

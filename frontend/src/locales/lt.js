@@ -5721,7 +5721,7 @@ export default {
   "Your own code for this set": "Tavo paties kodas šiai serijai",
   "openGym dark": "openGym tamsi",
   "openGym green": "openGym žalia",
-  "PTD Cobalt": "PTD Cobalt",
+  "PTD Twilight": "PTD Twilight",
   "Website & support": "Website & support",
   // --- sub-connect-146: Use your subscription (Claude, ChatGPT, Gemini connectors) ---
   "A model on your network": "Modelis jūsų tinkle",
@@ -5902,4 +5902,9 @@ export default {
   "Preview on": "Peržiūra",
   // 1.4.5 UX round, P2: timed holds in the finish summary (next hold is shorter)
   "shorter": "šiek tiek trumpiau",
+  // PTD v2 daily habit (lib/ptd-habit.js): the day streak and its shields
+  "{0} days in a row": { one: "{0} diena iš eilės", few: "{0} dienos iš eilės", many: "{0} dienos iš eilės", other: "{0} dienų iš eilės" },
+  "{0} shields": { one: "{0} skydas", few: "{0} skydai", many: "{0} skydo", other: "{0} skydų" },
+  "No shields left. {0} more active days earn one.": { one: "Skydų nebeliko. Dar {0} aktyvi diena ir gausite vieną.", few: "Skydų nebeliko. Dar {0} aktyvios dienos ir gausite vieną.", many: "Skydų nebeliko. Dar {0} aktyvios dienos ir gausite vieną.", other: "Skydų nebeliko. Dar {0} aktyvių dienų ir gausite vieną." },
+  "{0} day streak": { one: "{0} dienos serija", few: "{0} dienų serija", many: "{0} dienos serija", other: "{0} dienų serija" },
 }

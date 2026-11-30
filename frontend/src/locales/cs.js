@@ -5691,7 +5691,7 @@ export default {
   "Your own code for this set": "Tvůj vlastní kód pro tuhle sérii",
   "openGym dark": "Tmavá openGym",
   "openGym green": "Zelená openGym",
-  "PTD Cobalt": "PTD Cobalt",
+  "PTD Twilight": "PTD Twilight",
   "Website & support": "Website & support",
   // --- sub-connect-146: Use your subscription (Claude, ChatGPT, Gemini connectors) ---
   "A model on your network": "Model ve tvé síti",
@@ -5872,4 +5872,9 @@ export default {
   "Preview on": "Náhled na",
   // 1.4.5 UX round, P2: timed holds in the finish summary (next hold is shorter)
   "shorter": "kratší",
+  // PTD v2 daily habit (lib/ptd-habit.js): the day streak and its shields
+  "{0} days in a row": { one: "{0} den v řadě", few: "{0} dny v řadě", many: "{0} dne v řadě", other: "{0} dní v řadě" },
+  "{0} shields": { one: "{0} štít", few: "{0} štíty", many: "{0} štítu", other: "{0} štítů" },
+  "No shields left. {0} more active days earn one.": { one: "Žádné štíty nezbývají. Za {0} další aktivní den získáte jeden.", few: "Žádné štíty nezbývají. Za {0} další aktivní dny získáte jeden.", many: "Žádné štíty nezbývají. Za {0} dalšího aktivního dne získáte jeden.", other: "Žádné štíty nezbývají. Za {0} dalších aktivních dní získáte jeden." },
+  "{0} day streak": { one: "série {0} dne", few: "série {0} dnů", many: "série {0} dne", other: "série {0} dní" },
 }
