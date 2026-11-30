@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { recapPeriod, recapOf, recapDue } from './recap.js'
+import { recapPeriod, recapOf, recapDue, foodWeekOf } from './recap.js'
 
 const BENCH = '0025'
 const wk = (d, n = 3, prs = []) => ({ id: 'w' + d, d, start: new Date(d + 'T10:00:00').getTime(), end: new Date(d + 'T11:00:00').getTime(), prs, entries: [{ id: BENCH, target: { mode: 'reps' }, sets: Array.from({ length: n }, () => ({ w: 100, r: 5, done: true })) }] })
@@ -23,5 +23,27 @@ describe('week and month recap', () => {
     expect(recapDue(S({ recap: false }), '2026-10-26')).toBe(null)
     expect(recapDue(S({ recapSeen: 'w:2026-10-19' }), '2026-10-26')).toBe(null)
     expect(recapDue(S({ workouts: [] }), '2026-10-26')).toBe(null)
+  })
+})
+
+// A member's food week beside the training one: the three numbers the reference app reports.
+describe('the food week', () => {
+  const period = { kind: 'week', from: '2026-10-19', to: '2026-10-25', key: 'w:2026-10-19' }
+  const day = (date, kcal, protein, logged = true) => ({ date, kcal, protein, target: { kcal: 2000, protein: 150 }, logged })
+  test('counts the days logged, the days the protein goal was met, and the daily average of logged days', () => {
+    const days = [day('2026-10-19', 1900, 160), day('2026-10-20', 2100, 120), day('2026-10-21', 0, 0, false), day('2026-10-22', 2000, 150)]
+    expect(foodWeekOf(days, period)).toEqual({ logged: 3, proteinDays: 2, avgKcal: 2000 })
+  })
+  test('leaves out days outside the stretch and days with nothing logged', () => {
+    const days = [day('2026-10-18', 3000, 200), day('2026-10-26', 3000, 200), day('2026-10-23', 1800, 100), day('2026-10-24', 0, 0, true)]
+    expect(foodWeekOf(days, period)).toEqual({ logged: 1, proteinDays: 0, avgKcal: 1800 })
+  })
+  test('is nothing at all when no day was logged, or the feed is missing', () => {
+    expect(foodWeekOf([day('2026-10-21', 0, 0, false)], period)).toBe(null)
+    expect(foodWeekOf(null, period)).toBe(null)
+    expect(foodWeekOf([{ date: '2026-10-21', kcal: 'x' }], period)).toBe(null)
+  })
+  test('a day without a protein target cannot meet one', () => {
+    expect(foodWeekOf([{ date: '2026-10-21', kcal: 1500, protein: 300, logged: true }], period)).toEqual({ logged: 1, proteinDays: 0, avgKcal: 1500 })
   })
 })

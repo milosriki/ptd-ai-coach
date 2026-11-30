@@ -5,7 +5,9 @@ import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import { t, tn } from '../lib/i18n.js'
 import { fmtNum, fmtVol, fmtDateRange } from '../lib/format.js'
-import { recapDue, recapOf } from '../lib/recap.js'
+import { foodWeekOf, recapDue, recapOf } from '../lib/recap.js'
+import { api } from '../lib/api.js'
+import { ptdMember } from '../lib/ptd-member.js'
 import { recapCardImage } from '../lib/recap-card.js'
 import { printReport } from '../lib/report-print.js'
 import ShareCardSheet from './ShareCard.jsx'
@@ -14,7 +16,7 @@ import CardHead from './CardHead.jsx'
 import { Button } from './ui.jsx'
 import { openMonthStory } from '../lib/wrapped-ui.js'
 import { isOn } from '../lib/modules.js'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { sessionVolume, setsDone } from '../lib/history.js'
 import { streakInfo } from '../lib/streak.js'
 import { stampWorkout } from '../lib/sync-merge.js'
@@ -56,9 +58,26 @@ export function RecapHomeCard({ S }) {
   </div>
 }
 
+/** A member's food over the recap's week, or null: asked once from the linked food service. */
+function useFoodWeek(period) {
+  const member = useStore(s => ptdMember(s.config, s.user))
+  const [food, setFood] = useState(null)
+  const ask = member && period.kind === 'week'
+  useEffect(() => {
+    if (!ask) return
+    let live = true
+    Promise.resolve().then(() => api('/api/me/nutrition?date=' + period.to))
+      .then(data => { if (live) setFood(foodWeekOf(data?.days, period)) })
+      .catch(() => { /* the training week stands on its own */ })
+    return () => { live = false }
+  }, [ask, period.from, period.to]) // eslint-disable-line react-hooks/exhaustive-deps
+  return ask ? food : null
+}
+
 function RecapSheet({ period, close }) {
   const S = useStore(s => s.S)
   const user = useStore(s => s.user)
+  const food = useFoodWeek(period)
   const r = recapOf(S, period)
   const tiles = tilesOf(r, S.unit)
   const words = { title: titleOf(r), dates: datesOf(r), tiles, top: topOf(r) }
@@ -72,6 +91,15 @@ function RecapSheet({ period, close }) {
       {tiles.map(tile => <div key={tile.label} className="recap-tile"><div className="recap-v">{tile.value}</div><div className="small muted">{tile.label}</div></div>)}
     </div>
     {r.top && <div className="small muted recap-most"><Icon name="figureStrength" /><span>{topOf(r)}</span></div>}
+    {/* A member's food over the same week: days logged, days at the protein goal, the daily average. */}
+    {food && <>
+      <div className="lbl2" style={{ marginTop: 14 }}>{t('Food')}</div>
+      <div className="recap-tiles recap-food">
+        <div className="recap-tile"><div className="recap-v">{fmtNum(food.logged)}</div><div className="small muted">{t('Days logged')}</div></div>
+        <div className="recap-tile"><div className="recap-v">{fmtNum(food.proteinDays)}</div><div className="small muted">{t('Days at your protein goal')}</div></div>
+        <div className="recap-tile"><div className="recap-v">{t('{0} kcal', fmtNum(food.avgKcal))}</div><div className="small muted">{t('Average a day')}</div></div>
+      </div>
+    </>}
     {/* The month as stories (v1.4.5, lib/month-story.js), on the year's engine. */}
     {r.kind === 'month' && isOn(S, 'motivation') && <>
       <Button variant="primary" icon="sparkles" onClick={() => { close(); openMonthStory(r.from.slice(0, 7)) }}>{t('Play your month')}</Button>

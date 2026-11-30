@@ -54,6 +54,20 @@ export function recapOf(S, period, today = todayISO()) {
   }
 }
 
+/**
+ * A member's food over the same stretch, from the linked food service's days
+ * (`{ date, kcal, protein, target: { protein }, logged }`): the days logged, the days the protein
+ * goal was met and the daily average of the logged days. Null when no day was logged, so the
+ * recap says nothing about food rather than reporting a week of zeros.
+ */
+export function foodWeekOf(days, period) {
+  const logged = (Array.isArray(days) ? days : []).filter(d => d && d.logged !== false
+    && typeof d.date === 'string' && d.date >= period.from && d.date <= period.to && Number(d.kcal) > 0)
+  if (!logged.length) return null
+  const proteinDays = logged.filter(d => Number(d.target?.protein) > 0 && Number(d.protein) >= Number(d.target.protein)).length
+  return { logged: logged.length, proteinDays, avgKcal: Math.round(logged.reduce((a, d) => a + Number(d.kcal), 0) / logged.length) }
+}
+
 /** The recap Home shows today, or null (off, nothing due, put away, or a stretch without a workout). */
 export function recapDue(S, today = todayISO()) {
   if (!recapOn(S)) return null
