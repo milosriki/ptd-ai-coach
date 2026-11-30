@@ -299,17 +299,23 @@ export function macroView(eaten, target) {
 }
 
 // ---------------------------------------------------------------- the weekly bank --
-// Seven days of target against seven days eaten. One heavy day is a withdrawal, not a failure:
-// the bank says how much room is left, or how gently to even it out.
+// The target of each logged day of the last seven against what was eaten on them. One heavy day
+// is a withdrawal, not a failure: the bank says how much room is left, or how gently to even it
+// out. A day with nothing logged is not a day of eating nothing, so it adds no room, and the
+// bank waits for a second logged day: on the first there is only today, which is not a bank.
+
+export const BANK_MIN_DAYS = 2
+const loggedDay = d => d?.logged === true || (d?.logged !== false && pos(d?.kcal) > 0)
 
 export function weeklyBank({ dailyTarget, week, rolloverBonus = 0 }) {
   if (!(pos(dailyTarget) > 0)) return null
-  const days = (week || []).slice(-7)
+  const days = (week || []).slice(-7).filter(loggedDay)
+  if (days.length < BANK_MIN_DAYS) return null
   const consumed = Math.round(days.reduce((a, d) => a + pos(d.kcal), 0))
-  const budget = Math.max(1200, Math.round(pos(dailyTarget))) * 7 + Math.min(ROLLOVER_CAP, pos(rolloverBonus))
+  const budget = Math.max(1200, Math.round(pos(dailyTarget))) * days.length + Math.min(ROLLOVER_CAP, pos(rolloverBonus))
   const remaining = budget - consumed
   return {
-    budget, consumed, remaining, over: remaining < 0,
+    days: days.length, budget, consumed, remaining, over: remaining < 0,
     // spread over three days either way: what is free to use, or how much lighter to go
     perDay: Math.round(Math.abs(remaining) / 3),
     pct: Math.min(1, consumed / budget),

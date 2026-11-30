@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { EXIDX } from './exercises.js'
 import {
   DEFAULT_EQUIPMENT, DEFAULT_TIER, MIN_UNITS, REGIONS, TIERS, TIER_SLACK, readinessOf, regionOf,
-  adaptPlannedSession, adaptedToday, applyAdapt, cleanEquipment, cleanMuscles, expireAdapt,
+  adaptPlannedSession, adaptedToday, adaptedWorkoutCount, applyAdapt, cleanEquipment, cleanMuscles, expireAdapt,
   plannedMinutes, primaryMuscles, replacementFor, tierOf, undoAdapt,
 } from './quick-adapt.js'
 
@@ -293,6 +293,32 @@ describe('applyAdapt, undoAdapt and expireAdapt', () => {
     expect(expireAdapt(S, '2026-12-01')).toBe(true)
     expect(JSON.stringify(S.routines)).toBe(edited)
     expect(S.ptdAdapt).toBeUndefined()
+  })
+
+  it('an adapted day counts as an adapted workout once a workout is logged that day', () => {
+    const S = push()
+    expect(adaptedWorkoutCount(S)).toBe(0)
+    applyAdapt(S, adaptPlannedSession(S, { tierMinutes: 20, equipment: 'bodyweight', excludedMuscles: [] }, TODAY))
+    expect(S.ptdAdaptDays).toEqual([TODAY])
+    expect(adaptedWorkoutCount(S)).toBe(0)
+    S.workouts.push({ id: 'w1', d: TODAY, entries: [] })
+    expect(adaptedWorkoutCount(S)).toBe(1)
+    // a second choice the same day is still one day, and the next day's tidy-up keeps the count
+    applyAdapt(S, adaptPlannedSession(S, { tierMinutes: 30, equipment: 'bodyweight', excludedMuscles: [] }, TODAY))
+    expect(S.ptdAdaptDays).toEqual([TODAY])
+    expireAdapt(S, '2026-12-01')
+    expect(adaptedWorkoutCount(S)).toBe(1)
+  })
+
+  it('undo forgets the adapted day, unless its workout is already done', () => {
+    const S = push()
+    applyAdapt(S, adaptPlannedSession(S, { tierMinutes: 20, equipment: DEFAULT_EQUIPMENT, excludedMuscles: [] }, TODAY))
+    undoAdapt(S)
+    expect(S.ptdAdaptDays || []).toEqual([])
+    applyAdapt(S, adaptPlannedSession(S, { tierMinutes: 20, equipment: DEFAULT_EQUIPMENT, excludedMuscles: [] }, TODAY))
+    S.workouts.push({ id: 'w1', d: TODAY, entries: [] })
+    undoAdapt(S)
+    expect(adaptedWorkoutCount(S)).toBe(1)
   })
 
   it('undo of a routine that is gone restores the rest and does not throw', () => {

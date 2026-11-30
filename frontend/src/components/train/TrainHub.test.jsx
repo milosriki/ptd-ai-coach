@@ -83,11 +83,10 @@ describe('TrainHub', () => {
     for (const b of host.querySelectorAll('.th-tier, .th-chip, .th-region')) expect(b.disabled).toBe(true)
   })
 
-  it('a tier tap adapts the plan, shows what changed and remembers the tier', () => {
+  it('a tier tap adapts the plan for today and shows what changed', () => {
     draw()
     expect(q('[data-testid="th-diff"]')).toBeNull()
     tap(byText('.th-tier', 'Burst'))
-    expect(mocks.S.ptdTier).toBe(20)
     expect(mocks.S.ptdAdapt.day).toBe(todayISO())
     for (const s of mocks.S.routines[0].ex) expect(s.sets).toBeLessThanOrEqual(2)
     expect(q('[data-testid="th-diff"]').textContent).toContain('Adapted for today')
@@ -100,12 +99,27 @@ describe('TrainHub', () => {
     draw()
     tap(byText('.th-chip', 'Bodyweight'))
     expect(JSON.stringify(mocks.S.routines)).not.toBe(before)
-    expect(mocks.S.ptdEquip).toBe('bodyweight')
     expect(byText('.th-hpill', 'Hotel ready')).toBeTruthy()
     tap(q('.th-undo'))
     expect(JSON.stringify(mocks.S.routines)).toBe(before)
     expect(mocks.S.ptdAdapt).toBeUndefined()
     expect(q('[data-testid="th-diff"]')).toBeNull()
+  })
+
+  it('adapting is for today only: the session length and kit chosen in onboarding stay, and Undo shows them again', () => {
+    mocks.S = fresh({ ptdTier: 30, ptdEquip: 'dumbbells' })
+    draw()
+    tap(byText('.th-tier', 'Burst'))
+    tap(byText('.th-chip', 'Bodyweight'))
+    expect(byText('.th-tier', 'Burst').getAttribute('aria-pressed')).toBe('true')
+    expect(byText('.th-chip', 'Bodyweight').getAttribute('aria-pressed')).toBe('true')
+    expect(mocks.S.ptdTier).toBe(30)
+    expect(mocks.S.ptdEquip).toBe('dumbbells')
+    tap(q('.th-undo'))
+    expect(byText('.th-tier', 'Boost').getAttribute('aria-pressed')).toBe('true')
+    expect(byText('.th-tier', 'Burst').getAttribute('aria-pressed')).toBe('false')
+    expect(byText('.th-chip', 'Dumbbells').getAttribute('aria-pressed')).toBe('true')
+    expect(byText('.th-chip', 'Bodyweight').getAttribute('aria-pressed')).toBe('false')
   })
 
   it('a sore part of the body leaves its lifts out, and a second tap brings them back', () => {
@@ -155,11 +169,11 @@ describe('TrainHub', () => {
   })
 
   it('applies a Sync plan request from Today once, and clears it', () => {
-    mocks.S = fresh({ ptdSyncAsk: { d: todayISO(), minutes: 20 } })
+    mocks.S = fresh({ ptdTier: 45, ptdSyncAsk: { d: todayISO(), minutes: 20 } })
     draw()
     expect(mocks.S.ptdSyncAsk).toBeUndefined()
     expect(mocks.S.ptdAdapt.opts.tierMinutes).toBe(20)
-    expect(mocks.S.ptdTier).toBe(20)
+    expect(mocks.S.ptdTier).toBe(45)
     expect(q('[data-testid="th-diff"]')).toBeTruthy()
   })
 

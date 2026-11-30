@@ -7,6 +7,7 @@ import { useMemberFuel } from '../../lib/use-member-fuel.js'
 import { memberFoodDay, setMemberTargets } from '../../lib/api.js'
 import { streakInfo } from '../../lib/streak.js'
 import { HABIT_DAYS, automaticity, badgesFor, gridActiveDays, habitDays, habitWalk, heatGrid, newBadges } from '../../lib/ptd-habit.js'
+import { adaptedWorkoutCount } from '../../lib/quick-adapt.js'
 import { SET_SPARKS } from '../../lib/particles.js'
 import { Segmented } from '../ui.jsx'
 import Icon from '../Icon.jsx'
@@ -60,7 +61,7 @@ export default function ProgressRoom() {
       best: habit.best,
       mealsLogged: Object.values(days).filter(d => d.meal).length,
       bestWaterMl: water.length ? Math.max(...water) : 0,
-      adaptedWorkouts: Number(S.ptdAdaptCount) || 0,
+      adaptedWorkouts: adaptedWorkoutCount(S),
       highScoreMeals: Number.isFinite(S.ptdHighScoreMeals) ? S.ptdHighScoreMeals : undefined,
       bodyPhotos: (S.workouts || []).filter(w => Array.isArray(w.media) && w.media.length).length + Object.keys(S.dayPhotos || {}).length,
       streakWeeks: streakInfo(S, today).best,

@@ -278,15 +278,28 @@ describe('the day\'s budget', () => {
 })
 
 describe('the weekly bank', () => {
-  it('is seven days of target plus up to 200 of rollover, against what was eaten', () => {
+  it('is the target of each logged day plus up to 200 of rollover, against what was eaten', () => {
     const week = [{ date: '2026-11-29', kcal: 390 }, { date: '2026-11-30', kcal: 640 }]
     const bank = weeklyBank({ dailyTarget: 2200, week, rolloverBonus: 145 })
-    expect(bank.budget).toBe(2200 * 7 + 145)
+    expect(bank.days).toBe(2)
+    expect(bank.budget).toBe(2200 * 2 + 145)
     expect(bank.consumed).toBe(1030)
-    expect(bank.remaining).toBe(14515)
+    expect(bank.remaining).toBe(3515)
     expect(bank.over).toBe(false)
-    expect(bank.perDay).toBe(Math.round(14515 / 3))
-    expect(weeklyBank({ dailyTarget: 2200, week, rolloverBonus: 900 }).budget).toBe(2200 * 7 + 200)
+    expect(bank.perDay).toBe(Math.round(3515 / 3))
+    expect(weeklyBank({ dailyTarget: 2200, week, rolloverBonus: 900 }).budget).toBe(2200 * 2 + 200)
+  })
+  it('a day with nothing logged adds no room: nobody can spend days they never logged', () => {
+    const empty = d => ({ date: '2026-11-2' + d, kcal: 0, protein: 0, logged: false })
+    const week = [empty(4), empty(5), empty(6), empty(7), empty(8), { date: '2026-11-29', kcal: 2000, logged: true }, { date: '2026-11-30', kcal: 523, logged: true }]
+    const bank = weeklyBank({ dailyTarget: 2200, week })
+    expect(bank).toMatchObject({ days: 2, budget: 4400, consumed: 2523, remaining: 1877, over: false })
+  })
+  it('a member\'s first logged day has no bank yet', () => {
+    const empty = d => ({ date: '2026-11-2' + d, kcal: 0, protein: 0, logged: false })
+    const unlogged = [empty(4), empty(5), empty(6), empty(7), empty(8), empty(9)]
+    expect(weeklyBank({ dailyTarget: 2200, week: [...unlogged, { date: '2026-11-30', kcal: 0, logged: false }] })).toBeNull()
+    expect(weeklyBank({ dailyTarget: 2200, week: [...unlogged, { date: '2026-11-30', kcal: 523, logged: true }] })).toBeNull()
   })
   it('going over is calm: how much, and how much lighter over three days', () => {
     const week = Array.from({ length: 7 }, (_, i) => ({ date: '2026-11-2' + (3 + i), kcal: 2500 }))
@@ -297,7 +310,8 @@ describe('the weekly bank', () => {
     const week = Array.from({ length: 10 }, () => ({ kcal: 1000 }))
     expect(weeklyBank({ dailyTarget: 2000, week }).consumed).toBe(7000)
     expect(weeklyBank({ dailyTarget: null, week })).toBeNull()
-    expect(weeklyBank({ dailyTarget: 900, week: [] }).budget).toBe(1200 * 7)
+    expect(weeklyBank({ dailyTarget: 900, week: [{ kcal: 500 }, { kcal: 700 }] }).budget).toBe(1200 * 2)
+    expect(weeklyBank({ dailyTarget: 900, week: [] })).toBeNull()
   })
 })
 

@@ -342,8 +342,9 @@ export default function Home() {
     )}
 
     {/* A new profile picks how forgiving its streak is, once, right under the plan it starts with
-        (components/StreakRule.jsx). */}
-    {on('motivation') && S.streakRuleAsk === true && !S.streakRule && <StreakRuleWelcome />}
+        (components/StreakRule.jsx). Not a member: theirs is the daily streak with shields, in the
+        Today and Progress rooms, and two streak rules on one screen read as a contradiction. */}
+    {!member && on('motivation') && S.streakRuleAsk === true && !S.streakRule && <StreakRuleWelcome />}
 
     {on('body') && S.showWeightCard !== false && <div className="card">
       {/* one trailing action, Log; the goal lives with the goal line and the weigh-ins below (P2) */}

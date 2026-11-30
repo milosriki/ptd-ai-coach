@@ -112,11 +112,18 @@ describe('Food Studio: the day', () => {
     expect([...host.querySelectorAll('.fs-macro-num')].map(n => n.textContent)).toEqual(['72g', '181g', '40g'])
     expect(text()).toContain('Protein left')
     expect(text()).toContain('/10 score')
-    // 7 x 2,200 + 145 - (2,055 + 513)
-    expect(text()).toContain('12,977 kcal in your 7-day bank')
+    // two logged days: 2 x 2,200 + 145 - (2,055 + 513)
+    expect(text()).toContain('1,977 kcal in your 7-day bank')
     expect(text()).toContain('Chicken bowl')
     expect(text()).toContain('Photo reading · editable')
     expect(host.querySelectorAll('.fs-day')).toHaveLength(7)
+  })
+
+  it('keeps the weekly bank back on a member\'s first logged day', async () => {
+    mocks.day = { ...DAY(), week: [{ date: TODAY, kcal: 513, protein: 98, logged: true }] }
+    await mount(<FoodStudio />)
+    expect(text()).toContain('Calories left')
+    expect(text()).not.toContain('7-day bank')
   })
 
   it('the ring switches between calories left and calories eaten', async () => {

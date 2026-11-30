@@ -66,6 +66,14 @@ describe('ProgressRoom', () => {
     expect(on[0]).toContain('First spark')
   })
 
+  it('opens Hotel warrior after the first adapted workout', () => {
+    mocks.user = { id: 'u1', name: 'Milos' }; mocks.config = { ptdMode: true }
+    mocks.S = { workouts: [day('2026-11-30')], ptdAdaptDays: ['2026-11-30'] }
+    mount()
+    const on = [...host.querySelectorAll('.progress-badge.on')].map(el => el.textContent)
+    expect(on.some(b => b.includes('Hotel warrior'))).toBe(true)
+  })
+
   it('the flex day is the member\'s pick and is saved', () => {
     mocks.user = { id: 'u1', name: 'Milos' }; mocks.config = { ptdMode: true }; mocks.S = { workouts: [] }
     mount()

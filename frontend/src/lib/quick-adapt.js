@@ -231,10 +231,22 @@ export function applyAdapt(s, result) {
     if (routine) routine.ex = clone(r.ex)
   }
   // A sore muscle is remembered even when nothing in today's plan trains it first: it was said.
-  if (result.diff.changed || result.opts.excludedMuscles.length) s.ptdAdapt = { day: result.snapshot.day, opts: clone(result.opts), snapshot: clone(result.snapshot), next: clone(result.next) }
+  if (result.diff.changed) rememberAdaptDay(s, result.snapshot.day)
+  if (result.diff.changed || result.opts.excludedMuscles.length) s.ptdAdapt = { day: result.snapshot.day, opts: clone(result.opts), snapshot: clone(result.snapshot),next: clone(result.next) }
   else delete s.ptdAdapt
   return true
 }
+
+// The days a plan was adapted on (`S.ptdAdaptDays`, newest 60 kept). A day counts as an adapted
+// workout once a workout is logged on it: that is what the "first adapted workout" badge reads.
+const ADAPT_DAYS_KEPT = 60
+const hasWorkoutOn = (s, day) => (s?.workouts || []).some(w => w?.d === day)
+function rememberAdaptDay(s, day) {
+  if (!day) return
+  const days = Array.isArray(s.ptdAdaptDays) ? s.ptdAdaptDays.filter(d => d !== day) : []
+  s.ptdAdaptDays = [...days, day].slice(-ADAPT_DAYS_KEPT)
+}
+export const adaptedWorkoutCount = S => (Array.isArray(S?.ptdAdaptDays) ? S.ptdAdaptDays : []).filter(d => hasWorkoutOn(S, d)).length
 
 /** Puts every routine of a snapshot back exactly as it was. Returns how many it restored. */
 export function undoAdapt(s, snapshot = s?.ptdAdapt?.snapshot) {
@@ -245,6 +257,9 @@ export function undoAdapt(s, snapshot = s?.ptdAdapt?.snapshot) {
     routine.ex = clone(was.ex)
     n++
   }
+  // An undone day was never trained adapted, unless its workout is already in the log.
+  const day = s?.ptdAdapt?.day || snapshot?.day
+  if (s && day && Array.isArray(s.ptdAdaptDays) && !hasWorkoutOn(s, day)) s.ptdAdaptDays = s.ptdAdaptDays.filter(d => d !== day)
   if (s && s.ptdAdapt) delete s.ptdAdapt
   return n
 }

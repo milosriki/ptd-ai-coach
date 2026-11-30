@@ -109,11 +109,9 @@ export default function TrainHub() {
     const next = { tierMinutes: tier ?? tierOf(minutesNow).minutes, equipment: kit, excludedMuscles: sore, ...change }
     // Worked out on the state as it is, written in one change: the draft copies only what it touches.
     const result = adaptPlannedSession(useStore.getState().S, next, today)
-    update(s => {
-      applyAdapt(s, result)
-      if (change.tierMinutes) s.ptdTier = next.tierMinutes
-      if (change.equipment) s.ptdEquip = next.equipment
-    })
+    // For today only: the session length and kit chosen in onboarding (S.ptdTier, S.ptdEquip)
+    // stay as they are, so Undo and tomorrow both show them again.
+    update(s => { applyAdapt(s, result) })
   }
   const undo = () => update(s => { undoAdapt(s) })
   const toggleSore = slugs => {
@@ -136,7 +134,6 @@ export default function TrainHub() {
       delete s.ptdSyncAsk
       if (!result) return
       applyAdapt(s, result)
-      s.ptdTier = minutes
     })
   }, [asked, today, update])
 

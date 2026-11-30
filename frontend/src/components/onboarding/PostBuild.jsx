@@ -5,6 +5,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { t } from '../../lib/i18n.js'
 import { vibrate } from '../../lib/sound.js'
+import { setMemberTargets } from '../../lib/api.js'
 import { CELEBRATION_SPARKS } from '../../lib/particles.js'
 import { COACHES, coachOf, coachPortrait } from '../../lib/ptd-coaches.js'
 import {
@@ -58,7 +59,18 @@ export default function PostBuild({ m, saveM, profile, config, onDone }) {
     vibrate([30, 40, 60])
   }
   const last = at === POST_STEPS.length - 1
-  const next = () => (last ? onDone() : setAt(at + 1))
+  // The Food room counts against the numbers the member has just seen: they go to the food
+  // service as the member moves on from the blueprint. An estimate the member can change there
+  // any time; a service that cannot be reached leaves its own numbers and holds nothing up.
+  const sendTargets = () => {
+    Promise.resolve()
+      .then(() => setMemberTargets({ kcal: bp.kcal, protein_g: bp.protein_g, carbs_g: bp.carbs_g, fat_g: bp.fat_g }))
+      .catch(() => {})
+  }
+  const next = () => {
+    if (key === 'blueprint') sendTargets()
+    return last ? onDone() : setAt(at + 1)
+  }
   const primary = key === 'commit' && !committed ? commit : next
   const label = key === 'calibrate' ? t('See my blueprint') : key === 'blueprint' ? t('Looks right')
     : key === 'commit' && !committed ? t('Tap or hold to commit') : last ? t('Open my plan') : t('Continue')
