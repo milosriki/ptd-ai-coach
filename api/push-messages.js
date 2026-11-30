@@ -83,6 +83,35 @@ export function dayReminderPush(lang, routine) {
   };
 }
 
+// The meal reminders and the evening streak save (meal-reminder.js). English for every language
+// so far: the lines are not in the frontend packs yet, and a line in the wrong language is worse
+// than one in English. Plain words, nothing that judges the day, no health claims, and no person
+// promised on the other end: the push is from the app.
+const MEAL_COPY = {
+  breakfast: { title: 'Breakfast', body: 'Morning, {name}. A photo of breakfast takes a few seconds.' },
+  lunch: { title: 'Lunch', body: 'Lunch time, {name}. One photo and it is logged.' },
+  dinner: { title: 'Dinner', body: 'Dinner time, {name}. A photo of your plate and you are done.' },
+  daily: { title: 'Meal log', body: 'One photo of a meal today, {name}. It takes a few seconds.' },
+  evening: { title: 'Day {n}', body: 'One meal to log and day {n} is safe.' },
+  // a streak with nothing behind it has no day worth naming
+  eveningFirst: { title: 'Meal log', body: 'One meal to log and today counts.' },
+};
+/**
+ * The push for a meal reminder (`kind`: breakfast | lunch | dinner | daily) or the evening save
+ * (`kind`: evening). `name` is the member's name, of which the first word is used; `day` the
+ * streak day the evening save names (meal-reminder.js streakDay). One tag for all of them: they
+ * ask for the same thing, so a newer one replaces the older instead of stacking up.
+ */
+export function mealReminderPush(lang, kind, { name = '', day = 0 } = {}) {
+  const numbered = Number.isInteger(day) && day >= 2;
+  const copy = kind === 'evening' ? MEAL_COPY[numbered ? 'evening' : 'eveningFirst'] : MEAL_COPY[kind] || MEAL_COPY.daily;
+  // An account that never gave a name can carry its email in that place: not a greeting.
+  const first = cleanNext(name).split(' ').filter(w => !w.includes('@'))[0]?.slice(0, 24) || '';
+  // without a name the line reads on without one: "Morning. A photo of breakfast …"
+  const fill = s => s.replace('{n}', () => day).replace(', {name}', () => (first ? ', ' + first : ''));
+  return { title: fill(copy.title), body: fill(copy.body), tag: 'meal' };
+}
+
 // The missed-workout nudge (nudge.js). Its copy is translated in the frontend packs and generated
 // into nudge-copy.js, so every language the app speaks has it — unlike the strings above, which
 // predate that and fall back to English. de-CH is de with ß written ss, as in the frontend

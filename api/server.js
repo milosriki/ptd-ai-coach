@@ -16,7 +16,8 @@ import * as coachJobs from './coach/jobs.js';
 import { coachRoutes } from './coach/routes.js';
 import { startCadence } from './coach/cadence.js';
 import { startWarmup } from './coach/warmup.js';
-import { dayReminderPush, nudgePush, restTimerPush, testPush } from './push-messages.js';
+import { dayReminderPush, mealReminderPush, nudgePush, restTimerPush, testPush } from './push-messages.js';
+import { mealPlan, localNow as mealNow, openSlots as mealSlotsOpen, mealRemindersDue, noteSent as mealNoteSent } from './meal-reminder.js';
 import { reminderOf as checkinReminderOf, dueKeys as checkinDueKeys, dueKind as checkinDueKind, checkinPush } from './checkin-reminder.js';
 import { verifyError, isMisconfigured, originHint } from './verify-error.js';
 import {
@@ -624,6 +625,8 @@ function stateSummary(uid) {
     wrapped: wrappedSummary(S),   // the December push (wrapped.js): a flag, a year, a few years
     chk: (() => { const c = checkinReminderOf(S); return { on: c.on && Object.keys(c.items).length > 0, tz: c.tz || r?.tz, time: c.time }; })(),
     chkSettled: '',   // a local date the check-in reminder was found to owe nothing on
+    meal: mealPlan(S),   // the meal reminders (meal-reminder.js): the member's times, the evening save's, a zone
+    mealSettled: '',   // a local date the evening save was found not to be owed on
   };
   stateSummaries.set(uid, sum);
   return sum;
@@ -644,6 +647,25 @@ function checkinTick(user, sum) {
   user.lastCheckin = now.date;
   saveDb();
   sendPush(user.id, checkinPush(S?.lang, kind));
+}
+// The meal reminders and the evening streak save (meal-reminder.js): each meal at the time the
+// member set in the onboarding, once per local date, and one push on an evening with nothing
+// logged that day. The same catch-up window as the reminders above. What went out is kept per
+// date in `user.lastMeal` ({ d, k }) and written before the send, so a restart inside a window
+// cannot send one twice. Its own switch (S.ptdReminderMode): the workout reminder can be off.
+function mealTick(user, sum) {
+  const t = Date.now(), now = mealNow(t, sum.meal.tz);
+  if (!now || sum.mealSettled === now.date || !mealSlotsOpen(sum.meal, now, user.lastMeal, REMINDER_WINDOW_MIN).length) return;
+  const S = readStateCached(user.id);
+  const due = mealRemindersDue(S, t, sum.meal.tz, user.lastMeal, { windowMin: REMINDER_WINDOW_MIN });
+  const keys = [...due.meals, ...(due.evening ? ['evening'] : [])];
+  // Open and not owed is the evening save on a day with something logged (or the flex day), and
+  // it is the day's last slot: nothing more can come due until the file or the date changes.
+  if (!keys.length) { sum.mealSettled = now.date; return; }
+  console.log('meal reminder firing', user.id, keys.join(','));
+  user.lastMeal = mealNoteSent(user.lastMeal, due.date, keys);
+  saveDb();
+  for (const k of keys) sendPush(user.id, { ...mealReminderPush(S?.lang, k, { name: S?.ptdName ?? user.name, day: due.day }), url: '#/food' });
 }
 // "Your year in openGym" (wrapped.js): once per user and year, on Dec 1 from 18:00 server time.
 // The year it went out for is written to db.json before the send, so a crash after it, a restart
@@ -669,6 +691,7 @@ setInterval(() => {
       const sum = stateSummary(user.id);
       if (hasWebPush && wrappedYear && sum && user.wrappedPush !== wrappedYear) wrappedTick(user, sum, wrappedYear);
       if (hasWebPush && sum?.chk?.on) checkinTick(user, sum);
+      if (hasWebPush && sum?.meal?.slots.length) mealTick(user, sum);
       if (!sum?.rem.on) continue;
       const now = userNow(sum.rem.tz || 'UTC');
       if (!now) continue;
