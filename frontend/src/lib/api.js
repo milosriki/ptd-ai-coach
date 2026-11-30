@@ -497,3 +497,5 @@ export const logMemberMeal = body => api('/api/me/nutrition/log', { method: 'POS
 export const deleteMemberMeal = id => api('/api/me/nutrition/log?id=' + encodeURIComponent(id), { method: 'DELETE' })
 export const restoreMemberMeal = id => api('/api/me/nutrition/log', { method: 'PATCH', body: JSON.stringify({ restoreId: id }) })
 export const setMemberTargets = targets => post('/api/me/nutrition/targets', targets)
+// A packaged food by its barcode (8 to 14 digits): { found: true, product } or a 404 when it is not known.
+export const memberFoodBarcode = code => api('/api/me/nutrition/barcode?code=' + encodeURIComponent(code))

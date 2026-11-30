@@ -14,7 +14,10 @@
 //     never bought;
 //   - the weekly flex day (one weekday the member picks) with nothing logged neither uses a
 //     shield nor breaks the streak;
-//   - today, with nothing logged yet, is open: it neither counts nor breaks anything.
+//   - today, with nothing logged yet, is open: it neither counts nor breaks anything;
+//   - a restored day (lib/ptd-restore.js: the day after a break, three meals logged won back the
+//     missed day) is covered like the flex day: it neither uses a shield nor breaks the streak,
+//     and adds nothing itself. With no restore saved the walk is the same as without the rule.
 
 export const SHIELD_START = 2
 export const SHIELD_MAX = 2
@@ -39,18 +42,21 @@ export function daysBetween(from, to) {
  * The day streak as of `today`.
  *   activeDays   the days with a workout or a logged meal ('YYYY-MM-DD', any iterable)
  *   flexWeekday  0 (Sunday) to 6, or null for none
+ *   restoredDays the missed days a restore won back (lib/ptd-restore.js restoredDaysOf), covered
  * Answers { streak, best, shields, activeCount, todayDone, startedOn, shieldDays, flexDays,
- * toNextShield }: shieldDays and flexDays are the days in the running streak a shield or the flex
- * day covered; toNextShield is how many active days are still needed for the next shield (0 when
- * the bank is full). A member with nothing logged yet has a streak of 0 and the 2 starting shields.
+ * restoredDays, toNextShield }: shieldDays, flexDays and restoredDays are the days in the running
+ * streak a shield, the flex day or a restore covered; toNextShield is how many active days are
+ * still needed for the next shield (0 when the bank is full). A member with nothing logged yet has
+ * a streak of 0 and the 2 starting shields.
  */
-export function habitWalk({ activeDays, flexWeekday = null, today }) {
+export function habitWalk({ activeDays, flexWeekday = null, restoredDays = [], today }) {
   const active = clean(activeDays)
+  const restored = clean(restoredDays)
   const past = [...active].filter(d => d <= today).sort()
-  const base = { streak: 0, best: 0, shields: SHIELD_START, activeCount: 0, todayDone: false, startedOn: null, shieldDays: [], flexDays: [], toNextShield: SHIELD_EVERY }
+  const base = { streak: 0, best: 0, shields: SHIELD_START, activeCount: 0, todayDone: false, startedOn: null, shieldDays: [], flexDays: [], restoredDays: [], toNextShield: SHIELD_EVERY }
   if (!past.length) return base
   let streak = 0, best = 0, shields = SHIELD_START, count = 0
-  let shieldDays = [], flexDays = []
+  let shieldDays = [], flexDays = [], restoredRun = []
   for (const d of daysBetween(past[0], today)) {
     if (active.has(d)) {
       streak++; count++
@@ -60,15 +66,17 @@ export function habitWalk({ activeDays, flexWeekday = null, today }) {
       // open: nothing decided yet
     } else if (flexWeekday != null && new Date(at(d)).getUTCDay() === flexWeekday) {
       flexDays.push(d)
+    } else if (restored.has(d) && streak > 0) {
+      restoredRun.push(d)
     } else if (shields > 0 && streak > 0) {
       shields--; shieldDays.push(d)
     } else {
-      streak = 0; shieldDays = []; flexDays = []
+      streak = 0; shieldDays = []; flexDays = []; restoredRun = []
     }
   }
   return {
     streak, best, shields, activeCount: count, todayDone: active.has(today), startedOn: past[0], shieldDays, flexDays,
-    toNextShield: shields >= SHIELD_MAX ? 0 : SHIELD_EVERY - (count % SHIELD_EVERY),
+    restoredDays: restoredRun, toNextShield: shields >= SHIELD_MAX ? 0 : SHIELD_EVERY - (count % SHIELD_EVERY),
   }
 }
 

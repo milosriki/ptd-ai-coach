@@ -8,19 +8,22 @@ import { MOBILE } from '../lib/mobile.js'
 import { memberFoodDay, logMemberMeal, deleteMemberMeal, restoreMemberMeal } from '../lib/api.js'
 import { thumbOf } from '../lib/meal-image.js'
 import {
-  FAT_CHIPS, WATER_GOAL_ML, WATER_STEP_ML, addWater, calorieBudget, caloriesView, dailyScore, draftFromMeal, fastingState, goalOf,
-  healthScore, hoursMinutes, macroView, makeRow, mealPayload, waterOn, weekStrip, weeklyBank, yesterdayUnused,
+  FAT_CHIPS, WATER_GOAL_ML, WATER_STEP_ML, addWater, calorieBudget, caloriesView, dailyScore, draftFromMeal, draftFromProduct, fastingState, goalOf,
+  hoursMinutes, macroView, makeRow, mealHealth, mealPayload, waterOn, weekStrip, weeklyBank, yesterdayUnused,
 } from '../lib/nutrition-studio.js'
 import { countEndedFast, countSavedMeal } from '../lib/ptd-badge-counts.js'
+import { foodDaysToRemember } from '../lib/ptd-habit.js'
+import { restoreAfterMeal } from '../lib/ptd-restore.js'
 import Icon from '../components/Icon.jsx'
 import { Button } from '../components/ui.jsx'
 import FoodRing from '../components/food/FoodRing.jsx'
 import CountUp from '../components/food/CountUp.jsx'
 import ConfirmMeal, { foodError, provenanceLabel } from '../components/food/ConfirmMeal.jsx'
-import { FastSheet, FridgeSheet, ManualSheet, QuickLogSheet, TargetsSheet, WordsSheet } from '../components/food/MealFlows.jsx'
+import { BarcodeLookup, FastSheet, FridgeSheet, ManualSheet, QuickLogSheet, TargetsSheet, WordsSheet } from '../components/food/MealFlows.jsx'
 import '../food-studio.css'
 
 const FLOWS = ['photo', 'voice', 'barcode', 'fridge']
+const BARCODE = /^\d{8,14}$/
 const chipLabel = id => (id === 'oil' ? t('+Oil +119') : id === 'butter' ? t('+Butter +102') : t('+Sauce +90'))
 const Drop = () => <svg className="fs-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.4c3.4 4.1 5.6 7.2 5.6 10.2a5.6 5.6 0 0 1-11.2 0c0-3 2.2-6.1 5.6-10.2Z" fill="currentColor" /></svg>
 const Leaf = () => <svg className="fs-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.4 18.6c0-8 5-13 15.2-13.2.2 9.8-4.6 15-12.4 15-.9 0-1.9-.6-2.8-1.8Zm0 0 8.2-7.4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
@@ -51,6 +54,7 @@ export default function FoodStudio() {
       if (user?.id && data.memberId && data.memberId !== user.id) throw new Error('member changed')
       setDay(data)
       setStatus(data.linked === false ? 'unlinked' : 'ready')
+      return data
     } catch {
       if (id === request.current) { setDay(null); setStatus('unavailable') }
     }
@@ -67,24 +71,49 @@ export default function FoodStudio() {
   // ---- the ways to log a meal ----
   // Every way in ends on the one confirm sheet, which hands back the meal as it was stored. A meal
   // scored 8 or higher counts towards the Clean precision badge, once (lib/ptd-badge-counts.js).
+  // The meal's day is a food day for the streak and the reminders (S.ptdFoodDays, the same list
+  // the Today room writes), so it counts at once, before the Today room next reads the log.
   const mealSaved = meal => {
-    useStore.getState().update(s => { const counted = countSavedMeal(s, meal); if (counted) Object.assign(s, counted) })
-    load()
+    const day = typeof meal?.logged_date === 'string' ? meal.logged_date : date
+    useStore.getState().update(s => {
+      const counted = countSavedMeal(s, meal); if (counted) Object.assign(s, counted)
+      const { fresh, next } = foodDaysToRemember(s, { [day]: { logged: true, kcal: Number(meal?.kcal) || 0 } })
+      if (fresh.length) s.ptdFoodDays = next
+    })
+    // The third meal of the day after a broken streak restores it (lib/ptd-restore.js).
+    load().then(data => {
+      const now = todayISO()
+      if (!data || day !== now) return
+      const restores = restoreAfterMeal(useStore.getState().S, data, now)
+      if (restores) useStore.getState().update(s => { s.ptdRestores = restores })
+    })
   }
   const confirm = (props) => openSheet(close => <ConfirmMeal {...props} date={date} close={close} onSaved={mealSaved} />)
   const fridge = file => openSheet(close => <FridgeSheet close={close} file={file} onDraft={(draft, again) => (draft ? confirm({ draft }) : fridge(again))} />)
   const words = () => openSheet(close => <WordsSheet close={close} onDraft={draft => confirm({ draft })} />)
   const manual = (barcode) => openSheet(close => <ManualSheet close={close} barcode={barcode} onDraft={draft => confirm({ draft })} />)
+  // A scanned code of 8 to 14 digits is looked up first: a known product opens on the confirm sheet
+  // to check and edit, anything else falls back to typing the numbers from the pack, as before.
+  const fromCode = value => {
+    const code = typeof value === 'string' ? value.trim() : ''
+    if (!BARCODE.test(code)) return manual(value)
+    openSheet(close => <BarcodeLookup close={close} code={code} onFound={product => confirm({ draft: draftFromProduct(product, code) })}
+      onMissing={why => {
+        if (why === 'not-found') toast(t('No product found for that code. Type the numbers from the pack.'))
+        else if (why === 'unavailable') toast(t('Barcode lookup is unavailable right now. Type the numbers from the pack.'))
+        manual(code)
+      }} />)
+  }
   const barcode = async () => {
     try {
       const scan = await import('../lib/scan.js')
       if (await scan.webScanner()) {
         const { default: CameraScan } = await import('../components/CameraScan.jsx')
-        openSheet(close => <CameraScan importPhoto onImportError={msg => toast(msg)} onCancel={() => { close(); manual() }} onFound={code => { close(); manual(code?.value) }} />)
+        openSheet(close => <CameraScan importPhoto onImportError={msg => toast(msg)} onCancel={() => { close(); manual() }} onFound={code => { close(); fromCode(code?.value) }} />)
         return
       }
       const code = await scan.scanCode()
-      manual(code?.value)
+      fromCode(code?.value)
     } catch {
       toast(t('Scanning is not available here. Type the meal instead.'))
       manual()
@@ -268,7 +297,7 @@ export default function FoodStudio() {
       <ul className="fs-feed">
         {meals.map(m => {
           const thumb = thumbOf(m.id)
-          const rated = m.items?.length ? healthScore(draftFromMeal(m).rows).score : null
+          const rated = m.items?.length ? mealHealth(draftFromMeal(m)).score : null
           return <li key={m.id} className="ptd-card fs-meal">
             <button type="button" className="fs-meal-main" onClick={() => openSheet(close => <MealDetail close={close} meal={m} />)}>
               {thumb ? <img src={thumb} alt="" /> : <span className="fs-meal-noimg"><Icon name="utensils" /></span>}

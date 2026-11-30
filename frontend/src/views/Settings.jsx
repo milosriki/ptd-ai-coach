@@ -66,8 +66,8 @@ import { APK_VARIANT, VARIANT_NAMES } from '../lib/apk-variant.js'
 import { BUILTIN_PX } from '../lib/anim-quality.js'
 import { getChannel, gymReminderBuilt } from '../lib/channel.js'
 import { forgetCoach } from '../lib/coach-api.js'
-import { ptdMember } from '../lib/ptd-member.js'
-import { resolveBrainUrl } from '../lib/ptd-mobile-auth.js'
+import { ptdMember, ptdCoachApp } from '../lib/ptd-member.js'
+import { resolveBrainUrl, openInAppBrowser, withIosAppFlag, PTD_PRIVACY_URL, PTD_TERMS_URL } from '../lib/ptd-mobile-auth.js'
 import { coachAvailable } from '../lib/coach.js'
 import { REST_MAX, REST_PAUSE_MIN, REST_PAUSE_MAX, fmtRest, fmtDuration } from '../lib/duration.js'
 import { starterPlanSheet, confirmSheet, importFromApp, importFromHevy, equipmentProfileSheet, plateInventorySheet, dumbbellInventorySheet, barDefaultsSheet, menuSheet } from '../sheets.jsx'
@@ -1325,8 +1325,17 @@ export default function Settings({ page = null, find = null, via = null, entryKe
         })}
       </Section>
       <Section title="PTD AI Coach" footer={t('Built on open-source foundations (AGPL v3) with MIT-licensed exercise media.')}>
+        {/* On the iPhone, app=ios: my.ptdcoach.ai then shows no sign-up, checkout or price (App Store 3.1.1). */}
         <Row icon="globe" iconTint="var(--acc)" title={member ? t('Technical support') : t('Website & support')} subtitle={member ? undefined : 'ptdcoach.ai'} accessory="chevron"
-          onClick={() => window.open(member ? resolveBrainUrl(config) + '/support' : 'https://ptdcoach.ai', '_blank', 'noopener')} />
+          onClick={() => (member
+            ? openInAppBrowser(MOBILE && platformNow() === 'ios' ? withIosAppFlag(resolveBrainUrl(config) + '/support') : resolveBrainUrl(config) + '/support').catch(() => {})
+            : window.open('https://ptdcoach.ai', '_blank', 'noopener'))} />
+        {ptdCoachApp(config) && <>
+          <Row icon="shield" iconTint="var(--green)" title={t('Privacy Policy')} accessory="chevron"
+            onClick={() => openInAppBrowser(PTD_PRIVACY_URL).catch(() => {})} />
+          <Row icon="note" iconTint="var(--grey)" title={t('Terms of Use')} accessory="chevron"
+            onClick={() => openInAppBrowser(PTD_TERMS_URL).catch(() => {})} />
+        </>}
       </Section>
       {/* "Add to Home screen": not inside the phone app, and not once it is installed. Safari's
           Share menu only on Apple (an iPad says Macintosh too); Windows and Linux get Chrome's

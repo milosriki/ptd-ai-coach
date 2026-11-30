@@ -255,7 +255,8 @@ describe('PTD Auth-First MobileOnboarding (iOS dual-door, Android sign-in-only) 
     expect(forgot).toBeTruthy()
     await clickAndFlush(forgot)
     await vi.waitFor(() => {
-      expect(openSpy).toHaveBeenCalledWith('https://my.ptdcoach.ai/reset-password', '_blank', 'noopener,noreferrer')
+      // app=ios: my.ptdcoach.ai shows no sign-up, checkout or price inside the iPhone app (3.1.1)
+      expect(openSpy).toHaveBeenCalledWith('https://my.ptdcoach.ai/reset-password?app=ios', '_blank', 'noopener,noreferrer')
     })
     openSpy.mockRestore()
 

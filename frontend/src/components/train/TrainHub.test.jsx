@@ -168,6 +168,35 @@ describe('TrainHub', () => {
     expect(JSON.stringify(mocks.S.routines)).toBe(before)
   })
 
+  it('shows the kit saved in onboarding on the card, for each of the three choices', () => {
+    for (const [equip, label] of [['gym', 'Full gym'], ['dumbbells', 'Dumbbells'], ['bodyweight', 'Bodyweight']]) {
+      mocks.S = fresh({ ptdEquip: equip })
+      draw()
+      expect(byText('.th-hpill', label)).toBeTruthy()
+      expect(byText('.th-chip', label).getAttribute('aria-pressed')).toBe('true')
+    }
+  })
+
+  // A Burst 20 member whose plan is three lifts of two sets: the estimate is honestly 13 minutes
+  // (session-builder estimateMinutes: work, rest between sets, 90 s to change over). The card
+  // names the tier beside the estimate so the 13 does not read as a mistake.
+  it('names the tier beside the estimated minutes, so a short Burst 20 plan does not read as a mistake', () => {
+    mocks.S = fresh({ ptdTier: 20, routines: [{ id: 'r1', name: 'Push day', emoji: 'figureStrength', ex: [slot(BENCH, 2, 5), slot(OHP, 2, 5), slot(LEGEXT, 2, 5)] }] })
+    draw()
+    expect(q('[data-testid="th-minutes"] strong').textContent).toBe('13')
+    expect(q('[data-testid="th-tierline"]').textContent).toBe('Burst 20 session, about 13 min')
+  })
+
+  it('after a Burst 20 adaptation the card names the tier and the estimate of the trimmed session', () => {
+    mocks.S = fresh({ routines: [{ id: 'r1', name: 'Push day', emoji: 'figureStrength', ex: [slot(BENCH, 5, 5), slot(OHP, 5, 5), slot(LEGEXT, 5, 5)] }] })
+    draw()
+    expect(q('[data-testid="th-tierline"]')).toBeNull()
+    tap(byText('.th-tier', 'Burst'))
+    expect(q('[data-testid="th-diff"]').textContent).toContain('about 13 min, was 31')
+    expect(q('[data-testid="th-tierline"]').textContent).toBe('Burst 20 session, about 13 min')
+    expect(mocks.S.ptdTier).toBeUndefined()
+  })
+
   it('applies a Sync plan request from Today once, and clears it', () => {
     mocks.S = fresh({ ptdTier: 45, ptdSyncAsk: { d: todayISO(), minutes: 20 } })
     draw()

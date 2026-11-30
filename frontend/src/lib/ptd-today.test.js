@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FLAVORS, READINESS, briefFor, dayPart, firstMission, flavorOf, nextFlavor, readinessOf, readinessPercent, ringsFor } from './ptd-today.js'
+import { FLAVORS, READINESS, STAGES, briefFor, comebackFor, dayPart, firstMission, flavorOf, nextFlavor, quietDays, readinessOf, readinessPercent, ringsFor, stageFor, stagesSeenAfter } from './ptd-today.js'
 
 describe('the three atmospheres', () => {
   it('teal is the dark theme, the other two the member\'s pick by day', () => {
@@ -125,5 +125,86 @@ describe('the day-1 mission', () => {
   it('reads a missing or broken count as none', () => {
     expect(firstMission()).toMatchObject({ show: true, start: true })
     expect(firstMission({ workouts: undefined, mealDays: NaN, started: null })).toMatchObject({ show: true, start: true })
+  })
+})
+
+describe('the quiet days', () => {
+  it('counts the full days since the last active day before today', () => {
+    expect(quietDays(['2026-11-20', '2026-11-26'], '2026-11-30')).toBe(3)
+    expect(quietDays(['2026-11-27'], '2026-11-30')).toBe(2)
+    expect(quietDays(['2026-11-29'], '2026-11-30')).toBe(0)
+    expect(quietDays(new Set(['2026-11-01']), '2026-11-30')).toBe(28)
+  })
+  it('is null for a member never active before today; today and later days do not count', () => {
+    expect(quietDays([], '2026-11-30')).toBeNull()
+    expect(quietDays(undefined, '2026-11-30')).toBeNull()
+    expect(quietDays(['2026-11-30', '2026-12-04'], '2026-11-30')).toBeNull()
+    expect(quietDays(['2026-11-26', '2026-11-30'], '2026-11-30')).toBe(3)
+    expect(quietDays(['junk', 42, '2026-11-26'], '2026-11-30')).toBe(3)
+  })
+})
+
+describe('the comeback card', () => {
+  it('shows after three or more quiet days for a member who was active before', () => {
+    expect(comebackFor({ activeDays: ['2026-11-26'], today: '2026-11-30' })).toEqual({ show: true, quiet: 3 })
+    expect(comebackFor({ activeDays: ['2026-10-02'], today: '2026-11-30' }).show).toBe(true)
+  })
+  it('not after two quiet days, nor for a member never active', () => {
+    expect(comebackFor({ activeDays: ['2026-11-27'], today: '2026-11-30' }).show).toBe(false)
+    expect(comebackFor({ activeDays: [], today: '2026-11-30' })).toEqual({ show: false, quiet: null })
+  })
+  it('goes away once a meal or a workout is logged today', () => {
+    expect(comebackFor({ activeDays: ['2026-11-20', '2026-11-30'], today: '2026-11-30' }).show).toBe(false)
+  })
+  it('goes away for the day it is dismissed, and only that day', () => {
+    expect(comebackFor({ activeDays: ['2026-11-20'], today: '2026-11-30', dismissed: '2026-11-30' }).show).toBe(false)
+    expect(comebackFor({ activeDays: ['2026-11-20'], today: '2026-11-30', dismissed: '2026-11-29' }).show).toBe(true)
+  })
+})
+
+describe('one new thing per stage', () => {
+  const at = (y, m, d) => new Date(y, m - 1, d, 9, 30).getTime()
+  const stage = args => stageFor({ today: '2026-11-30', ...args })?.day ?? null
+
+  it('the stages are days 7, 14, 30 and 66, each with its line and its room', () => {
+    expect(STAGES.map(s => s.day)).toEqual([7, 14, 30, 66])
+    expect(STAGES.map(s => s.to)).toEqual(['/stats', '/food', '/progress-photos', '/stats'])
+    expect(STAGES[0].text).toBe('Your first week is in. Your week in review is ready.')
+    expect(STAGES[1].text).toBe('Two weeks. Try the fasting timer or a fridge photo.')
+    expect(STAGES[2].text).toBe('One month. Compare your progress photos.')
+    expect(STAGES[3].text).toBe('66 days. This is a habit now.')
+    for (const s of STAGES) expect(s.text).not.toMatch(/[—–]/)
+  })
+
+  it('counts the days from the commitment', () => {
+    expect(stage({ commitAt: at(2026, 11, 24) })).toBeNull()
+    expect(stage({ commitAt: at(2026, 11, 23) })).toBe(7)
+    expect(stage({ commitAt: at(2026, 11, 16) })).toBe(14)
+    expect(stage({ commitAt: at(2026, 10, 31) })).toBe(30)
+    expect(stage({ commitAt: at(2026, 9, 25) })).toBe(66)
+    expect(stageFor({ commitAt: at(2026, 11, 20), today: '2026-11-30' })).toMatchObject({ day: 7, since: 10, to: '/stats' })
+  })
+
+  it('falls back to the first active day when there is no commitment', () => {
+    expect(stage({ activeDays: ['2026-11-23', '2026-11-28'] })).toBe(7)
+    expect(stage({ commitAt: 'now', activeDays: ['2026-11-16'] })).toBe(14)
+    expect(stage({ activeDays: ['2026-12-20'] })).toBeNull()
+    expect(stage({})).toBeNull()
+  })
+
+  it('shows each one once: a stage already seen is not shown again', () => {
+    expect(stage({ commitAt: at(2026, 11, 23), seen: [7] })).toBeNull()
+    expect(stage({ commitAt: at(2026, 11, 16), seen: [7] })).toBe(14)
+  })
+
+  it('a missed stage shows the latest one only', () => {
+    expect(stage({ commitAt: at(2026, 10, 31) })).toBe(30)
+    expect(stage({ commitAt: at(2026, 10, 31), seen: [30] })).toBeNull()
+  })
+
+  it('once one is seen, the ones before it count as seen too', () => {
+    expect(stagesSeenAfter([], 30)).toEqual([7, 14, 30])
+    expect(stagesSeenAfter([66, 'x', 7], 14)).toEqual([7, 14, 66])
+    expect(stagesSeenAfter(undefined, 7)).toEqual([7])
   })
 })

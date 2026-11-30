@@ -80,13 +80,13 @@ export function ReminderPick({ mode, onMode, times, onTime }) {
           </button>
         ) })}
       </div>
+      {slots.length > 0 && <div className="ob-note">{t('We will ask your phone for permission to send these.')}</div>}
       {slots.length > 0 && <div className="ob2-times">
         {slots.map(k => <label key={k} className="ob2-time">
           <span>{MEAL_TEXT[k]()}</span>
           <input type="time" className="field" value={times[k] || ''} onChange={e => onTime(k, e.target.value)} />
         </label>)}
       </div>}
-      {slots.length > 0 && <div className="ob-note">{t('Your phone will ask to allow notifications. Tap Allow to get your reminders.')}</div>}
     </div>
   </>
 }

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { recapPeriod, recapOf, recapDue, foodWeekOf } from './recap.js'
+import { recapPeriod, recapOf, recapDue, foodWeekOf, foodLineOf } from './recap.js'
 
 const BENCH = '0025'
 const wk = (d, n = 3, prs = []) => ({ id: 'w' + d, d, start: new Date(d + 'T10:00:00').getTime(), end: new Date(d + 'T11:00:00').getTime(), prs, entries: [{ id: BENCH, target: { mode: 'reps' }, sets: Array.from({ length: n }, () => ({ w: 100, r: 5, done: true })) }] })
@@ -45,5 +45,23 @@ describe('the food week', () => {
   })
   test('a day without a protein target cannot meet one', () => {
     expect(foodWeekOf([{ date: '2026-10-21', kcal: 1500, protein: 300, logged: true }], period)).toEqual({ logged: 1, proteinDays: 0, avgKcal: 1500 })
+  })
+})
+
+// The food week's one line on the shared picture (lib/recap-card.js): static words with the
+// numbers placed in, "of 7 days" so that one day reads as well as five without a plural key.
+describe('the food line for the picture', () => {
+  const period = { kind: 'week', from: '2026-10-19', to: '2026-10-25', key: 'w:2026-10-19' }
+  test('the days logged out of the week, and the days at the protein goal', () => {
+    expect(foodLineOf({ logged: 5, proteinDays: 4, avgKcal: 2000 }, period)).toBe('Food: 5 of 7 days logged, 4 at the protein goal')
+    expect(foodLineOf({ logged: 1, proteinDays: 0, avgKcal: 1800 }, period)).toBe('Food: 1 of 7 days logged, 0 at the protein goal')
+  })
+  test('the translator and the number format are the caller\'s', () => {
+    const t = (s, ...a) => '<' + a.reduce((v, x, i) => v.replace('{' + i + '}', x), s) + '>'
+    expect(foodLineOf({ logged: 5, proteinDays: 4 }, period, { t, num: n => '#' + n })).toBe('<Food: #5 of #7 days logged, #4 at the protein goal>')
+  })
+  test('no food week, no line', () => {
+    expect(foodLineOf(null, period)).toBe(null)
+    expect(foodLineOf(undefined, period)).toBe(null)
   })
 })

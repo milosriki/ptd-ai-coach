@@ -67,6 +67,7 @@ const fresh = () => ({
 })
 
 beforeEach(() => {
+  sessionStorage.clear()
   mocks.S = fresh()
   mocks.user = { uid: 'u1', name: 'Ana' }
   mocks.config = { coach: { enabled: true } }
@@ -776,6 +777,50 @@ describe('the twelve-screen member onboarding', () => {
     expect(all('.ob-dot')).toHaveLength(0)
   })
 
+  // Seen once on a real backend: the first server pull, about five seconds after a first load,
+  // landed while a brand new member was on the coach screen, and Continue went back to welcome.
+  it('a first pull replacing the whole state under the coach screen never moves the member backwards', () => {
+    mount(); go('coach')
+    tap('.ob2-face', 'Coach Marcus')
+    // What a first pull adopts for a brand new account: the server's copy, a new object with none
+    // of this device's answers (no ptdCoach, no consent, no draft), and fresh user and config objects.
+    mocks.S = { ...fresh(), _ts: Date.now() }
+    mocks.user = { ...mocks.user }
+    mocks.config = { ...mocks.config, ptd: { ...mocks.config.ptd } }
+    mount()
+    expect(at()).toBe('coach')
+    cont()
+    expect(at()).toBe('consent')
+    expect(mocks.S.ptdCoach).toBe('marcus')
+  })
+
+  // Seen once on a real backend: a few seconds after the first load the app mounted the intake
+  // again (a new component, not a new state), and a member on the coach screen was put back on
+  // the welcome. The welcome, coach and consent screens save no draft, so the session remembers
+  // where the member is and a fresh mount in the same session resumes there.
+  it('a fresh mount in the same session resumes the welcome screens where the member was', () => {
+    sessionStorage.clear()
+    mount(); go('coach')
+    tap('.ob2-face', 'Coach Marcus')
+    act(() => root.unmount()); root = createRoot(host)
+    mount()
+    expect(at()).toBe('coach')
+    cont()
+    expect(at()).toBe('consent')
+    act(() => root.unmount()); root = createRoot(host)
+    mount()
+    expect(at()).toBe('consent')
+  })
+
+  it('a new session starts at the welcome again', () => {
+    sessionStorage.clear()
+    mount(); go('coach')
+    act(() => root.unmount()); root = createRoot(host)
+    sessionStorage.clear()
+    mount()
+    expect(at()).toBe('welcome')
+  })
+
   it('screen 2 picks one of four coaches, by face, by key or by the orb, and the screen takes their colours', () => {
     mount(); go('coach')
     const root2 = host.querySelector('[data-intake-step]')
@@ -955,6 +1000,22 @@ describe('the twelve-screen member onboarding', () => {
     expect(rows['Meal reminders']).toBe('A reminder for each meal · Breakfast 07:30 · Dinner 19:45')
     expect(rows.Diet).toBe('Not set')
     tap('.intake-review-row button', 'Edit')
+  })
+
+  it('says under the choices that the phone will be asked, only once a reminder is chosen', () => {
+    mount(); go('reminders')
+    const line = 'We will ask your phone for permission to send these.'
+    const note = () => all('.ob-note').find(n => n.textContent === line) || null
+    expect(note()).toBe(null)
+    tap('[role="radio"]', 'A reminder for each meal')
+    expect(note()).toBeTruthy()
+    // Directly under the choices, before the times.
+    expect(note().previousElementSibling.getAttribute('role')).toBe('radiogroup')
+    expect(host.textContent).not.toContain('Tap Allow')
+    tap('[role="radio"]', 'One reminder a day')
+    expect(note()).toBeTruthy()
+    tap('[role="radio"]', 'No reminders')
+    expect(note()).toBe(null)
   })
 
   it('one reminder a day asks for one time; no reminders asks for none', () => {
@@ -1158,6 +1219,49 @@ describe('the twelve-screen member onboarding', () => {
     cont()
     expect(at()).toBe('review')
     expect(host.querySelector('.intake-review').textContent).toContain('60 min')
+  })
+
+  it('a member who already has a plan and opens the intake again lands on the review with their saved answers', async () => {
+    const answers = { goal: 'strength', experience: 'new', daysPerWeek: 3, preferredDays: [1, 3, 5], sessionMin: 30, equipment: ['dumbbell', 'body weight'], limitations: '', likes: '', dislikes: '', notes: 'Walk uphill' }
+    mocks.S.coach = { consent: { agreedAt: '2026-09-01T00:00:00Z', version: CONSENT_VERSION }, profile: answers }
+    vi.mocked(coachStatus).mockResolvedValue({ pending: null, job: null })
+    mount()
+    expect(at()).toBe('review')
+    const review = host.querySelector('.intake-review').textContent
+    expect(review).toContain('Get stronger')
+    expect(review).toContain('Walk uphill')
+    expect(review).toContain('30 min')
+    cont(); await settle()
+    // Asked first whether a plan is already on its way, as for any answers already sent.
+    expect(coachStatus).toHaveBeenCalled()
+    expect(requestPlan).toHaveBeenCalledTimes(1)
+    // They have seen the five screens after the request: straight to the Coach.
+    expect(at()).not.toBe('calibrate')
+    expect(mocks.nav).toHaveBeenCalledWith('/coach', { replace: true })
+  })
+
+  it('an onboarded member whose plan is already being built does not ask for a second one', async () => {
+    const answers = { goal: 'strength', experience: 'new', daysPerWeek: 3, preferredDays: [1, 3, 5], sessionMin: 45, equipment: [] }
+    mocks.S.coach = { consent: { agreedAt: '2026-09-01T00:00:00Z', version: CONSENT_VERSION }, profile: answers }
+    vi.mocked(coachStatus).mockResolvedValue({ job: { kind: 'create' } })
+    mount()
+    expect(at()).toBe('review')
+    cont(); await settle()
+    expect(requestPlan).not.toHaveBeenCalled()
+    expect(mocks.nav).toHaveBeenCalledWith('/coach', { replace: true })
+  })
+
+  it('the review names the equipment preset the member chose; a full gym is not "Not set"', () => {
+    mount(); go('equip')
+    const row = () => all('.intake-review-row').find(r => r.querySelector('dt').textContent === 'Equipment').querySelector('dd').textContent
+    tap('.ob-choice', 'Full gym')
+    go('review')
+    expect(row()).toBe('Full gym')
+    act(() => host.querySelector('[aria-label="Edit · Equipment"]').click())
+    tap('.ob-choice', 'Dumbbells')
+    cont()
+    expect(at()).toBe('review')
+    expect(row()).toBe('Dumbbells')
   })
 
   it('a plan already asked for goes straight to the Coach, without the five screens again', async () => {

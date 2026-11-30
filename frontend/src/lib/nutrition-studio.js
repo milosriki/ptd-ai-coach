@@ -136,6 +136,20 @@ export function draftFromMeal(meal) {
   return draftFromAnalyzed({ title: meal.title, kcal: meal.kcal, protein_g: meal.protein_g, carbs_g: meal.carbs_g, fat_g: meal.fat_g, fibre_g: meal.fibre_g, items: meal.items }, meal.source || 'manual')
 }
 
+/**
+ * A packaged product found by its barcode, as a draft for the confirm sheet: one row for the
+ * label's serving, in grams (or ml) when the label gives a figure so the portion can be stepped,
+ * one serving otherwise. The member checks and edits it before anything is stored.
+ */
+export function draftFromProduct(p, code) {
+  const name = String(p?.name || '').trim().slice(0, 140) || String(code || '')
+  const serving = String(p?.serving || '').trim().slice(0, 40)
+  const grams = pos(p?.serving_g)
+  const row = makeRow({ name: serving ? `${name} (${serving})` : name, unit: grams ? 'g' : 'serving', qty: grams || 1, baseQty: grams || 1,
+    kcal: p?.kcal, protein_g: p?.protein_g, carbs_g: p?.carbs_g, fat_g: p?.fat_g, fibre_g: p?.fibre_g })
+  return { title: name, source: 'barcode', barcode: String(p?.barcode || code || ''), rows: [row], coachTip: '', labelBetter: false }
+}
+
 /** What is sent to store a draft: its totals (the sum of the rows) and the rows as they stand. */
 export function mealPayload(draft, { date, slot } = {}) {
   const rows = draft.rows.filter(r => r.qty > 0)
@@ -225,6 +239,12 @@ export function healthScore(rows, { packaged = false } = {}) {
     totals: t,
   }
 }
+
+/** Whether a meal's numbers came off a pack: a barcode, a nutrition label, or a photo reading that said so. */
+export const isPackaged = draft => ['barcode', 'label'].includes(provenanceOf(draft?.source)) || draft?.labelBetter === true
+
+/** The one health score for a meal: a draft on the confirm sheet, or a stored meal in the day's feed (draftFromMeal). */
+export const mealHealth = draft => healthScore(draft?.rows || [], { packaged: isPackaged(draft) })
 
 // ---------------------------------------------------------------- the daily score --
 // How the day's energy splits across protein, carbs and fat against the split of the targets. It
@@ -528,7 +548,7 @@ export function recipesFor(found) {
 export function provenanceOf(source) {
   if (source === 'photo_ai') return 'photo'
   if (source === 'barcode') return 'barcode'
-  if (source === 'label') return 'label'
+  if (source === 'label' || source === 'label_ocr') return 'label'
   if (source === 'voice') return 'voice'
   if (source === 'recipe') return 'recipe'
   if (source === 'staple' || source === 'search') return 'staple'

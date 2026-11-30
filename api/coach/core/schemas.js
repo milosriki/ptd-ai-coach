@@ -194,4 +194,11 @@ export const ADAPT_SCHEMA = {
   required: ['coach_contract']
 };
 
-export const SCHEMAS = { review: REVIEW_SCHEMA, create: CREATE_SCHEMA, refine: CREATE_SCHEMA, debrief: DEBRIEF_SCHEMA, ask: ASK_SCHEMA, adapt: ADAPT_SCHEMA };
+// The Today brief (core/brief.js): one or two short sentences, nothing else.
+export const BRIEF_SCHEMA = {
+  type: 'object',
+  properties: { coach_contract: INT, lines: { type: 'array', maxItems: 2, items: STR } },
+  required: ['coach_contract', 'lines']
+};
+
+export const SCHEMAS = { review: REVIEW_SCHEMA, create: CREATE_SCHEMA, refine: CREATE_SCHEMA, debrief: DEBRIEF_SCHEMA, ask: ASK_SCHEMA, adapt: ADAPT_SCHEMA, brief: BRIEF_SCHEMA };

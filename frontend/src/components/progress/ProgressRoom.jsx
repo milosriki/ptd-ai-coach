@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { useStore } from '../../store/useStore.js'
 import { t, tn } from '../../lib/i18n.js'
 import { todayISO } from '../../lib/format.js'
@@ -7,19 +8,26 @@ import { useMemberFuel } from '../../lib/use-member-fuel.js'
 import { memberFoodDay, setMemberTargets } from '../../lib/api.js'
 import { streakInfo } from '../../lib/streak.js'
 import { HABIT_DAYS, automaticity, badgesFor, gridActiveDays, habitDays, habitWalk, heatGrid, newBadges } from '../../lib/ptd-habit.js'
+import { restoreState, restoredDaysOf, restoresOf, shieldCover, todayMealCount, withRestore } from '../../lib/ptd-restore.js'
+import { milestoneDue, seenAfter } from '../../lib/ptd-milestones.js'
+import { firstName } from '../../lib/ptd-progress-card.js'
 import { adaptedWorkoutCount } from '../../lib/quick-adapt.js'
 import { SET_SPARKS } from '../../lib/particles.js'
 import { Segmented } from '../ui.jsx'
 import Icon from '../Icon.jsx'
 import ParticleBurst from '../ParticleBurst.jsx'
 import CheckInCard from './CheckInCard.jsx'
+import { RestoreCard, ShieldUsedCard } from './StreakNotice.jsx'
+import { milestoneSheet, shareProgress } from './MilestoneSheet.jsx'
 import Ring from '../today/Ring.jsx'
 import '../../progress-room.css'
 
 // Room 4, Progress, for members: the day streak with its shields and the flex day, the 12-week
 // grid with the 66-day habit figure, and the twelve badges. Stats (views/Stats.jsx) renders it
 // under its header. All of it is read back from what was logged (lib/ptd-habit.js); a day with
-// no data is an empty square.
+// no data is an empty square. Above it, the day after something happened to the streak: a shield
+// used, or a streak to restore with three meals today (lib/ptd-restore.js). A streak milestone is
+// shown once as a sheet to share (lib/ptd-milestones.js), and an unlocked badge can be shared.
 const BADGE_ICON = {
   'first-spark': 'flame', 'speed-logger': 'camera', hydration: 'snowflake', 'hotel-warrior': 'dumbbell', 'clean-precision': 'target',
   'locked-in': 'shield', 'private-baseline': 'person', 'iron-consistency': 'barbell', 'younger-engine': 'heart',
@@ -32,6 +40,7 @@ export default function ProgressRoom() {
   const user = useStore(s => s.user)
   const config = useStore(s => s.config)
   const update = useStore(s => s.update)
+  const nav = useNavigate()
   const member = ptdMember(config, user)
   const [fuel] = useMemberFuel(member ? user.id : null)
   const today = todayISO()
@@ -53,7 +62,9 @@ export default function ProgressRoom() {
 
   const view = useMemo(() => {
     const { days, activeDays } = habitDays(S, fuel?.days)
-    const habit = habitWalk({ activeDays, flexWeekday: flex, today })
+    const habit = habitWalk({ activeDays, flexWeekday: flex, restoredDays: restoredDaysOf(S), today })
+    // Today's meals come from the food day loaded above (memberFoodDay); null while it is not known.
+    const restore = restoreState({ activeDays, flexWeekday: flex, restores: restoresOf(S), declined: S.ptdRestoreDeclined, today, mealsToday: todayMealCount(foodDay, today) })
     const grid = heatGrid({ days, shieldDays: habit.shieldDays, today })
     const active = gridActiveDays(grid)
     const water = Object.values(S.ptdWater && typeof S.ptdWater === 'object' ? S.ptdWater : {}).map(Number).filter(Number.isFinite)
@@ -67,9 +78,31 @@ export default function ProgressRoom() {
       streakWeeks: streakInfo(S, today).best,
       fastsDone: Number.isFinite(S.ptdFastsDone) ? S.ptdFastsDone : undefined,
     }
-    return { habit, grid, active, pct: automaticity(active), stats }
-  }, [S, fuel, flex, today])
-  const { habit, grid, active, pct, stats } = view
+    return { habit, grid, active, pct: automaticity(active), stats, restore }
+  }, [S, fuel, flex, today, foodDay])
+  const { habit, grid, active, pct, stats, restore } = view
+  const cover = restore.kind === 'none' ? shieldCover(habit, today) : null
+  const name = firstName(user?.name)
+
+  // The third meal of the day after the break completes the restore: saved once, read back above.
+  const restoring = useRef('')
+  useEffect(() => {
+    if (!member || restore.kind !== 'offer' || !restore.ready || restoring.current === restore.day) return
+    restoring.current = restore.day
+    update(s => { s.ptdRestores = withRestore(restoresOf(s), restore.day, today) })
+  }, [member, restore.kind, restore.ready, restore.day, today]) // eslint-disable-line react-hooks/exhaustive-deps
+  const declineRestore = () => update(s => { s.ptdRestoreDeclined = restore.day })
+
+  // A milestone reached is shown once and remembered as soon as it is shown.
+  const due = member ? milestoneDue({ streak: habit.streak, habitDays: active, seen: S.ptdMilestonesSeen }) : null
+  const shownMilestone = useRef('')
+  useEffect(() => {
+    if (!due || shownMilestone.current === due.id) return
+    shownMilestone.current = due.id
+    update(s => { s.ptdMilestonesSeen = seenAfter(s.ptdMilestonesSeen, due.covers) })
+    milestoneSheet({ milestone: due, streak: habit.streak, name })
+  }, [due?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  const shareBadge = b => shareProgress({ name, title: t(b.title), sub: t(b.sub) }, { title: t('Share your badge'), file: `ptd-badge-${b.id}.png` })
 
   // A badge reached since the last look is celebrated once, then remembered.
   const badges = badgesFor(stats)
@@ -92,6 +125,8 @@ export default function ProgressRoom() {
 
   return (
     <div className="progress-room">
+      {restore.kind !== 'none' && <RestoreCard restore={restore} onRestore={() => nav('/food?log=photo')} onDecline={declineRestore} />}
+      {cover && <ShieldUsedCard cover={cover} />}
       <section className="ptd-card progress-streak">
         <div className="progress-streak-top">
           <div>
@@ -143,16 +178,26 @@ export default function ProgressRoom() {
         <div className="progress-eye">{t('BADGES')}</div>
         <div className="progress-big sm">{t('{0} of {1} unlocked', String(badges.filter(b => b.unlocked).length), String(badges.length))}</div>
         <ul className="progress-badge-list">
-          {badges.map(b => (
-            <li key={b.id} className={'progress-badge' + (b.unlocked ? ' on' : '') + (freshSet.has(b.id) ? ' fresh' : '')}>
+          {badges.map(b => {
+            const inner = <>
               <span className="progress-badge-i"><Icon name={b.unlocked ? BADGE_ICON[b.id] : 'lock'} /></span>
               <span className="progress-badge-x">
                 <span className="progress-badge-t">{t(b.title)}</span>
                 <span className="progress-badge-s">{t(b.sub)}</span>
               </span>
-              <span className="sr-only">{b.unlocked ? t('Unlocked') : t('Locked')}</span>
-            </li>
-          ))}
+            </>
+            return (
+              <li key={b.id} className={'progress-badge' + (b.unlocked ? ' on' : '') + (freshSet.has(b.id) ? ' fresh' : '')}>
+                {/* An unlocked badge is a button: tap it to share it as a picture. */}
+                {b.unlocked
+                  ? <button type="button" className="progress-badge-btn" aria-label={t('Share {0}', t(b.title))} onClick={() => shareBadge(b)}>
+                    {inner}
+                    <span className="progress-badge-share" aria-hidden="true"><Icon name="share" /></span>
+                  </button>
+                  : <>{inner}<span className="sr-only">{t('Locked')}</span></>}
+              </li>
+            )
+          })}
         </ul>
       </section>
     </div>

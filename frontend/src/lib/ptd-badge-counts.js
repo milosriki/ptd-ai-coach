@@ -10,7 +10,7 @@
 //     handed in twice, or removed and brought back, is still one meal;
 //   - a fast by its start: once it is ended the profile holds no running fast, so there is
 //     nothing left to count a second time.
-import { draftFromMeal, fastingState, healthScore } from './nutrition-studio.js'
+import { draftFromMeal, fastingState, mealHealth } from './nutrition-studio.js'
 
 /** The score a meal needs to count towards Clean precision. */
 export const HIGH_SCORE = 8
@@ -23,7 +23,7 @@ const countOf = n => (Number.isFinite(n) && n > 0 ? Math.floor(n) : 0)
  */
 export function savedMealScore(meal) {
   if (!meal || !Array.isArray(meal.items) || !meal.items.length) return null
-  return healthScore(draftFromMeal(meal).rows).score
+  return mealHealth(draftFromMeal(meal)).score
 }
 
 /**

@@ -19,6 +19,9 @@ import { startWarmup } from './coach/warmup.js';
 import { dayReminderPush, mealReminderPush, nudgePush, restTimerPush, testPush } from './push-messages.js';
 import { mealPlan, localNow as mealNow, openSlots as mealSlotsOpen, mealRemindersDue, noteSent as mealNoteSent } from './meal-reminder.js';
 import { reminderOf as checkinReminderOf, dueKeys as checkinDueKeys, dueKind as checkinDueKind, checkinPush } from './checkin-reminder.js';
+import { pushDay, takePushes } from './push-cap.js';
+import { comebackWindowOpen, comebackDue, noteComeback } from './comeback.js';
+import { comebackPush } from './push-messages.js';
 import { verifyError, isMisconfigured, originHint } from './verify-error.js';
 import {
   hashPassword, verifyPassword, needsRehash, passwordProblem, passwordLength, nameKey, BusyError,
@@ -440,7 +443,8 @@ function userNow(tz) {
     const parts = new Intl.DateTimeFormat('en-CA', {
       timeZone: tz, hour12: false,
       year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit'
-    }).formatToParts(new Date());
+      // read through Date.now(), as the other ticks do, so the tests' clock moves it too
+    }).formatToParts(new Date(Date.now()));
     const g = t => parts.find(p => p.type === t)?.value;
     const date = `${g('year')}-${g('month')}-${g('day')}`;
     // Weekday is derived from the zone's own date, not the server's — a Sunday-evening review
@@ -597,10 +601,23 @@ function nudgeTick(user, S, now) {
   if (!rid) return;
   const routine = (S.routines || []).find(r => r?.id === rid);
   if (integrations.remoteNudges && !integrations.queueMissedWorkout(user.id, now.date)) return;
-  console.log('nudge firing', user.id, rid);
   user.lastNudge = now.date;
+  const send = capPushes(user, mealPlan(S).tz, ['nudge']).length > 0;
   saveDb();
+  if (!send) return;
+  console.log('nudge firing', user.id, rid);
   sendPush(user.id, { ...nudgePush(S.lang, toneOf(S.reminder), routine, now.date), url: '#/coach' });
+}
+// The daily cap (push-cap.js): of `kinds` owed to `user` now, the ones that may still go out today
+// on the member's clock (`tz`, the zone mealPlan reads: the same day for every tick). The room is
+// spent on `user.pushDay` here, and the caller writes db.json with its own mark before the send,
+// so a restart cannot hand it out twice. What the cap holds back is skipped, not kept: the
+// caller still writes its mark, and the push does not come later.
+function capPushes(user, tz, kinds) {
+  const { send, skip, rec } = takePushes(user.pushDay, pushDay(Date.now(), tz), kinds);
+  if (send.length) user.pushDay = rec;
+  if (skip.length) console.log('push cap reached', user.id, skip.join(','));
+  return send;
 }
 // What the tick needs to know before it reads a whole state: the reminder settings and whether
 // the Coach was agreed to, kept per user against the state file's mtime and size. The state cache
@@ -627,6 +644,7 @@ function stateSummary(uid) {
     chkSettled: '',   // a local date the check-in reminder was found to owe nothing on
     meal: mealPlan(S),   // the meal reminders (meal-reminder.js): the member's times, the evening save's, a zone
     mealSettled: '',   // a local date the evening save was found not to be owed on
+    comebackSettled: '',   // a local date the comeback note (comeback.js) was found not to be owed on
   };
   stateSummaries.set(uid, sum);
   return sum;
@@ -643,9 +661,11 @@ function checkinTick(user, sum) {
   const S = readStateCached(user.id);
   const kind = checkinDueKind(checkinDueKeys(S, now.date));
   if (!kind) { sum.chkSettled = now.date; return; }
-  console.log('checkin reminder firing', user.id, kind);
   user.lastCheckin = now.date;
+  const send = capPushes(user, sum.meal?.tz, ['checkin']).length > 0;
   saveDb();
+  if (!send) return;
+  console.log('checkin reminder firing', user.id, kind);
   sendPush(user.id, checkinPush(S?.lang, kind));
 }
 // The meal reminders and the evening streak save (meal-reminder.js): each meal at the time the
@@ -653,19 +673,47 @@ function checkinTick(user, sum) {
 // logged that day. The same catch-up window as the reminders above. What went out is kept per
 // date in `user.lastMeal` ({ d, k }) and written before the send, so a restart inside a window
 // cannot send one twice. Its own switch (S.ptdReminderMode): the workout reminder can be off.
-function mealTick(user, sum) {
+// The tick asks twice (`part`): 'meals' early, 'evening' for the evening save after the workout
+// reminder, so that the daily cap (push-cap.js) goes to the reminders the member set first. A
+// meal or evening save the cap holds back is noted as done all the same: skipped, not sent later.
+function mealTick(user, sum, part = 'meals') {
   const t = Date.now(), now = mealNow(t, sum.meal.tz);
-  if (!now || sum.mealSettled === now.date || !mealSlotsOpen(sum.meal, now, user.lastMeal, REMINDER_WINDOW_MIN).length) return;
+  if (!now || sum.mealSettled === now.date) return;
+  const evening = part === 'evening';
+  if (!mealSlotsOpen(sum.meal, now, user.lastMeal, REMINDER_WINDOW_MIN).some(k => (k === 'evening') === evening)) return;
   const S = readStateCached(user.id);
   const due = mealRemindersDue(S, t, sum.meal.tz, user.lastMeal, { windowMin: REMINDER_WINDOW_MIN });
-  const keys = [...due.meals, ...(due.evening ? ['evening'] : [])];
+  const keys = evening ? (due.evening ? ['evening'] : []) : due.meals;
   // Open and not owed is the evening save on a day with something logged (or the flex day), and
   // it is the day's last slot: nothing more can come due until the file or the date changes.
-  if (!keys.length) { sum.mealSettled = now.date; return; }
-  console.log('meal reminder firing', user.id, keys.join(','));
+  if (!keys.length) { if (evening) sum.mealSettled = now.date; return; }
   user.lastMeal = mealNoteSent(user.lastMeal, due.date, keys);
+  const send = capPushes(user, sum.meal.tz, keys);
   saveDb();
-  for (const k of keys) sendPush(user.id, { ...mealReminderPush(S?.lang, k, { name: S?.ptdName ?? user.name, day: due.day }), url: '#/food' });
+  if (!send.length) return;
+  console.log('meal reminder firing', user.id, send.join(','));
+  for (const k of send) sendPush(user.id, { ...mealReminderPush(S?.lang, k, { name: S?.ptdName ?? user.name, day: due.day }), url: '#/food' });
+}
+// The comeback note (comeback.js): one push after three full quiet days on the member's clock, in
+// the daytime, once per quiet spell. It reads the zone the meal reminders read (mealPlan); with
+// none, nothing goes out. The spell it covered is kept in `user.comeback` and written before the
+// send, so a restart cannot send it twice. It counts toward the daily cap, and a note the cap
+// holds back is that spell's note all the same: it does not come a day later.
+function comebackTick(user, sum) {
+  const tz = sum.meal?.tz;
+  if (!tz) return;
+  const t = Date.now(), now = mealNow(t, tz);
+  if (!now || sum.comebackSettled === now.date || !comebackWindowOpen(now.hhmm)) return;
+  const S = readStateCached(user.id);
+  const due = comebackDue(S, t, tz, user.comeback);
+  // Not owed holds for the day: it changes only with the file (a new summary) or the date.
+  if (!due) { sum.comebackSettled = now.date; return; }
+  user.comeback = noteComeback(due.date, due.spell);
+  const send = capPushes(user, tz, ['comeback']).length > 0;
+  saveDb();
+  if (!send) return;
+  console.log('comeback note firing', user.id, due.spell);
+  sendPush(user.id, { ...comebackPush(S?.lang, { name: S?.ptdName ?? user.name }), url: '#/' });
 }
 // "Your year in openGym" (wrapped.js): once per user and year, on Dec 1 from 18:00 server time.
 // The year it went out for is written to db.json before the send, so a crash after it, a restart
@@ -676,6 +724,39 @@ function wrappedTick(user, sum, year) {
   user.wrappedPush = year;
   saveDb();
   sendPush(user.id, wrappedPush(sum.wrapped.lang, year));
+}
+// Whether the workout reminder or the missed-workout nudge is open now on the member's clock, and
+// the state both read: { S, now, reminderOpen, nudgeOpen }, or null when neither is. Read from the
+// summary first, so the state is parsed only while one of the two windows is open.
+function workoutOwed(user, sum, hasWebPush) {
+  if (!sum.rem.on) return null;
+  const now = userNow(sum.rem.tz || 'UTC');
+  if (!now) return null;
+  const late = minutesLate(sum.rem.time, now);
+  const reminderOpen = hasWebPush && late >= 0 && late <= REMINDER_WINDOW_MIN && user.lastReminder !== now.date && sum.settled !== now.date;
+  const nudgeOpen = sum.rem.nudge && user.lastNudge !== now.date && nudgeWindowOpen(sum.rem.time, now.hhmm);
+  if (!reminderOpen && !nudgeOpen) return null;
+  const S = readStateCached(user.id);
+  if (!S?.reminder?.on) return null;
+  return { S, now, reminderOpen, nudgeOpen };
+}
+// "Workout planned today": the reminder at the member's time, once per local date
+// (`user.lastReminder`), written before the send. It counts toward the daily cap; one the cap
+// holds back is marked as done for the day all the same.
+function dayReminderTick(user, sum, S, now) {
+  // Nothing below depends on anything but the file, so an answer of "nothing owed today"
+  // holds until the file changes (which drops the summary) or the date does.
+  if ((S.workouts || []).some(w => w?.d === now.date)) { sum.settled = now.date; return; }
+  if (excusedOn(S, now.date)) { sum.settled = now.date; return; } // noted as sick, away, … (nudge.js excusedOn)
+  const rid = effectiveRoutineId(S, now.date);
+  if (!rid) { sum.settled = now.date; return; } // rest day — nothing planned
+  const routine = (S.routines || []).find(r => r?.id === rid);
+  user.lastReminder = now.date;
+  const send = capPushes(user, sum.meal?.tz, ['workout']).length > 0;
+  saveDb();
+  if (!send) return;
+  console.log('reminder firing', user.id, rid);
+  sendPush(user.id, dayReminderPush(S.lang, routine));
 }
 setInterval(() => {
   // Server time, read through Date.now() so the tests' clock moves it too.
@@ -689,31 +770,18 @@ setInterval(() => {
     // PUT /api/data refuses the obvious shapes, but a file already on disk answers to nobody.
     try {
       const sum = stateSummary(user.id);
-      if (hasWebPush && wrappedYear && sum && user.wrappedPush !== wrappedYear) wrappedTick(user, sum, wrappedYear);
-      if (hasWebPush && sum?.chk?.on) checkinTick(user, sum);
-      if (hasWebPush && sum?.meal?.slots.length) mealTick(user, sum);
-      if (!sum?.rem.on) continue;
-      const now = userNow(sum.rem.tz || 'UTC');
-      if (!now) continue;
-      const late = minutesLate(sum.rem.time, now);
-      const reminderOpen = hasWebPush && late >= 0 && late <= REMINDER_WINDOW_MIN && user.lastReminder !== now.date && sum.settled !== now.date;
-      const nudgeOpen = sum.rem.nudge && user.lastNudge !== now.date && nudgeWindowOpen(sum.rem.time, now.hhmm);
-      if (!reminderOpen && !nudgeOpen) continue;
-      const S = readStateCached(user.id);
-      if (!S?.reminder?.on) continue;
-      if (nudgeOpen) nudgeTick(user, S, now);
-      if (!reminderOpen) continue;
-      // Nothing below depends on anything but the file, so an answer of "nothing owed today"
-      // holds until the file changes (which drops the summary) or the date does.
-      if ((S.workouts || []).some(w => w?.d === now.date)) { sum.settled = now.date; continue; }
-      if (excusedOn(S, now.date)) { sum.settled = now.date; continue; } // noted as sick, away, … (nudge.js excusedOn)
-      const rid = effectiveRoutineId(S, now.date);
-      if (!rid) { sum.settled = now.date; continue; } // rest day — nothing planned
-      const routine = (S.routines || []).find(r => r?.id === rid);
-      console.log('reminder firing', user.id, rid);
-      user.lastReminder = now.date;
-      saveDb();
-      sendPush(user.id, dayReminderPush(S.lang, routine));
+      if (!sum) continue;
+      if (hasWebPush && wrappedYear && user.wrappedPush !== wrappedYear) wrappedTick(user, sum, wrappedYear);
+      // The daily cap (push-cap.js) goes to whatever is sent first, so this order is the priority
+      // when several are owed in one tick: the meals and the workout the member set, the check-in,
+      // then the nudges (the missed workout, the evening save, the comeback note).
+      if (hasWebPush && sum.meal?.slots.length) mealTick(user, sum, 'meals');
+      const W = workoutOwed(user, sum, hasWebPush);
+      if (W?.reminderOpen) dayReminderTick(user, sum, W.S, W.now);
+      if (hasWebPush && sum.chk?.on) checkinTick(user, sum);
+      if (W?.nudgeOpen) nudgeTick(user, W.S, W.now);
+      if (hasWebPush && sum.meal?.slots.length) mealTick(user, sum, 'evening');
+      if (hasWebPush) comebackTick(user, sum);
     } catch (e) {
       console.error('reminder tick', user.id, e);
     }
@@ -2398,6 +2466,7 @@ function memberFoodDate(date) {
 }
 // What the nutrition source answered, as this API answers it: its own refusals keep their meaning
 // (a daily limit, no active membership, not linked), anything else it could not do is a 502.
+// The service's own error text is logged here and never sent on: the browser gets a fixed message.
 function memberFoodAnswer(res, answer) {
   const headers = { 'Cache-Control': 'private, no-store' };
   if (!answer) return json(res, 503, { error: 'Nutrition is temporarily unavailable' }, headers);
@@ -2406,8 +2475,20 @@ function memberFoodAnswer(res, answer) {
   if (status === 429) return json(res, 429, { error: 'Daily limit reached. Try again tomorrow.', code: 'limit' }, headers);
   if (status === 402 || status === 403) return json(res, 403, { error: 'An active membership is required', code: 'membership' }, headers);
   if (status === 404) return json(res, 404, { error: 'not found', code: 'not-found' }, headers);
-  if (status === 400) return json(res, 400, { error: body?.error || 'invalid request', code: 'invalid' }, headers);
-  return json(res, 502, { error: body?.error || 'Nutrition could not complete the request', code: 'upstream' }, headers);
+  if (body?.error) console.warn('nutrition service refused:', status, String(body.error).slice(0, 200));
+  if (status === 400) return json(res, 400, { error: 'Nutrition could not use that request', code: 'invalid' }, headers);
+  return json(res, 502, { error: 'Nutrition could not complete the request', code: 'upstream' }, headers);
+}
+const BARCODE = /^\d{8,14}$/;
+// A meal photo (or a correction, which goes back with the photo) is read by an AI model on the
+// nutrition service's side. It leaves this server only once the member said yes in the app, which
+// stores S.ptdPhotoConsent = { at, v } in their own document. A yes to an earlier wording (another
+// `v`) is not a yes now. Enforced here, not only on the screen that asks: a UI-only gate is not a
+// gate. A meal typed in or found by its barcode is not read by AI and needs no yes.
+const PHOTO_CONSENT_VERSION = 1;
+function photoReadingAllowed(uid) {
+  const c = readStateCached(uid)?.ptdPhotoConsent;
+  return !!c && typeof c === 'object' && c.v === PHOTO_CONSENT_VERSION && Number.isFinite(c.at);
 }
 const syncPtdAccount = ptdAccountService(process.env);
 // Persist owner-confirmed requests before contacting the account service. A restart
@@ -2738,6 +2819,9 @@ const routes = {
     const meal = cleanMealLog(await readBody(req));
     if (meal.error) return json(res, 400, { error: meal.error, code: 'invalid' });
     if (meal.body.logged_date && !memberFoodDate(meal.body.logged_date)) return json(res, 400, { error: 'invalid local date', code: 'invalid' });
+    if ((meal.body.imageBase64 || meal.body.fixResults) && !photoReadingAllowed(user.id)) {
+      return json(res, 403, { error: 'Allow AI photo reading first.', code: 'photo-consent' }, { 'Cache-Control': 'private, no-store' });
+    }
     memberFoodAnswer(res, await NUTRITION.logMeal(user.id, meal.body));
   },
 
@@ -2764,6 +2848,16 @@ const routes = {
     const targets = cleanTargets(await readBody(req));
     if (!targets) return json(res, 400, { error: 'invalid targets', code: 'invalid' });
     memberFoodAnswer(res, await NUTRITION.setTargets(user.id, targets));
+  },
+
+  // A packaged food by its barcode (digits only, 8 to 14), for the member to check and edit on the
+  // confirm sheet before anything is logged. Read only; a code that is not one is never forwarded.
+  'GET /api/me/nutrition/barcode': async (req, res) => {
+    const user = readSession(req);
+    if (!user) return json(res, 401, { error: 'not signed in' });
+    const code = new URL(req.url, 'http://localhost').searchParams.get('code') || '';
+    if (!BARCODE.test(code)) return json(res, 400, { error: 'invalid barcode', code: 'invalid' });
+    memberFoodAnswer(res, await NUTRITION.lookupBarcode(user.id, code));
   },
 
   'POST /api/register/options': async (req, res) => {
@@ -3798,9 +3892,20 @@ const routes = {
 coachJobs.recoverOnBoot();
 // A ready proposal is the one Coach event worth a notification. Failures and "nothing to
 // change" stay silent on purpose (FR-38/E4).
-coachJobs.setProposalHook((uid, pending) => {
+coachJobs.setProposalHook((uid, pending, job) => {
   const n = (pending?.changes || []).length;
   if (!n) return;
+  // A review the weekly schedule started counts toward the daily cap (push-cap.js); one the
+  // member asked for is the answer they are waiting for, and is never held back. Held back, the
+  // proposal still waits on the Coach screen: only the push is skipped.
+  if (job?.trigger === 'scheduled') {
+    const user = db.users.find(u => u.id === uid);
+    if (user) {
+      const send = capPushes(user, stateSummary(uid)?.meal?.tz, ['review']).length > 0;
+      saveDb();
+      if (!send) return;
+    }
+  }
   sendPush(uid, {
     title: 'Your Coach has been reading',
     body: n === 1 ? '1 suggestion after this week' : `${n} suggestions after this week`,

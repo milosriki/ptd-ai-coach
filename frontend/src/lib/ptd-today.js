@@ -1,7 +1,7 @@
 // The Today room's own rules (components/today/TodayRoom.jsx), pure so they can be tested:
-// the greeting, the three atmospheres, the readiness scale, the three rings, the day-1 mission
-// and the coach's two-sentence brief. Nothing here invents a number: a figure the app does not
-// have is left out.
+// the greeting, the three atmospheres, the readiness scale, the three rings, the day-1 mission,
+// the coach's two-sentence brief, the comeback card and the one-new-thing-per-stage cards.
+// Nothing here invents a number: a figure the app does not have is left out.
 
 /** The atmospheres Today can wear: two by day, one for the evening. */
 export const FLAVORS = ['sky', 'apricot', 'teal']
@@ -104,4 +104,69 @@ export function briefFor({ fuel = null, session = null, restDay = false, done = 
   else if (restDay || !session) train = ['No session planned today. A walk or some stretching is plenty.']
   else train = ['{0} is up next when you are ready.', session]
   return [food, train]
+}
+
+const DAY = 86400000
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/
+const dayNo = iso => Math.round(Date.parse(iso + 'T12:00:00Z') / DAY)
+const isoDays = list => [...(list || [])].filter(d => typeof d === 'string' && ISO_DAY.test(d))
+
+/**
+ * How many full days have gone by with nothing logged since the member's last active day before
+ * `today` ('YYYY-MM-DD'). `activeDays` are the days with a workout or a logged meal (habitDays in
+ * lib/ptd-habit.js). Today itself never counts, it is still open. Null when there is no active
+ * day before today: a member who has never been active is new, not quiet.
+ */
+export function quietDays(activeDays, today) {
+  const before = isoDays(activeDays).filter(d => d < today).sort()
+  if (!before.length) return null
+  return dayNo(today) - dayNo(before[before.length - 1]) - 1
+}
+
+/** Three quiet days in a row is when Today says welcome back. */
+export const COMEBACK_AFTER = 3
+
+/**
+ * The comeback card, shown in place of the day-1 mission when a member who was active before
+ * opens Today after three or more quiet days. It goes away for the day as soon as a meal or a
+ * workout is logged today, or when the member puts it away for today (`dismissed`, the day saved
+ * in S.ptdComebackDismissed). Answers { show, quiet }.
+ */
+export function comebackFor({ activeDays = [], today, dismissed = null } = {}) {
+  const quiet = quietDays(activeDays, today)
+  const doneToday = isoDays(activeDays).includes(today)
+  return { show: quiet != null && quiet >= COMEBACK_AFTER && !doneToday && dismissed !== today, quiet }
+}
+
+// One new thing per stage: on these days since the member committed, Today introduces one part
+// of the app they may not have found yet. `to` is the route it opens.
+export const STAGES = [
+  { day: 7, text: 'Your first week is in. Your week in review is ready.', to: '/stats' },
+  { day: 14, text: 'Two weeks. Try the fasting timer or a fridge photo.', to: '/food' },
+  { day: 30, text: 'One month. Compare your progress photos.', to: '/progress-photos' },
+  { day: 66, text: '66 days. This is a habit now.', to: '/stats' },
+]
+
+const localISO = ms => { const d = new Date(ms); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') }
+
+/**
+ * The stage card for `today`, or null. The days are counted from the commitment
+ * (S.ptdCommitAt, a timestamp), or from the first active day when there is none. Only the latest
+ * stage reached is ever offered, so a member who missed one sees the newest only; a stage listed
+ * in `seen` (S.ptdStagesSeen) is never offered again. Answers { day, text, to, since }.
+ */
+export function stageFor({ commitAt = null, activeDays = [], today, seen = [] } = {}) {
+  const start = Number.isFinite(commitAt) ? localISO(commitAt) : isoDays(activeDays).sort()[0]
+  if (!start) return null
+  const since = dayNo(today) - dayNo(start)
+  const reached = STAGES.filter(s => since >= s.day)
+  const latest = reached[reached.length - 1]
+  if (!latest || (Array.isArray(seen) && seen.includes(latest.day))) return null
+  return { ...latest, since }
+}
+
+/** What S.ptdStagesSeen holds once `day` is seen: that stage and every one before it, sorted. */
+export function stagesSeenAfter(seen, day) {
+  const had = (Array.isArray(seen) ? seen : []).filter(d => STAGES.some(s => s.day === d))
+  return [...new Set([...had, ...STAGES.filter(s => s.day <= day).map(s => s.day)])].sort((a, b) => a - b)
 }

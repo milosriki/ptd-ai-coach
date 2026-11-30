@@ -107,6 +107,10 @@ export function streakDay(S, today) {
   const first = [...active].filter(d => d <= today).sort()[0];
   if (!first) return 1;
   const flex = Number.isInteger(S?.ptdFlexDay) ? S.ptdFlexDay : null;
+  // A missed day won back the day after by three meals (frontend lib/ptd-restore.js restoredDaysOf):
+  // only an entry restored on the day after its missed day counts.
+  const restored = new Set(list(S?.ptdRestores).filter(r => isDate(r?.day) && isDate(r?.on)
+    && new Date(Date.parse(r.day + 'T12:00:00Z') + DAY).toISOString().slice(0, 10) === r.on).map(r => r.day));
   let streak = 0, shields = SHIELD_START, count = 0;
   for (let t = Date.parse(first + 'T12:00:00Z'), end = Date.parse(today + 'T12:00:00Z'); t <= end; t += DAY) {
     const d = new Date(t).toISOString().slice(0, 10);
@@ -117,6 +121,8 @@ export function streakDay(S, today) {
       // open: nothing decided yet
     } else if (flex != null && new Date(t).getUTCDay() === flex) {
       // the flex day off costs nothing
+    } else if (restored.has(d) && streak > 0) {
+      // a restored day is covered: no shield, no break
     } else if (shields > 0 && streak > 0) shields--;
     else streak = 0;
   }

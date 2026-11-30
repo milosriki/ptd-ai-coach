@@ -678,7 +678,7 @@ export function workoutMeta(S, workoutId) {
  * an HMAC on its instance secret (api/coach/handle.js), the phone draws a random one once and
  * keeps it. Either way it is 16 characters and never the uid.
  */
-export const TASKS = ['create', 'review', 'debrief', 'ask', 'adapt'];
+export const TASKS = ['create', 'review', 'debrief', 'ask', 'adapt', 'brief'];
 // Why someone asks the Coach about an exercise in the middle of a workout (the `adapt` job).
 export const ADAPT_REASONS = ['pain', 'busy', 'short', 'great', 'tired', 'other'];
 export const ADAPT_RECENT = 3;
@@ -834,6 +834,9 @@ export function build(S, opts = {}) {
     p.library = swapSlice(S, p.coachProfile?.equipment?.length ? p.coachProfile.equipment : (p.gym?.equipment || []), entry?.id, {
       keep: (today?.entries || []).map(en => en.id), max: 36
     });
+  } else if (opts.kind === 'brief') {
+    // The Today brief (core/brief.js) reads the plan for today, the member block and the food
+    // totals; briefOnly() below keeps those and drops the rest. Nothing to build here.
   } else if (opts.kind === 'review') {
     const workouts = reviewWindow(S, coach.lastReview?.at);
     const detailFrom = Math.max(0, workouts.length - FULL_DETAIL_SESSIONS);
@@ -897,14 +900,41 @@ export function build(S, opts = {}) {
       };
     }
   }
-  if (opts.kind !== 'debrief' && opts.kind !== 'adapt') {
+  if (opts.kind !== 'debrief' && opts.kind !== 'adapt' && opts.kind !== 'brief') {
     const said = conversation(coach, [opts.note, opts.refine]);
     if (said.length) p.conversation = said;
   }
   // What a member told the app outside the log (memberOf, above). Absent on any other profile.
   const mine = memberOf(S, p.meta.today, share);
   if (mine) p.member = mine;
-  return p;
+  return opts.kind === 'brief' ? briefOnly(S, p) : p;
+}
+
+/* The Today brief's payload: ids and numbers only. Routine names and exercise notes are typed by
+   the member, as are the intake's limitations and the chat, so none of them go: today's routines
+   travel as ids with library names and targets, beside the member block and the daily food
+   totals (without the check-in's note). Today is meta.today's weekday in the plan's week, or the
+   next routine of a plan that runs as a loop. */
+function briefOnly(S, p) {
+  const weekday = new Date(p.meta.today + 'T12:00:00Z').getUTCDay();
+  const rot = rotationOf(S);
+  const ids = p.plan.week[weekday] || (rot && rot.next !== 'rest' ? [rot.next] : []);
+  const today = ids.map(id => p.plan.routines.find(r => r.id === id)).filter(Boolean).map(r => ({
+    id: r.id,
+    ex: r.ex.map(e => {
+      const o = { id: e.id, name: e.name, sets: e.sets, mode: e.mode };
+      for (const k of ['reps', 'sec', 'min', 'weight']) if (e[k] !== undefined) o[k] = e[k];
+      return o;
+    })
+  }));
+  return {
+    coach_contract: p.coach_contract,
+    task: 'brief',
+    meta: p.meta,
+    plan: { today },
+    ...(p.nutrition ? { nutrition: { days: p.nutrition.days } } : {}),
+    ...(p.member ? { member: p.member } : {})
+  };
 }
 
 // The last few lines of the chat, so "shorter, like last time" has something to point at.

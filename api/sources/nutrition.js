@@ -16,6 +16,7 @@
  *   source.deleteMeal(memberId, id)          -> null | { status, body }
  *   source.restoreMeal(memberId, id)         -> null | { status, body }
  *   source.setTargets(memberId, targets)     -> null | { status, body }
+ *   source.lookupBarcode(memberId, code)     -> null | { status, body }   one packaged product, read only
  *
  * null means the source could not be reached (or there is none); a status is the outside app's own
  * answer, cleaned (cleanDayAnswer, cleanMealAnswer), so nothing it sends is passed on unread.
@@ -36,6 +37,7 @@ export const nullSource = Object.freeze({
   deleteMeal: async () => null,
   restoreMeal: async () => null,
   setTargets: async () => null,
+  lookupBarcode: async () => null,
 });
 
 const DAY = 86400000;
@@ -245,6 +247,32 @@ export function cleanDayAnswer(b, date) {
 }
 
 /**
+ * One packaged product as the nutrition service found it by barcode: a name and its numbers for
+ * one serving, nothing else. null without a name or without an energy figure.
+ */
+export function cleanProduct(p) {
+  if (!p || typeof p !== 'object') return null;
+  const name = str(p.name, 140);
+  const kcal = amount(p.kcal, 5000);
+  if (!name || kcal === null) return null;
+  const code = str(p.barcode, 14);
+  const grams = amount(p.serving_g, 5000);
+  return {
+    ...(/^\d{8,14}$/.test(code) ? { barcode: code } : {}),
+    name, serving: str(p.serving, 40), serving_g: grams || null,
+    kcal, protein_g: amount(p.protein_g, 1000) ?? 0, carbs_g: amount(p.carbs_g, 1000) ?? 0, fat_g: amount(p.fat_g, 1000) ?? 0,
+    fibre_g: amount(p.fibre_g, 1000) ?? 0, source: 'openfoodfacts'
+  };
+}
+
+/** The answer to a barcode lookup: the product, or not ok (a 404 from the service says not found). */
+export function cleanBarcodeAnswer(b) {
+  if (!b || typeof b !== 'object' || b.ok !== true || b.found !== true) return { ok: false };
+  const product = cleanProduct(b.product);
+  return product ? { ok: true, found: true, product } : { ok: false };
+}
+
+/**
  * openNutrition, for when it is public: `url` is the instance (NUTRITION_URL), `tokenFor(memberId)`
  * the member's sealed `summary:read` token or null (not linked). Answers are cached `cacheMs`.
  */
@@ -309,6 +337,11 @@ export function openNutritionSource({ url, tokenFor = () => null, fetchImpl = gl
     async setTargets(memberId, targets) {
       const r = await call(memberId, 'POST', '/api/v1/integration/nutrition/targets', targets);
       return r && { status: r.status, body: { ok: r.status === 200 && r.body?.ok !== false } };
+    },
+    // A barcode the member typed or scanned (checked by the route: 8 to 14 digits). Read only.
+    async lookupBarcode(memberId, code) {
+      const r = await call(memberId, 'GET', '/api/v1/integration/nutrition/barcode?code=' + encodeURIComponent(code));
+      return r && { status: r.status, body: cleanBarcodeAnswer(r.body) };
     }
   };
 

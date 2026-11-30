@@ -112,6 +112,20 @@ export function mealReminderPush(lang, kind, { name = '', day = 0 } = {}) {
   return { title: fill(copy.title), body: fill(copy.body), tag: 'meal' };
 }
 
+// The comeback note (comeback.js): one push after a few quiet days. English for every language,
+// as the meal reminders above. It welcomes the member back and asks for one small thing; it does
+// not count the days missed or say anything about them.
+const COMEBACK_COPY = {
+  title: 'Good to see you, {name}',
+  body: 'Nothing to catch up on. One short session and one meal photo is all today needs.',
+};
+/** The comeback note. `name` is the member's name, of which the first word is used, as above. */
+export function comebackPush(lang, { name = '' } = {}) {
+  // an email in the name's place is not a greeting; without a name the title ends at "you"
+  const first = cleanNext(name).split(' ').filter(w => !w.includes('@'))[0]?.slice(0, 24) || '';
+  return { title: COMEBACK_COPY.title.replace(', {name}', () => (first ? ', ' + first : '')), body: COMEBACK_COPY.body, tag: 'comeback' };
+}
+
 // The missed-workout nudge (nudge.js). Its copy is translated in the frontend packs and generated
 // into nudge-copy.js, so every language the app speaks has it — unlike the strings above, which
 // predate that and fall back to English. de-CH is de with ß written ss, as in the frontend

@@ -45,6 +45,8 @@ function useCountUp(value, ms = 420) {
 
 const KIT_LABEL = () => ({ gym: t('Full gym'), dumbbells: t('Dumbbells'), bodyweight: t('Bodyweight') })
 const TIER_LABEL = () => ({ 20: t('Burst'), 30: t('Boost'), 45: t('Power'), 60: t('Endurance') })
+// The tier's full name, as onboarding shows it (components/onboarding/Tiers.jsx TIER_TEXT).
+const TIER_NAME = () => ({ 20: t('Burst 20'), 30: t('Boost 30'), 45: t('Power 45'), 60: t('Endurance 60') })
 const REGION_LABEL = () => ({ chest: t('Chest'), back: t('Back'), legs: t('Legs'), shoulders: t('Shoulders'), arms: t('Arms'), core: t('Core') })
 // The map's own bands (views/Stats.jsx): ready below a quarter, recovering to a half, tired above.
 const FATIGUE_BANDS = [{ at: 0.25, level: 2 }, { at: 0.5, level: 4, exclusive: true }]
@@ -190,6 +192,10 @@ export default function TrainHub() {
           </div>
           {routines.length > 0 && <>
             <div className="th-big" data-testid="th-minutes"><strong>{fmtNum(shownMinutes)}</strong><span>{t('min')}</span></div>
+            {/* The big number is an estimate of the plan as it stands (work, rest and changeovers),
+                which can sit well under the tier: a Burst 20 plan of three lifts is about 13 min.
+                Named side by side, the two do not read as a mistake. */}
+            {tier != null && <div className="th-sub" data-testid="th-tierline">{t('{0} session, about {1} min', TIER_NAME()[tier], fmtNum(minutesNow))}</div>}
             <div className="th-sub">{muscles.length ? muscles.join(', ') : tn('{0} exercise', '{0} exercises', slots.length)}</div>
           </>}
           {!routines.length && <div className="th-sub">{t('Nothing planned today. Pick a workout or rest.')}</div>}

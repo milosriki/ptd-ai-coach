@@ -63,6 +63,36 @@ describe('habitWalk: the day streak and its shields', () => {
   })
 })
 
+describe('habitWalk: a restored day (lib/ptd-restore.js)', () => {
+  // 20, 21 active; 22 a shield; 23 active; 24 the last shield; 25 active; 26 missed with none left
+  const broke = ['2026-11-20', '2026-11-21', '2026-11-23', '2026-11-25']
+
+  it('a restored day keeps the streak going, uses no shield and adds nothing itself', () => {
+    const w = habitWalk({ activeDays: [...broke, '2026-11-27'], restoredDays: ['2026-11-26'], today: '2026-11-27' })
+    expect(w).toMatchObject({ streak: 5, best: 5, shields: 0, activeCount: 5, restoredDays: ['2026-11-26'], shieldDays: ['2026-11-22', '2026-11-24'] })
+  })
+
+  it('without the restore the same days start over', () => {
+    const w = habitWalk({ activeDays: [...broke, '2026-11-27'], today: '2026-11-27' })
+    expect(w).toMatchObject({ streak: 1, best: 4, shields: 0, restoredDays: [] })
+  })
+
+  it('no restores saved gives exactly the walk of before, field for field', () => {
+    const cases = [
+      { activeDays: [], today: '2026-11-30' },
+      { activeDays: ['2026-11-23', '2026-11-27'], today: '2026-11-27' },
+      { activeDays: ['2026-11-25', '2026-11-26', '2026-11-28'], flexWeekday: 5, today: '2026-11-28' },
+      { activeDays: [...run('2026-11-01', 6), '2026-11-20'], today: '2026-11-20' },
+    ]
+    for (const c of cases) expect(habitWalk({ ...c, restoredDays: [] })).toEqual(habitWalk(c))
+  })
+
+  it('ignores restored entries that are not dates', () => {
+    const w = habitWalk({ activeDays: [...broke, '2026-11-27'], restoredDays: ['junk', null, 7], today: '2026-11-27' })
+    expect(w.streak).toBe(1)
+  })
+})
+
 describe('heatGrid: 12 weeks of what was really logged', () => {
   const today = '2026-11-30'
   it('is 84 days, oldest first, ending today', () => {

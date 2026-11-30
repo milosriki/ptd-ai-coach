@@ -1,25 +1,35 @@
 import { useEffect, useRef, useState } from 'react'
 import { t } from '../../lib/i18n.js'
 import { fmtNum } from '../../lib/format.js'
-import { logMemberMeal, setMemberTargets } from '../../lib/api.js'
+import { memberFoodBarcode, setMemberTargets } from '../../lib/api.js'
 import { normaliseMealPhoto } from '../../lib/meal-image.js'
 import { startDictation, stopDictation, cancelDictation, voiceSupported } from '../../lib/coach-voice.js'
 import { FAST_PLANS, draftFromRecipe, makeRow, parseMealText, recipeTotals, recipesFor } from '../../lib/nutrition-studio.js'
+import { hasPhotoConsent, readMealPhoto } from '../../lib/photo-consent.js'
 import { useUI } from '../../store/useUI.js'
+import { useStore } from '../../store/useStore.js'
 import { Button, NumberField, Segmented, TextArea, TextField } from '../ui.jsx'
 import Icon from '../Icon.jsx'
 import { ScanStage, foodError, useStages } from './ConfirmMeal.jsx'
+import PhotoConsentSheet from './PhotoConsent.jsx'
 
 const asset = path => (import.meta.env?.BASE_URL || '/').replace(/\/?$/, '/') + path
 
 // A file input behind a real button: the tap that opens the camera is the member's own, so every
 // browser allows it. `capture` asks a phone for the camera; without it, the photo library.
+// Every photo way in (a meal, the library, the fridge) is this button, so this is where the member
+// is asked, once, whether an AI model may read their photos (PhotoConsent.jsx). Until they allow
+// it the picker does not open; the ask opens on top, and Allow opens it from that same tap.
 export function PhotoButton({ onFile, capture = true, variant = 'primary', icon = 'camera', children }) {
   const ref = useRef(null)
+  const pick = () => {
+    if (hasPhotoConsent(useStore.getState().S)) { ref.current?.click(); return }
+    useUI.getState().openSheet(close => <PhotoConsentSheet close={close} onAllow={() => ref.current?.click()} />)
+  }
   return <>
     <input ref={ref} type="file" accept="image/*" {...(capture ? { capture: 'environment' } : {})} hidden
       onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) onFile(f) }} />
-    <Button variant={variant} icon={icon} onClick={() => ref.current?.click()}>{children}</Button>
+    <Button variant={variant} icon={icon} onClick={pick}>{children}</Button>
   </>
 }
 
@@ -89,6 +99,36 @@ export function WordsSheet({ close, onDraft }) {
 }
 
 /**
+ * A scanned barcode looked up before anything else: a product the food database knows opens on
+ * the confirm sheet (onFound) for the member to check and edit; one it does not know, or a lookup
+ * that could not be made, falls back to typing the numbers from the pack (onMissing). Nothing is
+ * stored here.
+ */
+export function BarcodeLookup({ close, code, onFound, onMissing }) {
+  const alive = useRef(true)
+  const started = useRef(false)
+  useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
+  useEffect(() => {
+    if (started.current) return
+    started.current = true
+    ;(async () => {
+      let product = null, why = 'not-found'
+      try { const r = await memberFoodBarcode(code); product = r?.found ? r.product : null }
+      catch (e) { why = e?.status === 404 || e?.code === 'not-found' ? 'not-found' : 'unavailable' }
+      if (!alive.current) return
+      close()
+      if (product) onFound(product); else onMissing(why)
+    })()
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  return <>
+    <h3>{t('Barcode scanned')}</h3>
+    <div className="fs-note" role="status"><Icon name="qr" /><span>{t('Looking up code {0}…', code)}</span></div>
+    <div style={{ height: 8 }} />
+    <Button onClick={() => { alive.current = false; close(); onMissing('cancel') }}>{t('Type it in instead')}</Button>
+  </>
+}
+
+/**
  * A meal typed in by hand, for a barcode whose pack is in front of you or anything the other ways
  * do not fit. The numbers typed are the numbers stored.
  */
@@ -145,7 +185,7 @@ export function FridgeSheet({ close, file, onDraft }) {
         const shot = await normaliseMealPhoto(file)
         if (!alive.current) return
         setPhoto(shot.dataUrl)
-        const r = await logMemberMeal({ imageBase64: shot.base64, mimeType: shot.mimeType, save: false, hint: 'This is a photo of a fridge or kitchen counter, not a plate. List each food you can see as an item.' })
+        const r = await readMealPhoto({ imageBase64: shot.base64, mimeType: shot.mimeType, save: false, hint: 'This is a photo of a fridge or kitchen counter, not a plate. List each food you can see as an item.' })
         if (!alive.current) return
         setFound((r?.analyzed?.items || []).map(i => i.name).filter(Boolean).slice(0, 12))
       } catch (e) { if (alive.current) setError(foodError(e)) }

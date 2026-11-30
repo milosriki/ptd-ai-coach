@@ -167,6 +167,19 @@ export function coachRoutes({ json, readBody, readSession, requireAdmin, fetchFn
       } catch (e) { failEnqueue(res, e); }
     },
 
+    // The Today brief (jobs.brief): two short sentences, written once per member per local day.
+    // Not a job: it never reaches the chat or the member's daily count. `d` is the member's own
+    // date. Only a PTD members' instance writes one; anywhere else the answer is "none", and the
+    // app keeps its fixed sentences.
+    'POST /api/coach/brief': async (req, res) => {
+      const user = guard(req, res); if (!user) return;
+      const body = await readBody(req);
+      const d = typeof body?.d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.d) ? body.d : null;
+      if (!d) return json(res, 400, { error: 'a date is required', code: 'invalid' });
+      if (!/^(1|true|yes|on)$/i.test(String(env.PTD_COACH_MODE || ''))) return json(res, 200, { d, lines: null });
+      json(res, 200, await jobs.brief(user.id, { d, lang: body.lang }));
+    },
+
     /* How this profile sits against everyone else on the instance who opted in: medians only,
        at least three people, and nothing for a profile that does not share itself. */
     'GET /api/coach/cohort': async (req, res) => {

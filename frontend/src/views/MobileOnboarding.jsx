@@ -28,8 +28,21 @@ import {
   restoreIosPurchases,
   syncRevenueCatEntitlement,
   clearBrainSession,
-  openBrainWebSurface,
+  deleteMobileAccount,
+  openInAppBrowser,
+  withIosAppFlag,
+  PTD_TERMS_URL,
+  PTD_PRIVACY_URL,
 } from '../lib/ptd-mobile-auth.js'
+
+// Why a self-delete on the paywall did not go through, in words a member can act on.
+export function paywallDeleteError(e) {
+  if (e?.status === 409) return t('This account can’t be deleted in the app. Email support@ptdcoach.ai and we will delete it for you.')
+  if (e?.status === 401) return t('Your sign-in has ended. Sign in again, then delete the account.')
+  if (e?.status === 429) return t('Too many tries. Wait a few minutes and try again.')
+  if (e?.code === 'network') return t('Could not reach PTD AI Coach. Check your connection and try again.')
+  return t('Couldn’t delete the account. Nothing was removed. Try again.')
+}
 
 // Whether the server being typed in offers sign-in with an identity provider, asked once the
 // address has been still for a moment. null while unknown or when it offers none.
@@ -205,6 +218,7 @@ export function PtdMobileOnboarding({ platformOverride = null, authDeps = {} } =
   const [notice, setNotice] = useState('')
   const [session, setSession] = useState(null)
   const [offering, setOffering] = useState({ pkg: null, priceLabel: FALLBACK_IOS_PRICE, loading: false })
+  const [confirmDelete, setConfirmDelete] = useState(false)
 
   useEffect(() => {
     if (platformOverride) { setPlatform(platformOverride); return }
@@ -314,9 +328,41 @@ export function PtdMobileOnboarding({ platformOverride = null, authDeps = {} } =
     setPassword('')
     setError('')
     setNotice('')
+    setConfirmDelete(false)
     setBusy(false)
     setStep('auth')
   }
+
+  // App Store rule 5.1.1(v): an account made here can be deleted here, before any membership.
+  const deleteAccountIos = async () => {
+    if (!session || busy) return
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      await deleteMobileAccount(brainUrl, session.sessionToken, authDeps)
+      await resetAccount()
+      setEmail('')
+      setName('')
+      setAuthMode('signin')
+      setNotice(t('Your account was deleted.'))
+    } catch (err) {
+      setError(paywallDeleteError(err))
+      setBusy(false)
+    }
+  }
+
+  const openForgotPassword = () => {
+    const page = `${brainUrl}/reset-password`
+    openInAppBrowser(isIos ? withIosAppFlag(page) : page).catch(() => {})
+  }
+
+  const legalLink = (url, label) => (
+    <a href={url} style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, padding: '0 6px', color: 'var(--label)', textDecoration: 'underline' }}
+      onClick={e => { e.preventDefault(); openInAppBrowser(url).catch(() => {}) }}>
+      {label}
+    </a>
+  )
 
   const subscribeIos = async () => {
     if (!session || busy) return
@@ -403,6 +449,7 @@ export function PtdMobileOnboarding({ platformOverride = null, authDeps = {} } =
               onChange={e => setPassword(e.target.value)} autoComplete={isIos && authMode === 'signup' ? 'new-password' : 'current-password'} required />
           </div>
           {error && <div role="alert" style={{ color: 'var(--red)', fontSize: '1rem', textAlign: 'left', lineHeight: 1.45 }}>{error}</div>}
+          {notice && <div role="status" aria-live="polite" style={{ color: 'var(--label-2)', fontSize: '1rem', textAlign: 'left', lineHeight: 1.45 }}>{notice}</div>}
           <Button type="submit" variant="primary" disabled={busy} style={primaryStyle}>
             {isIos && authMode === 'signup' ? 'Create account' : 'Sign in'}
           </Button>
@@ -412,7 +459,7 @@ export function PtdMobileOnboarding({ platformOverride = null, authDeps = {} } =
               variant="ghost"
               style={secondaryStyle}
               disabled={busy}
-              onClick={() => openBrainWebSurface(brainUrl, '/reset-password', authDeps).catch(() => {})}
+              onClick={openForgotPassword}
             >
               Forgot password?
             </Button>
@@ -457,8 +504,30 @@ export function PtdMobileOnboarding({ platformOverride = null, authDeps = {} } =
           <p className="muted" style={{ margin: 0, fontSize: '1rem', lineHeight: 1.5 }}>
             Subscription automatically renews monthly unless canceled at least 24 hours before the end of the current period. Manage or cancel anytime in Apple ID Account Settings.
           </p>
+          <p className="muted" style={{ margin: '-8px 0 0', fontSize: '1rem', lineHeight: 1.5 }}>
+            {legalLink(PTD_TERMS_URL, t('Terms of Use'))}
+            <span aria-hidden="true"> · </span>
+            {legalLink(PTD_PRIVACY_URL, t('Privacy Policy'))}
+          </p>
           {error && <div role="alert" style={{ color: 'var(--red)', fontSize: '1rem', lineHeight: 1.45 }}>{error}</div>}
           {notice && <div role="status" aria-live="polite" style={{ color: 'var(--label-2)', fontSize: '1rem', lineHeight: 1.45 }}>{notice}</div>}
+          {confirmDelete ? (
+            <div role="group" aria-labelledby="ptd-delete-title" style={{ display: 'flex', flexDirection: 'column', gap: 12, textAlign: 'left' }}>
+              <h3 id="ptd-delete-title" style={{ margin: 0, fontSize: '1.125rem', fontWeight: 600 }}>{t('Delete your account?')}</h3>
+              <p style={{ margin: 0, fontSize: '1rem', lineHeight: 1.5 }}>
+                {t('This deletes your PTD AI Coach account: your sign-in, name and email, and anything saved with it, such as workout history, meal and weight logs and notification settings. It cannot be undone.')}
+              </p>
+              <p className="muted" style={{ margin: 0, fontSize: '1rem', lineHeight: 1.5 }}>
+                {t('An App Store subscription is billed by Apple. Deleting the account does not cancel it: cancel it in Apple ID Account Settings.')}
+              </p>
+              <Button type="button" variant="danger" style={primaryStyle} disabled={busy} onClick={deleteAccountIos}>
+                {busy ? t('Deleting…') : t('Delete forever')}
+              </Button>
+              <Button type="button" style={secondaryStyle} disabled={busy} onClick={() => { setConfirmDelete(false); setError('') }}>
+                {t('Keep my account')}
+              </Button>
+            </div>
+          ) : <>
           <Button type="button" variant="primary" style={primaryStyle} disabled={busy || offering.loading}
             onClick={offering.pkg ? subscribeIos : () => prepareIosOffer(session)}>
             {offering.pkg ? 'Subscribe' : 'Retry App Store price'}
@@ -474,6 +543,11 @@ export function PtdMobileOnboarding({ platformOverride = null, authDeps = {} } =
           <Button type="button" variant="ghost" style={secondaryStyle} disabled={busy} onClick={resetAccount}>
             Use another account
           </Button>
+          <Button type="button" variant="ghost" style={{ ...secondaryStyle, color: 'var(--red)' }} disabled={busy}
+            onClick={() => { setError(''); setNotice(''); setConfirmDelete(true) }}>
+            {t('Delete account')}
+          </Button>
+          </>}
         </div>
       )}
 

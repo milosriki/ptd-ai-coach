@@ -129,6 +129,10 @@
 .fs-lead{font-size:1rem;line-height:1.45;margin-bottom:12px}
 .fs-section{margin:16px 0 6px}
 .fs-quick{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+/* The one-time ask before a photo is read by AI (components/food/PhotoConsent.jsx). */
+.fs-consent-ic{display:inline-flex;align-items:center;justify-content:center;width:48px;height:48px;border-radius:14px;background:var(--surface-2);color:var(--acc-ink);font-size:1.5rem;margin-bottom:12px}
+.fs-consent .fs-lead{margin-bottom:4px}
+.fs-consent-later{align-self:center;padding:0 16px}
 .fs-note{display:flex;gap:8px;align-items:flex-start;padding:10px 12px;border-radius:14px;background:var(--surface-2);font-size:1rem;line-height:1.4;margin:10px 0}
 .fs-note .icn{flex:none;margin-top:2px;color:var(--acc-ink)}
 .fs-note.warn{background:rgba(236,152,56,.14)}

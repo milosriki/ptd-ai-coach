@@ -3,8 +3,9 @@ import { t } from '../../lib/i18n.js'
 import { fmtNum, todayISO } from '../../lib/format.js'
 import { logMemberMeal } from '../../lib/api.js'
 import { normaliseMealPhoto, saveThumb } from '../../lib/meal-image.js'
+import { readMealPhoto } from '../../lib/photo-consent.js'
 import {
-  FAT_CHIPS, addFatChip, draftFromAnalyzed, healthScore, mealPayload, mealTotals, previousFoodData, provenanceOf,
+  FAT_CHIPS, addFatChip, draftFromAnalyzed, mealHealth, mealPayload, mealTotals, previousFoodData, provenanceOf,
   quickFix, rowTotals, setPortion, slotAt, stepFor, stepPortion,
 } from '../../lib/nutrition-studio.js'
 import { useUI } from '../../store/useUI.js'
@@ -34,6 +35,8 @@ export function provenanceLabel(source) {
 
 /** Why a reading or a save did not happen, in words a member can act on. */
 export function foodError(e) {
+  // The server's own refusal of a photo sent before the member allowed AI photo reading.
+  if (e?.code === 'photo-consent') return t('Allow AI photo reading first.')
   if (e?.code === 'limit' || e?.status === 429) return t('You have used today\'s photo readings. Type the meal instead, or try again tomorrow.')
   if (e?.code === 'membership' || e?.status === 403) return t('An active membership is needed to log meals.')
   if (e?.code === 'not-image') return t('That file is not a picture.')
@@ -137,7 +140,7 @@ export default function ConfirmMeal({ file, draft: given, date, onSaved, close }
       const shot = photo || await normaliseMealPhoto(file)
       if (!alive.current) return
       setPhoto(shot)
-      const r = await logMemberMeal(withMember({ imageBase64: shot.base64, mimeType: shot.mimeType, save: false }))
+      const r = await readMealPhoto(withMember({ imageBase64: shot.base64, mimeType: shot.mimeType, save: false }))
       if (!alive.current) return
       if (!r?.analyzed) throw Object.assign(new Error('no reading'), { status: 502 })
       setDraft(draftFromAnalyzed(r.analyzed, 'photo_ai'))
@@ -152,7 +155,7 @@ export default function ConfirmMeal({ file, draft: given, date, onSaved, close }
 
   const rows = draft?.rows || []
   const totals = useMemo(() => mealTotals(rows), [rows])
-  const health = useMemo(() => healthScore(rows, { packaged: draft?.source === 'barcode' || draft?.source === 'label' || !!draft?.labelBetter }), [rows, draft?.source, draft?.labelBetter])
+  const health = useMemo(() => mealHealth({ rows, source: draft?.source, labelBetter: draft?.labelBetter }), [rows, draft?.source, draft?.labelBetter])
   const edit = next => setDraft(d => ({ ...d, rows: next }))
 
   // A correction in words. "Half" and "no rice" need no second look; anything else goes back with
@@ -165,7 +168,7 @@ export default function ConfirmMeal({ file, draft: given, date, onSaved, close }
     if (!photo) { toast(t('Try "half", "double" or "no rice", or change the portions above.')); return }
     setBusy(true); setError('')
     try {
-      const r = await logMemberMeal(withMember({ save: false, fixResults: { previousFoodData: previousFoodData(draft), issue: words, imageBase64: photo.base64 } }))
+      const r = await readMealPhoto(withMember({ save: false, fixResults: { previousFoodData: previousFoodData(draft), issue: words, imageBase64: photo.base64 } }))
       if (!alive.current) return
       if (!r?.analyzed) throw Object.assign(new Error('no reading'), { status: 502 })
       setDraft(draftFromAnalyzed(r.analyzed, 'photo_ai'))

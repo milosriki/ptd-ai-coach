@@ -4,12 +4,16 @@ import { useStore } from '../../store/useStore.js'
 import { t, tn, dateLocale } from '../../lib/i18n.js'
 import { fmtNum, todayISO } from '../../lib/format.js'
 import { COACHES, coachOf, coachPortrait } from '../../lib/ptd-coaches.js'
-import { READINESS, briefFor, dayPart, firstMission, flavorOf, nextFlavor, readinessOf, ringsFor } from '../../lib/ptd-today.js'
+import { READINESS, briefFor, comebackFor, dayPart, firstMission, flavorOf, nextFlavor, readinessOf, ringsFor, stageFor, stagesSeenAfter } from '../../lib/ptd-today.js'
+import { FIXED_MEAL, mealPick } from '../../lib/ptd-meal-pick.js'
 import { foodDaysToRemember, habitDays, habitWalk } from '../../lib/ptd-habit.js'
 import { Button, Slider } from '../ui.jsx'
 import Icon from '../Icon.jsx'
 import CoachOrb from '../CoachOrb.jsx'
 import Ring from './Ring.jsx'
+import CoachBrief from './CoachBrief.jsx'
+import { restoredDaysOf } from '../../lib/ptd-restore.js'
+import { isOn } from '../../lib/modules.js'
 import '../../today-room.css'
 
 // Room 1, Today, for members: the header (streak and shields, atmosphere, coach), the three rings,
@@ -40,10 +44,10 @@ export default function TodayRoom({ fuel, tally, session, restDay, done, onStart
   const first = String(user?.name || '').trim().split(/\s+/)[0] || t('there')
 
   // The day streak and its shields, from what was really logged (lib/ptd-habit.js).
-  const [habit, mealDays] = useMemo(() => {
+  const [habit, mealDays, activeDays] = useMemo(() => {
     const { days, activeDays } = habitDays(S, fuel?.days)
-    return [habitWalk({ activeDays, flexWeekday: Number.isInteger(S.ptdFlexDay) ? S.ptdFlexDay : null, today }), Object.values(days).filter(d => d.meal).length]
-  }, [S.workouts, S.ptdFoodDays, S.ptdFlexDay, fuel, today]) // eslint-disable-line react-hooks/exhaustive-deps
+    return [habitWalk({ activeDays, flexWeekday: Number.isInteger(S.ptdFlexDay) ? S.ptdFlexDay : null, restoredDays: restoredDaysOf(S), today }), Object.values(days).filter(d => d.meal).length, activeDays]
+  }, [S.workouts, S.ptdFoodDays, S.ptdFlexDay, S.ptdRestores, fuel, today]) // eslint-disable-line react-hooks/exhaustive-deps
   // The service answers for two weeks only; remember the meal days it named for the 12-week grid.
   useEffect(() => {
     if (!fuel?.days) return
@@ -61,6 +65,25 @@ export default function TodayRoom({ fuel, tally, session, restDay, done, onStart
   const mission = firstMission({ workouts: Array.isArray(S.workouts) ? S.workouts.length : 0, mealDays, started: S.ptdMission })
   const startMission = loaded && mission.start
   useEffect(() => { if (startMission) update(s => { s.ptdMission = today }) }, [startMission]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // After three quiet days the comeback card takes the mission's place, and the stage cards
+  // (day 7, 14, 30 and 66) introduce one new thing at a time; both rules are in lib/ptd-today.js.
+  // `put` hides a card the moment it is put away, before the profile save comes back.
+  const [put, setPut] = useState({})
+  const comeback = comebackFor({ activeDays, today, dismissed: S.ptdComebackDismissed })
+  const showComeback = loaded && comeback.show && !put.comeback
+  // The day-30 card opens the progress photos, which the Body module owns: with Body off it is skipped.
+  const staged = loaded && !showComeback && !put.stage ? stageFor({ commitAt: S.ptdCommitAt, activeDays, today, seen: S.ptdStagesSeen }) : null
+  const stage = staged && staged.to === '/progress-photos' && !isOn(S, 'body') ? null : staged
+  const named = String(user?.name || '').trim().split(/\s+/)[0]
+  const hideComeback = () => { update(s => { s.ptdComebackDismissed = today }); setPut(p => ({ ...p, comeback: true })) }
+  const seeStage = go => {
+    update(s => { s.ptdStagesSeen = stagesSeenAfter(s.ptdStagesSeen, stage.day) })
+    setPut(p => ({ ...p, stage: true }))
+    if (go) nav(stage.to)
+  }
+  // The PTD pick: a meal made with something the member likes, that their diet and allergies allow.
+  const meal = mealPick({ liked: S.ptdLikedFoods, diet: S.ptdDiet, allergies: S.ptdAllergies, today }) || FIXED_MEAL
   const level = readinessOf(slide)
   const [fuelRing, strengthRing, recoveryRing] = ringsFor({ fuel: fuelDay, tally, readiness: ready })
   const [food, train] = briefFor({ fuel: fuelDay, session, restDay, done, active: !!S.active })
@@ -84,7 +107,7 @@ export default function TodayRoom({ fuel, tally, session, restDay, done, onStart
   return (
     <div className={'today-room flavor-' + flavor}>
       <div className="today-top">
-        <span className="today-eyebrow">PTD AI COACH · DUBAI</span>
+        <span className="today-eyebrow">PTD AI COACH<span className="today-eyebrow-place"> · DUBAI</span></span>
         <span className="today-top-r">
           <span className="ptd-pill flame" aria-label={tn('{0} day streak', '{0} day streak', habit.streak) + ', ' + tn('{0} shield', '{0} shields', habit.shields)}>
             <Icon name="flame" /><span>{t('{0}d', String(habit.streak))}</span>
@@ -122,7 +145,31 @@ export default function TodayRoom({ fuel, tally, session, restDay, done, onStart
         <div className="sub">{flavor === 'apricot' ? t('Your daily coaching') : new Date().toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long' })}</div>
       </div></div>
 
-      {loaded && mission.show && <section className="ptd-card today-menu" data-mission aria-label={t('Your first steps')}>
+      {showComeback && <section className="ptd-card today-comeback" data-comeback aria-labelledby="today-comeback-h">
+        <button type="button" className="today-card-x" onClick={hideComeback} aria-label={t('Hide for today')}><Icon name="xmark" /></button>
+        <h2 id="today-comeback-h" className="today-comeback-h">{named ? t('Good to see you, {0}.', named) : t('Good to see you.')}</h2>
+        <p className="today-comeback-p">{t('Nothing to catch up on. Your plan moved with you.')}</p>
+        <div className="today-comeback-coach">
+          <span className="today-comeback-who" style={{ color: coach.ink }}>{coach.name}</span>
+          <p>{t('Today is one short session and one meal photo. That is all.')}</p>
+        </div>
+        <div className="today-comeback-rows">
+          <button type="button" className="today-comeback-row" onClick={() => nav('/plan')}>
+            <span className="today-comeback-ic" aria-hidden="true"><Icon name="dumbbell" /></span>
+            <span className="today-comeback-t"><b>{t('One short session')}</b><span>{session && !done && !restDay ? session : t('Pick one that fits your day.')}</span></span>
+            <Icon name="chevronRight" className="chev" />
+          </button>
+          <button type="button" className="today-comeback-row" onClick={() => nav('/food?log=photo')}>
+            <span className="today-comeback-ic" aria-hidden="true"><Icon name="camera" /></span>
+            <span className="today-comeback-t"><b>{t('One meal photo')}</b><span>{t('Lunch or dinner, your pick.')}</span></span>
+            <Icon name="chevronRight" className="chev" />
+          </button>
+        </div>
+        <button type="button" className="today-cta ink" onClick={() => nav('/plan')}>{t('Start small today')}</button>
+        <button type="button" className="today-comeback-link" onClick={() => nav('/coach')}>{t('Change my plan')}</button>
+      </section>}
+
+      {!showComeback && loaded && mission.show && <section className="ptd-card today-menu" data-mission aria-label={t('Your first steps')}>
         <div className="today-eye-s">{t('YOUR FIRST STEPS')}</div>
         {mission.steps.map(step => (
           <button key={step.id} type="button" className="today-settings" data-done={step.done} onClick={() => nav(step.to)}>
@@ -130,6 +177,15 @@ export default function TodayRoom({ fuel, tally, session, restDay, done, onStart
             {step.done && <span className="ptd-pill mint">{t('Done')}</span>}<Icon name="chevronRight" className="chev" />
           </button>
         ))}
+      </section>}
+
+      {stage && <section className="ptd-card today-stage" data-stage aria-label={t('New for you')}>
+        <button type="button" className="today-stage-go" onClick={() => seeStage(true)}>
+          <span className="today-stage-ic" aria-hidden="true"><Icon name="sparkles" /></span>
+          <span className="today-stage-t"><span className="today-eye-s">{t('NEW FOR YOU')}</span><span>{t(stage.text)}</span></span>
+          <Icon name="chevronRight" className="chev" />
+        </button>
+        <button type="button" className="today-card-x" onClick={() => seeStage(false)} aria-label={t('Dismiss')}><Icon name="xmark" /></button>
       </section>}
 
       <section className="ptd-card today-rings" aria-label={t('Today at a glance')}>
@@ -168,7 +224,7 @@ export default function TodayRoom({ fuel, tally, session, restDay, done, onStart
           <CoachOrb colors={coach.orb} size={64} />
           <div className="today-brief">
             <div className="today-eye-s" style={{ color: coach.ink }}>{t('{0} · LIVE BRIEF', coach.name.toUpperCase())}<i className="today-live" aria-hidden="true" /></div>
-            <p>{t(food[0], ...food.slice(1))} {t(train[0], ...train.slice(1))}</p>
+            <CoachBrief fallback={[t(food[0], ...food.slice(1)), t(train[0], ...train.slice(1))]} />
           </div>
         </div>
         <div className="today-coach-actions">
@@ -197,12 +253,14 @@ export default function TodayRoom({ fuel, tally, session, restDay, done, onStart
       </section>
 
       <div className="today-split">
-        <section className="today-meal">
-          <img src={base() + 'brand/meal_chicken_bowl.jpg'} alt="" loading="lazy" />
+        <section className="today-meal" data-meal={meal.id}>
+          {meal.img
+            ? <img src={base() + 'brand/' + meal.img} alt="" loading="lazy" />
+            : <div className="today-meal-art" aria-hidden="true"><span><Icon name="utensils" /></span></div>}
           <div className="today-meal-b">
             <span className="ptd-pill rose">{t('PTD pick')}</span>
-            <h2>{t('Dubai grill chicken bowl')}</h2>
-            <p>{t('Grilled chicken, rice and greens. High in protein and easy to log.')}</p>
+            <h2>{t(meal.title)}</h2>
+            <p>{t(meal.line)}</p>
             <button type="button" className="today-cta coral" onClick={openQuickLog}>{t('Log meal or workout')}</button>
           </div>
         </section>

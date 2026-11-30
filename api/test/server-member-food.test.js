@@ -13,7 +13,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { boundPort } from './helpers.mjs';
-import { MAX_IMAGE_CHARS, cleanAnalyzed, cleanDayAnswer, cleanItem, cleanMeal, cleanMealAnswer, cleanMealLog, cleanMember, cleanTargets, nullSource, openNutritionSource } from '../sources/nutrition.js';
+import { MAX_IMAGE_CHARS, cleanAnalyzed, cleanBarcodeAnswer, cleanDayAnswer, cleanItem, cleanMeal, cleanMealAnswer, cleanMealLog, cleanMember, cleanProduct, cleanTargets, nullSource, openNutritionSource } from '../sources/nutrition.js';
 
 const API = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SECRET = crypto.randomBytes(32).toString('hex');
@@ -75,6 +75,11 @@ async function service(t) {
         return send(200, { ok: !!m, restored: m ? 1 : 0 });
       }
       if (req.method === 'POST' && url.pathname === '/api/v1/integration/nutrition/targets') return send(200, { ok: true });
+      if (req.method === 'GET' && url.pathname === '/api/v1/integration/nutrition/barcode') {
+        if (url.searchParams.get('code') !== '5449000000996') return send(404, { ok: false, found: false, error: 'Product not found' });
+        return send(200, { ok: true, found: true, product: { barcode: '5449000000996', name: 'Cola Original', serving: '330 ml', serving_g: 330, basis: 'label_serving',
+          kcal: 139, protein_g: 0, carbs_g: 35, fat_g: 0, fibre_g: 0, source: 'openfoodfacts', internal: 'never shown' }, secret_field: 'never shown' });
+      }
       send(404, { error: 'not found' });
     });
   });
@@ -83,16 +88,22 @@ async function service(t) {
   return { url: 'http://127.0.0.1:' + srv.address().port, seen, logs, answerNext: (status, body) => { next = { status, body }; } };
 }
 
+// The member's yes to AI photo reading, as the app stores it in their document (S.ptdPhotoConsent).
+const writeState = (dataDir, uid, S) => fs.writeFileSync(path.join(dataDir, `state-${uid}.json`), JSON.stringify(S));
+const ALLOWED = () => ({ ptdPhotoConsent: { at: Date.now(), v: 1 } });
+
+// Ana and Ben said yes to AI photo reading; u_new never did.
 async function start(t, env = {}) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gym-food-'));
   fs.writeFileSync(path.join(dataDir, 'secret'), SECRET, { mode: 0o600 });
   const users = ['u_ana', 'u_ben', 'u_new'].map(id => ({ id, name: id.slice(2), created: new Date().toISOString() }));
   fs.writeFileSync(path.join(dataDir, 'db.json'), JSON.stringify({ users, creds: [], subs: [], invites: [] }));
+  for (const uid of ['u_ana', 'u_ben']) writeState(dataDir, uid, ALLOWED());
   const child = spawn(process.execPath, ['server.js'], {
     cwd: API, stdio: ['ignore', 'pipe', 'pipe'],
     env: { ...process.env, PORT: '0', DATA_DIR: dataDir, ORIGIN: 'http://localhost:8080', RP_ID: 'localhost', NUTRITION_SOURCE: '', NUTRITION_URL: '', NUTRITION_SERVICE_TOKEN: '', ...env }
   });
-  const h = { log: '' };
+  const h = { log: '', dataDir };
   child.stdout.on('data', d => h.log += d);
   child.stderr.on('data', d => h.log += d);
   t.after(() => { child.kill('SIGKILL'); fs.rmSync(dataDir, { recursive: true, force: true }); });
@@ -111,6 +122,7 @@ const linked = svc => ({ NUTRITION_SOURCE: 'opennutrition', NUTRITION_URL: svc.u
 test('every food route needs a session, and without a nutrition service answers 503', async t => {
   const h = await start(t);
   for (const [method, p, body] of [
+    ['GET', '/api/me/nutrition/barcode?code=5449000000996'],
     ['GET', '/api/me/nutrition/day'], ['POST', '/api/me/nutrition/log', { title: 'Eggs' }],
     ['DELETE', '/api/me/nutrition/log?id=m1'], ['PATCH', '/api/me/nutrition/log', { restoreId: 'm1' }],
     ['POST', '/api/me/nutrition/targets', { kcal: 2200, protein_g: 170, carbs_g: 220, fat_g: 70 }]
@@ -172,6 +184,42 @@ test('a photo is read and not stored; the confirmed meal is stored; remove and u
   assert.equal((await h.call('u_ana', 'PATCH', '/api/me/nutrition/log', { restoreId: id })).status, 404, 'nothing left to bring back');
   assert.equal((await h.call('u_ana', 'DELETE', '/api/me/nutrition/log?id=../x')).status, 400);
   assert.equal((await h.call('u_ana', 'PATCH', '/api/me/nutrition/log', { restoreId: '' })).status, 400);
+});
+
+test('a photo or a correction is read only once the member allowed AI photo reading; words and barcodes need no yes', async t => {
+  const svc = await service(t);
+  const h = await start(t, linked(svc));
+  const before = svc.seen.length;
+  const refused = { error: 'Allow AI photo reading first.', code: 'photo-consent' };
+  const photo = { imageBase64: PHOTO, mimeType: 'image/jpeg', save: false };
+  const fix = { save: false, fixResults: { issue: 'grilled, not fried', imageBase64: PHOTO } };
+  const fixNoPhoto = { save: false, fixResults: { issue: 'half', previousFoodData: { title: 'Bowl', kcal: 500 } } };
+  for (const body of [photo, fix, fixNoPhoto, { ...photo, save: true, title: 'Lunch' }]) {
+    const r = await h.call('u_new', 'POST', '/api/me/nutrition/log', body);
+    assert.equal(r.status, 403, JSON.stringify(body).slice(0, 80));
+    assert.deepEqual(r.body, refused);
+    assert.equal(r.headers.get('cache-control'), 'private, no-store');
+  }
+  assert.equal(svc.seen.length, before, 'no picture leaves the server without the yes');
+
+  // A meal by its name, and a barcode, are not read by AI: no yes is needed for them.
+  assert.equal((await h.call('u_new', 'POST', '/api/me/nutrition/log', { title: 'Eggs', kcal: 150, logged_date: today() })).status, 200);
+  assert.equal((await h.call('u_new', 'GET', '/api/me/nutrition/barcode?code=5449000000996')).status, 200);
+
+  // A yes to an earlier version of the wording, or one with no time on it, is not a yes now.
+  for (const consent of [{ at: Date.now(), v: 0 }, { at: Date.now(), v: '1' }, { v: 1 }, true, { at: 'yesterday', v: 1 }]) {
+    writeState(h.dataDir, 'u_new', { ptdPhotoConsent: consent, pad: String(Math.random()) });
+    assert.equal((await h.call('u_new', 'POST', '/api/me/nutrition/log', photo)).status, 403, JSON.stringify(consent));
+  }
+  assert.equal(svc.seen.length, before + 2);
+
+  // Once the member's document carries the yes, the same photo is read.
+  writeState(h.dataDir, 'u_new', ALLOWED());
+  const read = await h.call('u_new', 'POST', '/api/me/nutrition/log', photo);
+  assert.equal(read.status, 200);
+  assert.equal(read.body.analyzed.title, 'Chicken bowl');
+  assert.equal(svc.seen.at(-1).member, 'u_new');
+  assert.equal((await h.call('u_new', 'POST', '/api/me/nutrition/log', fix)).status, 200);
 });
 
 test('what is not a meal is refused here and never forwarded', async t => {
@@ -287,4 +335,76 @@ test('a row the nutrition service stored (base figures and a portion) is read as
   // no portion given: the base amount is on the plate
   assert.deepEqual(cleanItem({ name: 'Egg', unit: 'piece', baseQty: 2, baseKcal: 144, baseProtein: 12.6, baseCarbs: 0.8, baseFat: 9.6, baseSodiumMg: 140 }),
     { name: 'Egg', qty: 2, unit: 'piece', kcal: 144, protein_g: 12.6, carbs_g: 0.8, fat_g: 9.6, sodium_mg: 140 });
+});
+
+test('a barcode: looked up for the member of the session, cleaned; not found and unavailable keep their meaning', async t => {
+  const svc = await service(t);
+  const h = await start(t, linked(svc));
+  const r = await h.call('u_ana', 'GET', '/api/me/nutrition/barcode?code=5449000000996&memberId=u_ben');
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get('cache-control'), 'private, no-store');
+  assert.equal(svc.seen.at(-1).member, 'u_ana');
+  assert.equal(svc.seen.at(-1).path, '/api/v1/integration/nutrition/barcode');
+  assert.deepEqual(svc.seen.at(-1).query, { code: '5449000000996' });
+  assert.deepEqual(r.body, { ok: true, found: true, product: { barcode: '5449000000996', name: 'Cola Original', serving: '330 ml', serving_g: 330,
+    kcal: 139, protein_g: 0, carbs_g: 35, fat_g: 0, fibre_g: 0, source: 'openfoodfacts' } });
+  const missing = await h.call('u_ana', 'GET', '/api/me/nutrition/barcode?code=12345678');
+  assert.deepEqual([missing.status, missing.body.code], [404, 'not-found']);
+  svc.answerNext(503, { ok: false, found: false, error: 'Barcode lookup is unavailable' });
+  const down = await h.call('u_ana', 'GET', '/api/me/nutrition/barcode?code=12345678');
+  assert.deepEqual([down.status, down.body.code], [502, 'upstream']);
+});
+
+test('a barcode that is not 8 to 14 digits is refused here and never forwarded', async t => {
+  const svc = await service(t);
+  const h = await start(t, linked(svc));
+  const before = svc.seen.length;
+  for (const bad of ['', '1234567', '123456789012345', '5449000000996x', '5449%20000', 'abcdefgh', '../../day', '-12345678', '1234567.8']) {
+    const r = await h.call('u_ana', 'GET', '/api/me/nutrition/barcode?code=' + bad);
+    assert.deepEqual([r.status, r.body.code], [400, 'invalid'], bad);
+  }
+  assert.equal((await h.call('u_ana', 'GET', '/api/me/nutrition/barcode')).status, 400);
+  assert.equal(svc.seen.length, before);
+});
+
+test('the nutrition service\'s own error text never reaches the browser; it is logged here', async t => {
+  const svc = await service(t);
+  const h = await start(t, linked(svc));
+  const detail = 'Meal photo analysis failed (500): upstream said internal-detail-7731';
+  svc.answerNext(500, { ok: false, error: detail });
+  const failed = await h.call('u_ana', 'POST', '/api/me/nutrition/log', { imageBase64: PHOTO, save: false });
+  assert.deepEqual([failed.status, failed.body.code], [502, 'upstream']);
+  assert.equal(failed.body.error, 'Nutrition could not complete the request');
+  svc.answerNext(400, { ok: false, error: 'Without the photo we can only halve internal-detail-4410' });
+  const refused = await h.call('u_ana', 'POST', '/api/me/nutrition/log', { title: 'Eggs' });
+  assert.deepEqual([refused.status, refused.body.code], [400, 'invalid']);
+  assert.equal(refused.body.error, 'Nutrition could not use that request');
+  for (const r of [failed, refused]) assert.doesNotMatch(JSON.stringify(r.body), /internal-detail/);
+  // the detail stays on the server, for whoever reads its log
+  for (let i = 0; i < 50 && !/internal-detail-4410/.test(h.log); i++) await new Promise(r => setTimeout(r, 10));
+  assert.match(h.log, /internal-detail-7731/);
+  assert.match(h.log, /internal-detail-4410/);
+});
+
+test('cleanProduct and cleanBarcodeAnswer: a product with a name and numbers, nothing else', () => {
+  const p = cleanProduct({ barcode: '5449000000996', name: ' Cola '.repeat(40), serving: '330 ml', serving_g: 330, kcal: 139, protein_g: '0', carbs_g: 35, fat_g: -1, fibre_g: 1e9, source: 'x', extra: 1 });
+  assert.equal(p.name.length, 140);
+  assert.deepEqual([p.kcal, p.protein_g, p.carbs_g, p.fat_g, p.fibre_g, p.serving_g, p.source, p.extra], [139, 0, 35, 0, 0, 330, 'openfoodfacts', undefined]);
+  assert.equal(cleanProduct({ barcode: '5449000000996', kcal: 10 }), null, 'no name');
+  assert.equal(cleanProduct({ name: 'Cola', barcode: '5449000000996' }), null, 'no energy');
+  assert.equal(cleanProduct({ name: 'Cola', barcode: 'abc', kcal: 10 }).barcode, undefined);
+  assert.equal(cleanProduct({ name: 'Cola', kcal: 10, serving_g: 'x' }).serving_g, null);
+  assert.deepEqual(cleanBarcodeAnswer({ ok: true, found: true, product: { name: 'Cola', kcal: 139 } }).product.name, 'Cola');
+  assert.deepEqual(cleanBarcodeAnswer({ ok: true, found: true, product: null }), { ok: false });
+  assert.deepEqual(cleanBarcodeAnswer({ ok: false, found: false, error: 'secret' }), { ok: false });
+  assert.deepEqual(cleanBarcodeAnswer(null), { ok: false });
+});
+
+test('the source: a barcode is asked for the member, and nothing without a link', async () => {
+  assert.equal(await nullSource.lookupBarcode('u1', '12345678'), null);
+  const calls = [];
+  const down = openNutritionSource({ url: 'http://nutrition.test/', tokenFor: () => 't', fetchImpl: async (...a) => { calls.push(a); throw new Error('down'); } });
+  assert.equal(await down.lookupBarcode('u1', '12345678'), null);
+  assert.equal(calls[0][0], 'http://nutrition.test/api/v1/integration/nutrition/barcode?code=12345678');
+  assert.equal(calls[0][1].headers['X-Member-Id'], 'u1');
 });

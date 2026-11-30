@@ -45,7 +45,7 @@ import Welcome from '../components/onboarding/Welcome.jsx'
 import CoachCarousel from '../components/onboarding/CoachCarousel.jsx'
 import HealthPrimer from '../components/onboarding/HealthPrimer.jsx'
 import { Baseline, SexPick } from '../components/onboarding/Physiology.jsx'
-import { EquipPick, FocusPick, TierPick } from '../components/onboarding/Tiers.jsx'
+import { EquipPick, FocusPick, TierPick, EQUIP_TEXT } from '../components/onboarding/Tiers.jsx'
 import { BurnBack, Obstacles, Rollover } from '../components/onboarding/Guardrails.jsx'
 import { AllergyPick, DietPick, LikesPick, ReminderPick, ALLERGY_TEXT, DIET_TEXT, FOOD_TEXT, MEAL_TEXT, REMINDER_TEXT } from '../components/onboarding/Food.jsx'
 import PostBuild from '../components/onboarding/PostBuild.jsx'
@@ -98,6 +98,8 @@ const STEP_AURA = { welcome: ['#e9deff', '#f4dbe0', '#ffd9c4'] }
 const V2_QUESTIONS = ['name', 'goal', 'health', 'sex', 'body', 'tier', 'focus', 'equip', 'obstacles', 'rollover', 'burn', 'diet', 'allergies', 'likes', 'reminders', 'experience', 'days', 'limits', 'motivation', 'extras', 'review']
 // Where the review's Edit buttons lead in the onboarding, whose screens have their own names.
 const V2_EDIT = { length: 'tier', equipment: 'equip' }
+// The v2 screens before the first question: they save no draft.
+const INTRO_STEPS = ['welcome', 'coach', 'consent']
 const lastWeightKg = S => (S.bodyweight?.length ? toKg(S.bodyweight[S.bodyweight.length - 1].w, S.unit) : null)
 
 export default function CoachIntake() {
@@ -118,10 +120,14 @@ export default function CoachIntake() {
   const member = ptdMember(config, user)
   const guided = member && !editing && !reconsentOnly
   const v2 = guided && onboardingV2(config, { ptdBuild: import.meta.env?.VITE_PTD_COACH === '1', hostname: globalThis.location?.hostname })
-  const draft = member && !editing ? S.coach?.intakeDraft : null
+  // A member who already answered and has a plan (the current consent and a profile, no draft)
+  // reads as answers already sent: the review with those answers, not the welcome pitch; a
+  // status check before any new request; and not the five screens after the request again.
+  const onboarded = guided && hasConsent(S) && !!S.coach?.profile && !S.coach?.intakeDraft
+  const draft = member && !editing ? S.coach?.intakeDraft || (onboarded ? { step: 'review', answers: S.coach.profile, submitted: true } : null) : null
   // The welcome and the choice of coach open a first visit; a member who comes back to a draft
   // is taken to the question they were on. Decided once: the draft appears as soon as they answer.
-  const [intro] = useState(() => v2 && (!hasConsent(S) || !S.coach?.intakeDraft))
+  const [intro] = useState(() => v2 && (!hasConsent(S) || !draft))
   const STEPS = reconsentOnly ? ['consent'] : v2 ? [
     ...(intro ? ['welcome', 'coach'] : []), ...(needConsent ? ['consent'] : []),
     ...V2_QUESTIONS
@@ -130,8 +136,18 @@ export default function CoachIntake() {
     'goal', ...(guided ? ['motivation'] : []), 'experience', 'days', 'length', 'equipment',
     'limits', 'extras', ...(guided ? ['review'] : [])
   ]
+  // The welcome, coach and consent screens save no draft, so where the member is on them lives in
+  // the session: a fresh mount of this screen (the app can mount it again on its first sync)
+  // resumes there instead of starting the welcome over. A new session starts at the welcome.
+  const introKey = 'ptd-intake-at:' + (user?.id ?? user?.uid ?? '')
+  const introResume = () => {
+    if (!v2) return 0
+    let at = null
+    try { at = sessionStorage.getItem(introKey) } catch { /* no storage: start at the top */ }
+    return INTRO_STEPS.includes(at) && STEPS.includes(at) ? STEPS.indexOf(at) : 0
+  }
   // Submitted drafts from older versions point to extras, previously the last screen.
-  const [step, setStep] = useState(() => needConsent || (intro && !draft) ? 0 : Math.max(0, stepIndex(STEPS,
+  const [step, setStep] = useState(() => needConsent || (intro && !draft) ? introResume() : Math.max(0, stepIndex(STEPS,
     guided && draft?.submitted ? 'review' : draft?.step
   )))
   // Screens 8 to 12, once the plan request has gone out (components/onboarding/PostBuild.jsx).
@@ -192,6 +208,10 @@ export default function CoachIntake() {
     saveDraft(STEPS[step], answers)
   }
   const move = (i, returnToReview = false) => {
+    try {
+      if (v2 && INTRO_STEPS.includes(STEPS[i])) sessionStorage.setItem(introKey, STEPS[i])
+      else sessionStorage.removeItem(introKey)
+    } catch { /* no storage: a remount starts at the top */ }
     saveDraft(STEPS[i], p, returnToReview)
     setReviewEdit(returnToReview)
     setStep(i)
@@ -336,6 +356,9 @@ export default function CoachIntake() {
   const dotIndex = dots.indexOf(key)
   const aura = v2 ? (key === 'coach' ? coach.aura : STEP_AURA[key] || WHITE) : null
   const goals = v2 ? MISSIONS : GOALS
+  // On the review a preset reads as its name: a full gym is the empty list, which is not "Not set".
+  const preset = v2 ? presetOf(p.equipment) : null
+  const equipmentText = preset ? EQUIP_TEXT[preset]() : undefined
 
   return <div className={'narrow ob' + (guided ? ' member-intake' : '') + (v2 ? ' ob2' : '') + (aura ? ' has-aura' : '')} data-intake-step={key}
     style={aura ? { '--ob2-a': aura[0], '--ob2-b': aura[1], '--ob2-c': aura[2] } : undefined}>
@@ -479,6 +502,7 @@ export default function CoachIntake() {
         <div className="ob-field"><TextArea id="intake-notes" rows={3} maxLength={600} value={p.notes} onChange={e => set({ notes: e.target.value })} placeholder={t('e.g. “I want visible arms progress by spring”')} /></div></>}
       </>}
       {key === 'review' && <Review profile={p} goals={goals} onEdit={s => changeFromReview(stepIndex(STEPS, (v2 && V2_EDIT[s]) || s), true)} disabled={busy}
+        equipmentText={equipmentText}
         extra={v2 ? [
           ['diet', t('Diet'), m.diet ? DIET_TEXT[m.diet]() : ''],
           ['allergies', t('Allergies or foods you avoid'), m.allergies.map(a => ALLERGY_TEXT[a]()).join(', ')],
@@ -498,7 +522,7 @@ export default function CoachIntake() {
   </div>
 }
 
-function Review({ profile, goals = GOALS, onEdit, disabled, extra = [] }) {
+function Review({ profile, goals = GOALS, onEdit, disabled, extra = [], equipmentText }) {
   const choiceTitle = (choices, value) => choices.find(([key]) => key === value)?.[1]()[0]
   const days = [profile.daysPerWeek, ...profile.preferredDays.map(d => t(DAYN[d]))].join(' · ')
   const rows = [
@@ -507,7 +531,7 @@ function Review({ profile, goals = GOALS, onEdit, disabled, extra = [] }) {
     ['experience', t('Experience'), choiceTitle(EXPERIENCE, profile.experience)],
     ['days', t('Days per week'), days],
     ['length', t('Session length'), profile.sessionMin + ' ' + t('min')],
-    ['equipment', t('Equipment'), profile.equipment.map(e => t(e)).join(', ')],
+    ['equipment', t('Equipment'), equipmentText ?? profile.equipment.map(e => t(e)).join(', ')],
     ['limits', t('Limits'), profile.limitations],
     ['extras', t('Exercises you love'), profile.likes],
     ['extras', t('Exercises you would rather not'), profile.dislikes],

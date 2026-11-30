@@ -209,6 +209,22 @@ test('the day the evening save names is the streak once today is logged', () => 
   assert.equal(mealRemindersDue(S, at(TODAY, '21:02'), TZ).day, 5);
 });
 
+// The restore cases of frontend/src/lib/ptd-habit.test.js and ptd-restore.test.js: a missed day
+// won back by three meals the day after (S.ptdRestores) is covered, as habitWalk covers it.
+test('a restored day is covered: the evening save names the streak the app shows', () => {
+  // 20, 21 active; 22 a shield; 23 active; 24 the last shield; 25 active; 26 missed with none left
+  const broke = ['2026-11-20', '2026-11-21', '2026-11-23', '2026-11-25'];
+  assert.equal(streakDay({ ptdFoodDays: broke }, '2026-11-27'), 1);                    // without it: starts over
+  const restored = { ptdFoodDays: broke, ptdRestores: [{ day: '2026-11-26', on: '2026-11-27' }] };
+  assert.equal(streakDay(restored, '2026-11-27'), 5);                                  // the 4 days come back, today is day 5
+  assert.equal(streakDay({ ...restored, ptdFoodDays: [...broke, '2026-11-27'] }, '2026-11-27'), 5);
+  assert.equal(streakDay({ ...restored, ptdFoodDays: [...broke, '2026-11-27'] }, '2026-11-28'), 6);
+  // an entry this rule did not make (not restored on the day after) covers nothing
+  assert.equal(streakDay({ ptdFoodDays: broke, ptdRestores: [{ day: '2026-11-26', on: '2026-11-29' }] }, '2026-11-27'), 1);
+  assert.equal(streakDay({ ptdFoodDays: broke, ptdRestores: 'junk' }, '2026-11-27'), 1);
+  assert.equal(streakDay({ ptdFoodDays: broke, ptdRestores: [null, { day: 'x', on: 'y' }] }, '2026-11-27'), 1);
+});
+
 test('the words: the approved lines, the member\'s first name, plain English', () => {
   assert.deepEqual(mealReminderPush('en', 'breakfast', { name: 'Sara' }), { title: 'Breakfast', body: 'Morning, Sara. A photo of breakfast takes a few seconds.', tag: 'meal' });
   assert.deepEqual(mealReminderPush('en', 'evening', { day: 12 }), { title: 'Day 12', body: 'One meal to log and day 12 is safe.', tag: 'meal' });

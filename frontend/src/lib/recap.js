@@ -68,6 +68,19 @@ export function foodWeekOf(days, period) {
   return { logged: logged.length, proteinDays, avgKcal: Math.round(logged.reduce((a, d) => a + Number(d.kcal), 0) / logged.length) }
 }
 
+const english = (s, ...args) => args.reduce((v, a, i) => v.replaceAll('{' + i + '}', a), s)
+/**
+ * The food week as one line for the shared picture (lib/recap-card.js), or null without one:
+ * "Food: 5 of 7 days logged, 4 at the protein goal". Static words with the numbers placed in;
+ * "of 7 days" reads as well for one day as for five, so it needs no plural forms. `t` translates
+ * and `num` formats a number (the caller's, so the picture matches the sheet).
+ */
+export function foodLineOf(food, period, { t = english, num = String } = {}) {
+  if (!food) return null
+  const days = Math.round((dateOf(period.to) - dateOf(period.from)) / 86400000) + 1
+  return t('Food: {0} of {1} days logged, {2} at the protein goal', num(food.logged), num(days), num(food.proteinDays))
+}
+
 /** The recap Home shows today, or null (off, nothing due, put away, or a stretch without a workout). */
 export function recapDue(S, today = todayISO()) {
   if (!recapOn(S)) return null
