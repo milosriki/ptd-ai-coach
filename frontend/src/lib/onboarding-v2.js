@@ -299,11 +299,58 @@ export function firstName(name) {
 }
 
 // The intake's own step names from before v2, for a draft saved by an older version.
-const LEGACY_STEP = { length: 'tiers', equipment: 'tiers' }
+// and the grouped screens v2 first shipped with, for a draft saved before each question had its own.
+const LEGACY_STEP = { length: ['tier', 'tiers'], equipment: ['equip', 'tiers'], tiers: ['tier'], guardrails: ['obstacles'], food: ['diet'] }
 /** Where a saved draft's step is in today's list: itself, its successor, or -1. */
 export function stepIndex(steps, key) {
   const at = steps.indexOf(key)
-  return at >= 0 ? at : steps.indexOf(LEGACY_STEP[key])
+  if (at >= 0) return at
+  for (const next of LEGACY_STEP[key] || []) if (steps.includes(next)) return steps.indexOf(next)
+  return -1
+}
+
+// -------------------------------------------------------------------------------- the food --
+
+// What the member eats, the foods they like and how they want to be reminded to log: asked once
+// in the onboarding, for the meal feedback and the meal reminders. Fixed lists, so a saved answer
+// is always one the app knows. No reminder time is preset: the member picks their own.
+export const DIETS = ['none', 'vegetarian', 'vegan', 'pescatarian', 'keto', 'halal']
+export const ALLERGIES = ['gluten', 'dairy', 'nuts', 'eggs', 'shellfish', 'soy']
+export const LIKED_FOODS = ['chicken', 'beef', 'lamb', 'fish', 'eggs', 'rice', 'bread', 'pasta', 'potatoes', 'oats', 'hummus', 'lentils', 'yoghurt', 'cheese', 'salad', 'fruit', 'nuts', 'dates']
+export const REMINDER_MODES = ['meals', 'daily', 'off']
+export const MEALS = ['breakfast', 'lunch', 'dinner']
+// A liked food that a diet or an allergy rules out is not offered, and falls out of a saved list.
+const DIET_OUT = {
+  vegetarian: ['chicken', 'beef', 'lamb', 'fish'],
+  vegan: ['chicken', 'beef', 'lamb', 'fish', 'eggs', 'yoghurt', 'cheese'],
+  pescatarian: ['chicken', 'beef', 'lamb'],
+}
+const ALLERGY_OUT = { gluten: ['bread', 'pasta'], dairy: ['yoghurt', 'cheese'], nuts: ['nuts'], eggs: ['eggs'] }
+
+/** The liked foods that fit a diet and a list of allergies, in the list's own order. */
+export function likedChoices(diet, allergies = []) {
+  const out = new Set([...(DIET_OUT[diet] || []), ...(Array.isArray(allergies) ? allergies : []).flatMap(a => ALLERGY_OUT[a] || [])])
+  return LIKED_FOODS.filter(f => !out.has(f))
+}
+
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/
+/** The reminder times the member set: { breakfast, lunch, dinner, daily }, each 'HH:MM'. Anything else is left out. */
+export function cleanMealTimes(v) {
+  const out = {}
+  if (v && typeof v === 'object' && !Array.isArray(v)) for (const k of [...MEALS, 'daily']) if (typeof v[k] === 'string' && HHMM.test(v[k])) out[k] = v[k]
+  return out
+}
+
+/**
+ * What the meal feedback is told about the member's food: the saved diet, allergies and liked
+ * foods in plain words, or null when none was given. "No specific diet" is the same as no answer.
+ */
+export function foodContext(S = {}) {
+  const diet = DIETS.includes(S.ptdDiet) && S.ptdDiet !== 'none' ? S.ptdDiet : null
+  const allergies = ALLERGIES.filter(a => (Array.isArray(S.ptdAllergies) ? S.ptdAllergies : []).includes(a))
+  const likes = likedChoices(diet, allergies).filter(f => (Array.isArray(S.ptdLikedFoods) ? S.ptdLikedFoods : []).includes(f))
+  const out = { ...(diet ? { diet } : {}), ...(allergies.length ? { allergies } : {}), ...(likes.length ? { likes } : {}) }
+  return Object.keys(out).length ? out : null
 }
 
 // ------------------------------------------------------------------ the member's own settings --
@@ -314,6 +361,7 @@ export const V2_KEYS = {
   coach: 'ptdCoach', name: 'ptdName', sex: 'ptdSex', age: 'ptdAge', heightCm: 'ptdHeightCm', weightKg: 'ptdWeightKg',
   tier: 'ptdTier', focus: 'ptdFocus', equip: 'ptdEquip', obstacles: 'ptdObstacles', rollover: 'ptdRollover',
   burnBack: 'ptdBurnBack', targets: 'ptdTargets', commitAt: 'ptdCommitAt',
+  diet: 'ptdDiet', allergies: 'ptdAllergies', likes: 'ptdLikedFoods', reminderMode: 'ptdReminderMode', mealTimes: 'ptdMealTimes',
 }
 
 /** Writes a patch of screen values into the profile under their `ptd…` keys. Unknown keys are left out. */
@@ -329,7 +377,14 @@ export function applyV2(s, patch) {
  */
 export function readV2(S = {}, { userName = '', lastWeightKg = null, sessionMin = null, equipment = null, coachIds = [] } = {}) {
   const body = cleanBody({ sex: S.ptdSex, age: S.ptdAge, heightCm: S.ptdHeightCm, weightKg: lastWeightKg ?? S.ptdWeightKg })
+  const diet = DIETS.includes(S.ptdDiet) ? S.ptdDiet : null
+  const allergies = ALLERGIES.filter(a => (Array.isArray(S.ptdAllergies) ? S.ptdAllergies : []).includes(a))
   return {
+    diet,
+    allergies,
+    likes: likedChoices(diet, allergies).filter(f => (Array.isArray(S.ptdLikedFoods) ? S.ptdLikedFoods : []).includes(f)),
+    reminderMode: REMINDER_MODES.includes(S.ptdReminderMode) ? S.ptdReminderMode : null,
+    mealTimes: cleanMealTimes(S.ptdMealTimes),
     coach: coachIds.includes(S.ptdCoach) ? S.ptdCoach : null,
     name: firstName(S.ptdName ?? userName),
     ...body,

@@ -14,12 +14,11 @@
 // request has gone out, the blueprint, two try-outs, the commitment and what happens next. The
 // answers the Coach is sent keep their shape; everything new is saved beside them.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { flushSync } from 'react-dom'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import { t } from '../lib/i18n.js'
-import { DAYN } from '../lib/format.js'
+import { DAYN, localTZ } from '../lib/format.js'
 import { EXDB } from '../lib/exercises.js'
 import { emptyCoach, coachAvailable, hasConsent, CONSENT_VERSION, CATEGORY_TEXT, appendChat, defaultTrainingDays } from '../lib/coach.js'
 import { requestPlan, coachStatus, disclosure, JOB_ERRORS, isDeclined, coachVia } from '../lib/coach-api.js'
@@ -38,17 +37,18 @@ import { HourMinuteWheel } from '../components/DurationWheel.jsx'
 import { COACHES, DEFAULT_COACH, coachOf } from '../lib/ptd-coaches.js'
 import { logWeighIn } from '../lib/bodyweight.js'
 import {
-  applyV2, burnBackOptions, computeBlueprint, equipmentFor, nearestTier, onboardingV2, presetOf, readV2, stepIndex, toKg, toggleIn,
-  DEFAULT_TIER, FOCUS_ZONES, OBSTACLES,
+  applyV2, burnBackOptions, cleanMealTimes, computeBlueprint, equipmentFor, likedChoices, nearestTier, onboardingV2, presetOf, readV2, stepIndex, toKg, toggleIn,
+  ALLERGIES, DEFAULT_TIER, FOCUS_ZONES, LIKED_FOODS, OBSTACLES,
 } from '../lib/onboarding-v2.js'
+import { askNotifPermissionOnce } from '../lib/rest-alert.js'
 import Welcome from '../components/onboarding/Welcome.jsx'
 import CoachCarousel from '../components/onboarding/CoachCarousel.jsx'
 import HealthPrimer from '../components/onboarding/HealthPrimer.jsx'
-import Physiology from '../components/onboarding/Physiology.jsx'
-import Tiers from '../components/onboarding/Tiers.jsx'
-import Guardrails from '../components/onboarding/Guardrails.jsx'
+import { Baseline, SexPick } from '../components/onboarding/Physiology.jsx'
+import { EquipPick, FocusPick, TierPick } from '../components/onboarding/Tiers.jsx'
+import { BurnBack, Obstacles, Rollover } from '../components/onboarding/Guardrails.jsx'
+import { AllergyPick, DietPick, LikesPick, ReminderPick, ALLERGY_TEXT, DIET_TEXT, FOOD_TEXT, MEAL_TEXT, REMINDER_TEXT } from '../components/onboarding/Food.jsx'
 import PostBuild from '../components/onboarding/PostBuild.jsx'
-import { reduceMotion } from '../components/onboarding/bits.jsx'
 import '../coach.css'
 import '../coach-intake.css'
 
@@ -90,9 +90,14 @@ const QUICK_MIN = [30, 45, 60, 90]
 const hasPlanInFlight = status => status?.pending?.kind === 'create' || status?.job?.kind === 'create'
 const sameDays = (a, b) => a.length === b.length && b.every(d => a.includes(d))
 const toHHMM = min => Math.floor(min / 60) + ':' + String(min % 60).padStart(2, '0')
-// The three stops each onboarding screen tints the page with; a screen not listed leaves the room as it is.
-const SKY = ['#bbe3fc', '#e7f5fe', '#f8fafc'], PORCELAIN = ['#f6f6fc', '#f8f8fd', '#ffffff'], PEACH = ['#ffe2d1', '#fff2ea', '#fffbf8']
-const STEP_AURA = { welcome: ['#e9deff', '#f4dbe0', '#ffd9c4'], goal: SKY, health: PORCELAIN, body: PORCELAIN, tiers: PEACH, guardrails: PEACH }
+// The three stops each onboarding screen tints the page with. The welcome and each coach have
+// their own; every question sits on plain white, so nothing competes with the one thing asked.
+const WHITE = ['#ffffff', '#ffffff', '#ffffff']
+const STEP_AURA = { welcome: ['#e9deff', '#f4dbe0', '#ffd9c4'] }
+// The onboarding's questions, one to a screen, in the order they are asked.
+const V2_QUESTIONS = ['name', 'goal', 'health', 'sex', 'body', 'tier', 'focus', 'equip', 'obstacles', 'rollover', 'burn', 'diet', 'allergies', 'likes', 'reminders', 'experience', 'days', 'limits', 'motivation', 'extras', 'review']
+// Where the review's Edit buttons lead in the onboarding, whose screens have their own names.
+const V2_EDIT = { length: 'tier', equipment: 'equip' }
 const lastWeightKg = S => (S.bodyweight?.length ? toKg(S.bodyweight[S.bodyweight.length - 1].w, S.unit) : null)
 
 export default function CoachIntake() {
@@ -119,7 +124,7 @@ export default function CoachIntake() {
   const [intro] = useState(() => v2 && (!hasConsent(S) || !S.coach?.intakeDraft))
   const STEPS = reconsentOnly ? ['consent'] : v2 ? [
     ...(intro ? ['welcome', 'coach'] : []), ...(needConsent ? ['consent'] : []),
-    'goal', 'health', 'body', 'tiers', 'guardrails', 'experience', 'days', 'limits', 'motivation', 'extras', 'review'
+    ...V2_QUESTIONS
   ] : [
     ...(needConsent && guided ? ['welcome'] : []), ...(needConsent ? ['consent'] : []),
     'goal', ...(guided ? ['motivation'] : []), 'experience', 'days', 'length', 'equipment',
@@ -159,6 +164,19 @@ export default function CoachIntake() {
     return { ...first, coach: first.coach || DEFAULT_COACH }
   })
   const saveM = patch => { setM(prev => ({ ...prev, ...patch })); update(s => { applyV2(s, patch) }) }
+  // A change of diet or allergy takes the liked foods it rules out off the list with it.
+  const saveFood = patch => {
+    const now = { ...m, ...patch }
+    saveM({ ...patch, likes: likedChoices(now.diet, now.allergies).filter(f => m.likes.includes(f)) })
+  }
+  // A meal reminder goes out by the member's own clock, so the phone's zone is kept beside the
+  // times, in the place the workout reminder already keeps it (Settings, S.reminder.tz). Without
+  // a zone the server sends nothing (api/meal-reminder.js). The defaults are the store's own.
+  const saveReminder = patch => {
+    saveM(patch)
+    const asked = patch.reminderMode ? patch.reminderMode !== 'off' : m.reminderMode === 'meals' || m.reminderMode === 'daily'
+    if (asked) update(s => { s.reminder = { ...(s.reminder || { on: false, time: '08:00', nudge: false, tone: 'friendly' }), tz: localTZ() } })
+  }
   const [fromHealth, setFromHealth] = useState(null)
   const saveDraft = (key, answers, returnToReview = reviewEdit) => {
     if (!guided || key === 'consent' || key === 'welcome' || key === 'coach') return
@@ -191,7 +209,7 @@ export default function CoachIntake() {
   const key = STEPS[step]
   const last = step === STEPS.length - 1
   const canNext = key === 'goal' ? !!p.goal : key === 'experience' ? !!p.experience : key === 'length' ? p.sessionMin >= 10 : true
-  const optional = ['motivation', 'equipment', 'limits', 'extras', 'health', 'guardrails'].includes(key)
+  const optional = ['motivation', 'equipment', 'limits', 'extras', 'health', 'focus', 'diet', 'allergies', 'likes'].includes(key)
   const coach = coachOf(m.coach)
 
   const next = () => {
@@ -200,7 +218,9 @@ export default function CoachIntake() {
     if (key === 'body' && !S.bodyweight?.length) update(s => { logWeighIn(s, s.unit === 'lb' ? m.weightKg / 0.45359237 : m.weightKg) })
     if (key === 'coach') saveM({ coach: m.coach })
     // Left as they stood, the tier and the preset are still the member's answer.
-    if (key === 'tiers') saveM({ tier: nearestTier(p.sessionMin), equip: presetOf(p.equipment) || m.equip, focus: m.focus })
+    if (key === 'tier' || key === 'focus' || key === 'equip') saveM({ tier: nearestTier(p.sessionMin), equip: presetOf(p.equipment) || m.equip, focus: m.focus })
+    // Reminders were chosen: the phone asks once, here, where the screen has just said it will.
+    if (key === 'reminders' && (m.reminderMode === 'meals' || m.reminderMode === 'daily')) askNotifPermissionOnce()
     move(reviewEdit ? STEPS.indexOf('review') : step + 1)
   }
   // A lost response can leave a working plan on the server. Reconcile it before allowing
@@ -305,13 +325,6 @@ export default function CoachIntake() {
   // The onboarding's tier is the session length the Coach plans for, and its equipment preset the list.
   const pickTier = min => { set({ sessionMin: min }); saveM({ tier: min }) }
   const pickEquip = preset => { set({ equipment: equipmentFor(preset, EQUIPMENT) }); saveM({ equip: preset }) }
-  // The first pick turns the 2x2 grid into a list, each tile travelling to its row where the
-  // browser can do that; everywhere else, and with Reduce Motion, it simply changes.
-  const pickMission = goal => {
-    const morph = !p.goal && typeof document.startViewTransition === 'function' && !reduceMotion()
-    if (morph) document.startViewTransition(() => flushSync(() => set({ goal })))
-    else set({ goal })
-  }
   // Only a weigh-in that came in with this very request is "from Health"; the badge names the store.
   const onHealth = ({ weighIn, store }) => {
     if (!weighIn) return
@@ -321,7 +334,7 @@ export default function CoachIntake() {
 
   const dots = STEPS.filter(s => s !== 'consent' && s !== 'welcome' && s !== 'coach')
   const dotIndex = dots.indexOf(key)
-  const aura = v2 ? (key === 'coach' ? coach.aura : STEP_AURA[key]) : null
+  const aura = v2 ? (key === 'coach' ? coach.aura : STEP_AURA[key] || WHITE) : null
   const goals = v2 ? MISSIONS : GOALS
 
   return <div className={'narrow ob' + (guided ? ' member-intake' : '') + (v2 ? ' ob2' : '') + (aura ? ' has-aura' : '')} data-intake-step={key}
@@ -329,10 +342,10 @@ export default function CoachIntake() {
     {v2 && <div className="ob2-aura" aria-hidden="true" />}
     <div className="ob-top">
       <button className="iconbtn" data-back={step ? '' : editing ? '/coach' : member ? '/home' : '/plan'} onClick={back} disabled={busy} aria-label={t('Back')}><Icon name="chevronLeft" /></button>
-      {dotIndex >= 0 && <div className="ob-dots" role="progressbar" aria-label={t('Progress')} aria-valuemin={0} aria-valuemax={dots.length} aria-valuenow={dotIndex + 1}>
+      {dotIndex >= 0 && <div className="ob-dots" role="progressbar" aria-label={t('Progress')} aria-valuemin={0} aria-valuemax={dots.length} aria-valuenow={dotIndex + 1} style={{ '--ob2-p': (dotIndex + 1) / dots.length }}>
         {dots.map((s, i) => <span key={s} className={'ob-dot' + (i === dotIndex ? ' on' : i < dotIndex ? ' done' : '')} />)}
       </div>}
-      {optional && !last ? <button className="ob-skip" onClick={next}>{t('Skip')}</button> : <span style={{ width: 36 }} />}
+      {v2 ? null : optional && !last ? <button className="ob-skip" onClick={next}>{t('Skip')}</button> : <span style={{ width: 36 }} />}
     </div>
 
     <div className="ob-body" ref={stepBody}>
@@ -345,30 +358,35 @@ export default function CoachIntake() {
       {key === 'coach' && <CoachCarousel value={m.coach} onChange={id => saveM({ coach: id })} />}
       {key === 'consent' && <Consent onAgree={agree} onDecline={leave} />}
 
+      {key === 'name' && <>
+        <h1 tabIndex={-1} id="ob2-name-h" className="ob-h"><label htmlFor="ob2-name">{t('What should {0} call you?', coach.name)}</label></h1>
+        <p className="ob-p">{t('Your first name is enough.')}</p>
+        <div className="ob-field"><input id="ob2-name" className="field" type="text" autoComplete="given-name" maxLength={24} value={m.name}
+          onChange={e => saveM({ name: e.target.value.slice(0, 24) })} /></div>
+      </>}
       {key === 'goal' && v2 && <>
         <div className="ob-eyebrow">{t('Your goal')}</div>
         <h1 tabIndex={-1} id="intake-goal" className="ob-h">{t('What are you training for?')}</h1>
         <p className="ob-p">{t('The Coach builds the whole plan around this.')}</p>
-        <label className="ob-sub ob-sub-first" htmlFor="ob2-name">{t('What should {0} call you?', coach.name)}</label>
-        <div className="ob-field"><input id="ob2-name" className="field" type="text" autoComplete="given-name" maxLength={24} value={m.name}
-          onChange={e => saveM({ name: e.target.value.slice(0, 24) })} /></div>
-        <div className={'ob-choices ' + (p.goal ? 'ob2-mission-list' : 'intake-goals')} role="group" aria-labelledby="intake-goal">
-          {MISSIONS.map(([v, text, icon]) => { const [title, sub] = text(); return (
-            <button key={v} type="button" aria-pressed={p.goal === v} className={'ob-choice' + (p.goal === v ? ' on' : '')} style={{ viewTransitionName: 'ob2-goal-' + v }} onClick={() => pickMission(v)}>
-              <Icon name={icon} />
-              <span className="ob-choice-t">{title}{p.goal && <span className="ob-choice-s">{sub}</span>}</span>
-              <Icon name="check" className="ob-k" />
-            </button>
-          ) })}
+        <div className="ob-choices ob2-low" role="group" aria-labelledby="intake-goal">
+          {MISSIONS.map(([v, text, icon]) => { const [title, sub] = text(); return <Choice key={v} on={p.goal === v} icon={icon} title={title} sub={sub} onClick={() => set({ goal: v })} /> })}
         </div>
       </>}
       {key === 'health' && <HealthPrimer onResult={onHealth} />}
-      {key === 'body' && <Physiology body={m} onChange={saveM} fromHealth={fromHealth} />}
-      {key === 'tiers' && <Tiers tier={p.sessionMin} onTier={pickTier} focus={m.focus} onFocus={z => saveM({ focus: toggleIn(m.focus, z, FOCUS_ZONES) })}
-        equip={presetOf(p.equipment)} onEquip={pickEquip} allEquipment={EQUIPMENT} equipment={p.equipment} onToggleEquipment={toggleEq} />}
-      {key === 'guardrails' && <Guardrails obstacles={m.obstacles} onObstacle={o => saveM({ obstacles: toggleIn(m.obstacles, o, OBSTACLES) })}
-        rollover={m.rollover} onRollover={on => saveM({ rollover: !!on })} burnBack={m.burnBack} onBurnBack={v => saveM({ burnBack: v })}
+      {key === 'sex' && <SexPick sex={m.sex} onSex={sex => saveM({ sex })} />}
+      {key === 'body' && <Baseline body={m} onChange={saveM} fromHealth={fromHealth} />}
+      {key === 'tier' && <TierPick tier={p.sessionMin} onTier={pickTier} />}
+      {key === 'focus' && <FocusPick focus={m.focus} onFocus={z => saveM({ focus: toggleIn(m.focus, z, FOCUS_ZONES) })} />}
+      {key === 'equip' && <EquipPick equip={presetOf(p.equipment)} onEquip={pickEquip} allEquipment={EQUIPMENT} equipment={p.equipment} onToggleEquipment={toggleEq} />}
+      {key === 'obstacles' && <Obstacles obstacles={m.obstacles} onObstacle={o => saveM({ obstacles: toggleIn(m.obstacles, o, OBSTACLES) })} />}
+      {key === 'rollover' && <Rollover rollover={m.rollover} onRollover={on => saveM({ rollover: !!on })} />}
+      {key === 'burn' && <BurnBack burnBack={m.burnBack} onBurnBack={v => saveM({ burnBack: v })}
         options={burnBackOptions({ kcal: computeBlueprint({ sex: m.sex, age: m.age, heightCm: m.heightCm, weightKg: m.weightKg, goal: p.goal, daysPerWeek: p.daysPerWeek }).kcal, weightKg: m.weightKg, sessionMin: p.sessionMin })} />}
+      {key === 'diet' && <DietPick diet={m.diet} onDiet={d => saveFood({ diet: m.diet === d ? null : d })} />}
+      {key === 'allergies' && <AllergyPick allergies={m.allergies} onAllergy={a => saveFood({ allergies: toggleIn(m.allergies, a, ALLERGIES) })} />}
+      {key === 'likes' && <LikesPick diet={m.diet} allergies={m.allergies} likes={m.likes} onLike={f => saveM({ likes: toggleIn(m.likes, f, LIKED_FOODS) })} />}
+      {key === 'reminders' && <ReminderPick mode={m.reminderMode} onMode={v => saveReminder({ reminderMode: v })} times={m.mealTimes}
+        onTime={(k, v) => saveReminder({ mealTimes: cleanMealTimes({ ...m.mealTimes, [k]: v }) })} />}
 
       {key === 'goal' && !v2 && <>
         <div className="ob-eyebrow">{t('Your goal')}</div>
@@ -460,19 +478,27 @@ export default function CoachIntake() {
         {!guided && <><label className="ob-sub" htmlFor="intake-notes" style={{ marginTop: 4 }}>{t('Anything you want the Coach to know')}</label>
         <div className="ob-field"><TextArea id="intake-notes" rows={3} maxLength={600} value={p.notes} onChange={e => set({ notes: e.target.value })} placeholder={t('e.g. “I want visible arms progress by spring”')} /></div></>}
       </>}
-      {key === 'review' && <Review profile={p} goals={goals} onEdit={s => changeFromReview(stepIndex(STEPS, s), true)} disabled={busy} />}
+      {key === 'review' && <Review profile={p} goals={goals} onEdit={s => changeFromReview(stepIndex(STEPS, (v2 && V2_EDIT[s]) || s), true)} disabled={busy}
+        extra={v2 ? [
+          ['diet', t('Diet'), m.diet ? DIET_TEXT[m.diet]() : ''],
+          ['allergies', t('Allergies or foods you avoid'), m.allergies.map(a => ALLERGY_TEXT[a]()).join(', ')],
+          ['likes', t('Foods you like'), m.likes.map(f => FOOD_TEXT[f]()).join(', ')],
+          ['reminders', t('Meal reminders'), m.reminderMode ? [REMINDER_TEXT[m.reminderMode]()[0], ...Object.entries(m.reminderMode === 'off' ? {} : m.mealTimes)
+            .filter(([k]) => (m.reminderMode === 'daily') === (k === 'daily')).map(([k, v]) => MEAL_TEXT[k]() + ' ' + v)].join(' · ') : ''],
+        ] : []} />}
     </div>
 
     {key !== 'consent' && <div className="ob-foot">
       <Button variant="primary" style={{ flex: 1 }} disabled={!canNext || busy} icon={last ? 'sparkles' : undefined} onClick={next}>
         {last ? (editing ? t('Save') : t('Build my plan')) : v2 && key === 'welcome' ? t('Meet your coach') : key === 'coach' ? t('Continue with {0}', coach.name) : t('Continue')}
       </Button>
+      {v2 && optional && !last && <button type="button" className="ob-skip" onClick={next}>{t('Skip')}</button>}
     </div>}
     {(key === 'goal' || key === 'experience') && !canNext && <div className="ob-hint">{t('Pick one to continue.')}</div>}
   </div>
 }
 
-function Review({ profile, goals = GOALS, onEdit, disabled }) {
+function Review({ profile, goals = GOALS, onEdit, disabled, extra = [] }) {
   const choiceTitle = (choices, value) => choices.find(([key]) => key === value)?.[1]()[0]
   const days = [profile.daysPerWeek, ...profile.preferredDays.map(d => t(DAYN[d]))].join(' · ')
   const rows = [
@@ -485,6 +511,7 @@ function Review({ profile, goals = GOALS, onEdit, disabled }) {
     ['limits', t('Limits'), profile.limitations],
     ['extras', t('Exercises you love'), profile.likes],
     ['extras', t('Exercises you would rather not'), profile.dislikes],
+    ...extra,
   ]
   return <>
     <h1 tabIndex={-1} className="ob-h">{t('Review your answers')}</h1>

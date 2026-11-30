@@ -210,9 +210,6 @@
 :root:not([data-theme="light"]) .ob2-coach-role { color: var(--acc-ink); }
 :root:not([data-theme="light"]) .ob2-face.on img { border-color: var(--acc-ink); }
 
-/* 3: the mission tiles once one is picked (the grid before it is .intake-goals above) */
-.ob2-mission-list .ob-choice { min-height: 60px; }
-
 /* 4: the health sheet, drawn */
 .ob2-sheet { margin-bottom: 12px; padding: 14px; border-radius: 22px; background: var(--surface); border: 1px solid var(--sep-op); box-shadow: 0 14px 34px -26px rgba(30, 26, 36, .45); }
 .ob2-sheet-h { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; font-size: 1.0625rem; }
@@ -226,7 +223,7 @@
 .ob2-sw { display: block; position: relative; width: 42px; height: 26px; border-radius: 99px; background: var(--ptd-mint-success); }
 .ob2-sw::after { content: ''; position: absolute; top: 3px; inset-inline-end: 3px; width: 20px; height: 20px; border-radius: 50%; background: #ffffff; }
 
-/* 5 to 7: pills, steppers, tiers, switches */
+/* pills, steppers and the small pieces the questions share */
 .ob2-pills { display: flex; flex-wrap: wrap; gap: 8px; }
 .ob2-pillb {
   min-height: 44px; padding: 10px 16px; border-radius: 99px; background: var(--surface-2); color: var(--label);
@@ -241,31 +238,10 @@
 .ob2-step-b:active { transform: scale(var(--press-scale-sm)); background: var(--surface-3); }
 .ob2-step-v { text-align: center; font-size: 1.375rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 .ob2-step-v small { font-size: var(--fs-footnote); font-weight: 500; color: var(--label-2); }
-.ob2-tiers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.ob2-tier {
-  display: grid; gap: 4px; justify-items: start; align-content: start; min-height: 96px; padding: 14px; border-radius: var(--r-lg);
-  background: var(--surface-2); color: var(--label); border: 2px solid transparent; text-align: start;
-  transition: transform var(--fast) var(--ease);
-}
-.ob2-tier:active { transform: scale(var(--press-scale)); }
-.ob2-tier .icn { font-size: 1.5rem; color: var(--acc-ink); }
-.ob2-tier b { font-size: 1.0625rem; font-weight: 600; }
-.ob2-tier span { font-size: var(--fs-footnote); color: var(--label-2); }
-.ob2-tier.on { background: linear-gradient(145deg, #6d4aff 0%, #3b2299 55%, #21164a 100%); color: #ffffff; border-color: rgba(140, 224, 255, .5); }
-.ob2-tier.on .icn { color: #f5b042; }
-.ob2-tier.on span { color: #ffffff; }
 .ob2-more { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 44px; margin-top: 8px; color: var(--acc-ink); font-size: 1rem; font-weight: 600; }
-.ob2-toggles { margin-top: 18px; }
-.ob2-toggle { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 60px; padding: 8px 0; }
-.ob2-toggle + .ob2-toggle { border-top: var(--hair) solid var(--sep); }
-.ob2-toggle b { display: block; font-size: 1rem; font-weight: 600; }
-.ob2-toggle div > span { display: block; font-size: 1rem; line-height: 1.35; color: var(--label-2); }
-.ob2-burn { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 4px; }
-.ob2-burn-o { display: grid; gap: 2px; justify-items: center; align-content: center; min-height: 76px; padding: 10px 4px; border-radius: 14px; background: var(--surface-2); color: var(--label); border: 2px solid transparent; }
-.ob2-burn-o.on { border-color: var(--acc); background: var(--acc-soft); }
-.ob2-burn-o b { font-size: 1rem; font-weight: 600; }
-.ob2-burn-k { font-size: 1rem; font-weight: 700; font-variant-numeric: tabular-nums; }
-.ob2-burn-a { font-size: var(--fs-footnote); color: var(--label-2); font-variant-numeric: tabular-nums; }
+.ob2-times { display: grid; gap: 8px; margin-top: 12px; }
+.ob2-time { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 48px; font-size: 1rem; font-weight: 600; }
+.ob2-time .field { width: auto; min-width: 8.5rem; }
 
 /* 8: the loader */
 .ob2-ring { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none; }
@@ -365,5 +341,107 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .ob2 { transition: none; }
-  .ob2-ring-arc, .ob2-face img, .ob2-checks li { transition: none; }
+  .ob2-ring-arc, .ob2-face img, .ob2-checks li, .ob2 .ob-dots::before { transition: none; }
 }
+
+/* ============================================================================
+   One question per screen (1 Dec 2026)
+   ----------------------------------------------------------------------------
+   Every question is one screen: a back button and a thin progress line, the question in
+   32 px, the answers low on the screen where a thumb reaches them, and one dark button. A
+   chosen answer fills dark, so the choice reads at a glance without a tick. Skip sits under
+   the button. Light and evening themes share the rules through two tokens.
+   ========================================================================== */
+.ob2 { --ob2-chip: var(--surface-3); --ob2-on: var(--bg); --ob2-on-chip: rgba(0, 0, 0, .12); min-height: calc(100dvh - var(--sat) - var(--conn, 0px) - 8px); }
+/* no tab bar under the onboarding: the room the app leaves for one would lift the button off the edge */
+#app:has(.ob2) { padding-bottom: 0; }
+:root[data-theme="light"] .ob2 { --ob2-chip: #ffffff; --ob2-on: #ffffff; --ob2-on-chip: rgba(255, 255, 255, .18); }
+.ob2 > .ob-top { justify-content: flex-start; gap: 14px; margin-bottom: 24px; }
+/* one line that fills, not a dot per question: there are twenty of them */
+.ob2 .ob-dots { flex: 1; max-width: none; display: block; height: 3px; overflow: hidden; border-radius: 2px; background: var(--surface-3); }
+.ob2 .ob-dots::before { content: ''; display: block; height: 100%; width: calc(var(--ob2-p, 0) * 100%); border-radius: 2px; background: var(--label); transition: width var(--med) var(--ease); }
+.ob2 .ob-dot { display: none; }
+.ob2 .ob-top .iconbtn { width: 40px; height: 40px; border-radius: 50%; background: var(--surface-2); }
+/* the five screens after the plan request keep one segment each: a short, separate stretch */
+.ob2-post .ob-dots { display: flex; gap: 4px; height: 3px; overflow: visible; background: none; }
+.ob2-post .ob-dots::before { display: none; }
+.ob2-post .ob-dot, .ob2-post .ob-dot.on, .ob2-post .ob-dot.done { display: block; flex: 1; width: auto; height: 3px; border-radius: 2px; opacity: 1; background: var(--surface-3); }
+.ob2-post .ob-dot.on, .ob2-post .ob-dot.done { background: var(--label); }
+.ob2-post > .ob-top { justify-content: space-between; }
+.ob2 .ob-eyebrow { margin-bottom: 10px; color: var(--label-2); font-size: .8125rem; letter-spacing: .06em; }
+.ob2 .ob-h { margin-bottom: 10px; font-size: 2rem; line-height: 1.14; letter-spacing: -.02em; text-wrap: balance; }
+.ob2 .ob-h label { display: block; }
+.ob2 .ob-p { margin-bottom: 22px; font-size: 1rem; }
+
+/* the body fills the screen so the answers can sit just above the button */
+.ob2:not(.ob2-post) > .ob-body { display: flex; flex-direction: column; padding-bottom: 4px; }
+.ob2 .ob2-low { margin-top: auto; }
+
+.ob2 .ob-choice {
+  min-height: 64px; padding: 12px 16px; gap: 14px; border: 0; border-radius: 18px;
+  background: var(--surface-2); color: var(--label); font-size: 1.0625rem; font-weight: 600; text-align: start;
+}
+.ob2 .ob-choice:active { background: var(--surface-3); }
+.ob2 .ob-choice.on { background: var(--label); color: var(--ob2-on); }
+.ob2 .ob-choice b { display: block; font-weight: 600; }
+.ob2 .ob-choice > .icn:first-child, .ob2-num {
+  box-sizing: border-box; width: 40px; height: 40px; flex: none; padding: 10px; border-radius: 50%;
+  background: var(--ob2-chip); color: var(--label); font-size: 1.25rem;
+}
+.ob2-num { display: inline-flex; align-items: center; justify-content: center; padding: 0; font-size: .9375rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+/* the number is drawn, not text: the row reads "Power 45, Flagship strength" once, not "45 Power 45" */
+.ob2-num::before { content: attr(data-n); }
+.ob2 .ob-choice.on > .icn:first-child, .ob2 .ob-choice.on .ob2-num { background: var(--ob2-on-chip); color: var(--ob2-on); }
+.ob2 .ob-choice .ob-choice-s { margin-top: 2px; font-size: .875rem; font-weight: 400; line-height: 1.35; color: var(--label-2); }
+.ob2 .ob-choice.on .ob-choice-s { color: var(--ob2-on); opacity: .8; }
+.ob2 .ob-choice .ob-k { display: none; }
+.ob2 .ob2-compact { gap: 8px; }
+.ob2 .ob2-compact .ob-choice { min-height: 54px; }
+.ob2-burn-a { flex: none; font-size: .9375rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.ob2 .ob2-pills { gap: 10px; }
+.ob2 .ob2-pillb { min-height: 46px; padding: 0 18px; border: 0; font-weight: 600; }
+.ob2 .ob2-pillb.on { background: var(--label); color: var(--ob2-on); }
+.ob2 .ob2-more { justify-content: center; gap: 8px; margin-top: 10px; }
+.ob2 .ob2-low > .ob-chips { margin-top: 6px; }
+
+/* the baseline: each figure a card, the value large, the two buttons beside it */
+.ob2-steps { display: grid; gap: 10px; }
+.ob2-steps .ob2-step {
+  grid-template-columns: minmax(0, 1fr) 44px 44px; grid-template-areas: "l minus plus" "v minus plus"; gap: 2px 8px;
+  min-height: 84px; padding: 12px 16px; border-radius: 18px; background: var(--surface-2);
+}
+.ob2-steps .ob2-step + .ob2-step { border-top: 0; }
+.ob2-steps .ob2-step-l { grid-area: l; align-self: end; font-size: .875rem; font-weight: 600; color: var(--label-2); }
+.ob2-steps .ob2-step-v { grid-area: v; align-self: start; text-align: start; font-size: 1.75rem; letter-spacing: -.02em; }
+.ob2-steps .ob2-step-b { background: var(--ob2-chip); }
+.ob2-steps .ob2-step-b:first-of-type { grid-area: minus; }
+.ob2-steps .ob2-step-b:last-of-type { grid-area: plus; }
+
+/* days: the count and the weekdays as round buttons, no boxes round them */
+.ob2 .ob-group { margin-top: 0; padding: 0; background: none; }
+.ob2 .ob-group + .ob-group { margin-top: 26px; }
+.ob2 .ob-group .ob-sub-first { color: var(--label-2); }
+.ob2 .ob-day, .ob2 .ob-wd { aspect-ratio: 1; padding: 0; border: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: var(--label); }
+.ob2 .ob-group .ob-day:not(.on), .ob2 .ob-group .ob-wd:not(.on) { background: var(--surface-2); }
+.ob2 .ob-day.on, .ob2 .ob-wd.on { background: var(--label); color: var(--ob2-on); }
+.ob2 .ob-wd { font-size: .875rem; }
+
+/* typed answers */
+.ob2 .ob-field .field, .ob2 .ob2-time .field { border: 0; border-radius: 16px; background: var(--surface-2); }
+.ob2 .ob-note.warn { color: var(--label-2); }
+.ob2[data-intake-step="name"] .ob-field .field { min-height: 64px; padding-inline: 18px; border: 2px solid var(--label); border-radius: 18px; background: transparent; font-size: 1.375rem; font-weight: 600; }
+.ob2[data-intake-step="limits"] .ob-field .field,
+.ob2[data-intake-step="motivation"] .ob-field .field { min-height: 150px; padding: 16px 18px; border: 2px solid var(--label); border-radius: 18px; background: transparent; font-size: 1.0625rem; line-height: 1.45; }
+.ob2 .ob2-times { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; margin-top: 16px; }
+.ob2 .ob2-time { flex-direction: column; align-items: stretch; gap: 6px; min-height: 0; font-size: .8125rem; color: var(--label-2); }
+.ob2 .ob2-time .field { width: 100%; min-width: 0; min-height: 52px; border-radius: 14px; font-size: 1.0625rem; font-weight: 600; color: var(--label); }
+
+/* one dark button, and Skip under it */
+.ob2 > .ob-foot { flex-direction: column; align-items: stretch; gap: 4px; margin-top: 12px; padding-top: 22px; }
+.ob2 .ob-foot .btn { flex: none !important; min-height: 56px; border-radius: 28px; font-size: 1.0625rem; font-weight: 600; }
+.ob2 .ob-foot .btn.primary { background: var(--label); color: var(--ob2-on); }
+.ob2 .ob-foot .btn.primary:disabled { opacity: .35; }
+/* the consent's own foot sits inside the body: it takes the screen's colour too, not the room's */
+:root[data-theme="light"] .ob2.has-aura .ob-body .ob-foot { background: linear-gradient(to top, var(--ob2-c) 62%, transparent); }
+.ob2 .ob-foot .ob-skip { align-self: center; min-height: 44px; padding-inline: 16px; color: var(--acc-ink); font-size: .9375rem; font-weight: 600; }

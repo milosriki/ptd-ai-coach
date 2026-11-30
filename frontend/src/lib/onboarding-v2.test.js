@@ -5,6 +5,7 @@ import {
   activityFactor, adjustBlueprint, burnBackOptions, checkpointsDone, clampBody, cleanBody, cleanBurnBack, cleanTargets,
   computeBlueprint, equipmentFor, firstName, holdState, hotelSwap, isTier, kcalFloor, macroKcal, mealTotals, nearestTier,
   V2_KEYS, applyV2, onboardingV2, presetOf, pulseMs, readV2, restingEnergy, sessionBurn, stepIndex, toKg, toggleIn, trialPlan,
+  LIKED_FOODS, cleanMealTimes, foodContext, likedChoices,
 } from './onboarding-v2.js'
 
 describe('session tiers', () => {
@@ -351,9 +352,34 @@ describe('the settings the screens save', () => {
 
   it('read back what was saved, and make junk safe', () => {
     const saved = applyV2({}, { coach: 'maya', name: 'Ana', sex: 'female', age: 41, heightCm: 165, weightKg: 62, tier: 20, focus: ['core', 'chest'], equip: 'dumbbells', obstacles: ['travel'], rollover: true, burnBack: 'full', targets: { protein_g: 120, carbs_g: 180, fat_g: 55 }, commitAt: 5 })
-    expect(readV2(saved, { coachIds: ['alex', 'maya'] })).toEqual({ coach: 'maya', name: 'Ana', sex: 'female', age: 41, heightCm: 165, weightKg: 62, tier: 20, focus: ['chest', 'core'], equip: 'dumbbells', obstacles: ['travel'], rollover: true, burnBack: 'full', targets: { kcal: 480 + 720 + 495, protein_g: 120, carbs_g: 180, fat_g: 55 }, commitAt: 5 })
+    expect(readV2(saved, { coachIds: ['alex', 'maya'] })).toEqual({ diet: null, allergies: [], likes: [], reminderMode: null, mealTimes: {}, coach: 'maya', name: 'Ana', sex: 'female', age: 41, heightCm: 165, weightKg: 62, tier: 20, focus: ['chest', 'core'], equip: 'dumbbells', obstacles: ['travel'], rollover: true, burnBack: 'full', targets: { kcal: 480 + 720 + 495, protein_g: 120, carbs_g: 180, fat_g: 55 }, commitAt: 5 })
     const junk = readV2({ ptdCoach: 'zed', ptdTier: 33, ptdFocus: 'core', ptdEquip: 'rocket', ptdObstacles: [1, 'travel'], ptdRollover: 'yes', ptdBurnBack: true, ptdTargets: 'x', ptdCommitAt: 'now' }, { coachIds: ['alex'] })
     expect(junk).toMatchObject({ coach: null, tier: 45, focus: [], equip: 'gym', obstacles: ['travel'], rollover: false, burnBack: 'full', targets: null, commitAt: null })
+  })
+
+  it('the food answers: known choices only, liked foods that fit the diet and allergies, times as HH:MM', () => {
+    const saved = applyV2({}, { diet: 'pescatarian', allergies: ['dairy', 'made-up'], likes: ['chicken', 'fish', 'cheese', 'rice', 'pizza'], reminderMode: 'meals', mealTimes: { breakfast: '07:30', lunch: '25:00', dinner: '19:45', snack: '16:00' } })
+    expect(saved).toMatchObject({ ptdDiet: 'pescatarian', ptdLikedFoods: ['chicken', 'fish', 'cheese', 'rice', 'pizza'], ptdReminderMode: 'meals' })
+    expect(readV2(saved)).toMatchObject({ diet: 'pescatarian', allergies: ['dairy'], likes: ['fish', 'rice'], reminderMode: 'meals', mealTimes: { breakfast: '07:30', dinner: '19:45' } })
+    expect(readV2({ ptdDiet: 'carnivore', ptdAllergies: 'nuts', ptdLikedFoods: 'rice', ptdReminderMode: true, ptdMealTimes: ['07:30'] })).toMatchObject({ diet: null, allergies: [], likes: [], reminderMode: null, mealTimes: {} })
+  })
+
+  it('liked foods offered: everything without a diet, less for a diet or an allergy', () => {
+    expect(likedChoices(null)).toEqual(LIKED_FOODS)
+    expect(likedChoices('halal', [])).toEqual(LIKED_FOODS)
+    expect(likedChoices('vegetarian')).not.toEqual(expect.arrayContaining(['chicken', 'beef', 'lamb', 'fish']))
+    expect(likedChoices('vegetarian')).toEqual(expect.arrayContaining(['eggs', 'cheese', 'hummus']))
+    expect(likedChoices('vegan', ['nuts'])).toEqual(['rice', 'bread', 'pasta', 'potatoes', 'oats', 'hummus', 'lentils', 'salad', 'fruit', 'dates'])
+    expect(likedChoices('none', ['gluten', 'eggs'])).not.toEqual(expect.arrayContaining(['bread', 'pasta', 'eggs']))
+    expect(cleanMealTimes({ daily: '20:00', lunch: '9:00' })).toEqual({ daily: '20:00' })
+    expect(cleanMealTimes(null)).toEqual({})
+  })
+
+  it('what a meal reading is told about the member: their answers, or nothing', () => {
+    expect(foodContext({})).toBe(null)
+    expect(foodContext({ ptdDiet: 'none' })).toBe(null)
+    expect(foodContext({ ptdDiet: 'vegan', ptdAllergies: ['nuts'], ptdLikedFoods: ['chicken', 'hummus', 'nuts', 'rice'] })).toEqual({ diet: 'vegan', allergies: ['nuts'], likes: ['rice', 'hummus'] })
+    expect(foodContext({ ptdLikedFoods: ['dates'], ptdDiet: 'made-up' })).toEqual({ likes: ['dates'] })
   })
 
   it('a logged weight wins over the one typed at sign-up', () => {

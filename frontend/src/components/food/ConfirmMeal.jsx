@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { t } from '../../lib/i18n.js'
-import { fmtNum } from '../../lib/format.js'
+import { fmtNum, todayISO } from '../../lib/format.js'
 import { logMemberMeal } from '../../lib/api.js'
 import { normaliseMealPhoto, saveThumb } from '../../lib/meal-image.js'
 import {
@@ -8,9 +8,16 @@ import {
   quickFix, rowTotals, setPortion, slotAt, stepFor, stepPortion,
 } from '../../lib/nutrition-studio.js'
 import { useUI } from '../../store/useUI.js'
+import { useStore } from '../../store/useStore.js'
+import { foodContext } from '../../lib/onboarding-v2.js'
 import { Button, TextField } from '../ui.jsx'
 import Icon from '../Icon.jsx'
 import CountUp from './CountUp.jsx'
+
+// A photo reading goes out with the member's own day (so "left today" is their today, not the
+// server's) and with what they said about their food (diet, allergies, liked foods), so the tip
+// that comes back can fit them. No food answers, nothing about them is added.
+const withMember = body => { const member = foodContext(useStore.getState()?.S); return { ...body, logged_date: todayISO(), ...(member ? { member } : {}) } }
 
 /** The pill that says where a meal's numbers came from. */
 export function provenanceLabel(source) {
@@ -130,7 +137,7 @@ export default function ConfirmMeal({ file, draft: given, date, onSaved, close }
       const shot = photo || await normaliseMealPhoto(file)
       if (!alive.current) return
       setPhoto(shot)
-      const r = await logMemberMeal({ imageBase64: shot.base64, mimeType: shot.mimeType, save: false })
+      const r = await logMemberMeal(withMember({ imageBase64: shot.base64, mimeType: shot.mimeType, save: false }))
       if (!alive.current) return
       if (!r?.analyzed) throw Object.assign(new Error('no reading'), { status: 502 })
       setDraft(draftFromAnalyzed(r.analyzed, 'photo_ai'))
@@ -158,7 +165,7 @@ export default function ConfirmMeal({ file, draft: given, date, onSaved, close }
     if (!photo) { toast(t('Try "half", "double" or "no rice", or change the portions above.')); return }
     setBusy(true); setError('')
     try {
-      const r = await logMemberMeal({ save: false, fixResults: { previousFoodData: previousFoodData(draft), issue: words, imageBase64: photo.base64 } })
+      const r = await logMemberMeal(withMember({ save: false, fixResults: { previousFoodData: previousFoodData(draft), issue: words, imageBase64: photo.base64 } }))
       if (!alive.current) return
       if (!r?.analyzed) throw Object.assign(new Error('no reading'), { status: 502 })
       setDraft(draftFromAnalyzed(r.analyzed, 'photo_ai'))

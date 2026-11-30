@@ -725,7 +725,7 @@ describe('the twelve-screen member onboarding', () => {
   const labelled = id => host.querySelector(`[aria-labelledby="${id}"]`)
   const go = target => {
     const seen = []
-    for (let i = 0; i < 24 && at() !== target; i++) {
+    for (let i = 0; i < 40 && at() !== target; i++) {
       seen.push(at())
       if (at() === 'consent') { tap('button', 'I understand'); continue }
       if (footBtn().disabled) {
@@ -741,7 +741,8 @@ describe('the twelve-screen member onboarding', () => {
 
   it('runs welcome, coach, consent, then the questions, and ends on the review', () => {
     mount()
-    expect(go('review')).toEqual(['welcome', 'coach', 'consent', 'goal', 'health', 'body', 'tiers', 'guardrails', 'experience', 'days', 'limits', 'motivation', 'extras', 'review'])
+    expect(go('review')).toEqual(['welcome', 'coach', 'consent', 'name', 'goal', 'health', 'sex', 'body', 'tier', 'focus', 'equip', 'obstacles', 'rollover', 'burn',
+      'diet', 'allergies', 'likes', 'reminders', 'experience', 'days', 'limits', 'motivation', 'extras', 'review'])
     expect(footBtn().textContent).toContain('Build my plan')
     expect(requestPlan).not.toHaveBeenCalled()
   })
@@ -812,22 +813,24 @@ describe('the twelve-screen member onboarding', () => {
     expect(card.textContent).toContain('Coach Maya')
   })
 
-  it('screen 3 asks the name, kept off the profile, and turns the grid into a list on the first pick', () => {
-    mount(); go('goal')
+  it('the name is its own question, kept off the profile, and the goal is a list of five', () => {
+    mount(); go('name')
     const field = host.querySelector('#ob2-name')
     expect(field.value).toBe('Ana')
+    expect(h1()).toBe('What should Coach Maya call you?')
     expect(host.querySelector(`label[for="ob2-name"]`).textContent).toBe('What should Coach Maya call you?')
+    expect(all('.ob-choice')).toHaveLength(0)             // one question on the screen
     typeIn(field, 'Sam')
     expect(mocks.S.ptdName).toBe('Sam')
+    cont()
 
-    expect(host.querySelector('.ob-choices').className).toContain('intake-goals')
-    expect(all('.ob-choice-s')).toHaveLength(0)
-    expect(all('.ob-choice').map(c => c.textContent)).toEqual(['Drop body fat', 'Build lean muscle', 'Recomp and longevity', 'Get stronger', 'Endurance'])
+    expect(at()).toBe('goal')
+    expect(host.querySelector('#ob2-name')).toBe(null)
+    expect(all('.ob-choice .ob-choice-t').map(c => c.firstChild.textContent)).toEqual(['Drop body fat', 'Build lean muscle', 'Recomp and longevity', 'Get stronger', 'Endurance'])
+    expect(all('.ob-choice-s')).toHaveLength(5)
     expect(footBtn().disabled).toBe(true)
 
     tap('.ob-choice', 'Drop body fat')
-    expect(host.querySelector('.ob-choices').className).toContain('ob2-mission-list')
-    expect(all('.ob-choice-s')).toHaveLength(5)
     expect(mocks.S.coach.intakeDraft).toMatchObject({ step: 'goal', answers: { goal: 'fatloss' } })
     expect(mocks.S.coach.intakeDraft.answers).not.toHaveProperty('name')
     expect(footBtn().disabled).toBe(false)
@@ -841,15 +844,20 @@ describe('the twelve-screen member onboarding', () => {
     expect(host.querySelector('.ob-skip')).toBeTruthy()
   })
 
-  it('screen 5 keeps the body in range, shows no Health badge it has not earned, and starts the weight curve', () => {
-    mount(); go('body')
+  it('sex is one question, then the body stays in range, shows no Health badge it has not earned, and starts the weight curve', () => {
+    mount(); go('sex')
+    expect(all('[role="radio"]').map(r => r.textContent)).toEqual(['Female', 'Male', 'Rather not say'])
+    tap('[role="radio"]', 'Female')
+    expect(mocks.S.ptdSex).toBe('female')
+    expect(host.querySelector('.ob2-step')).toBe(null)
+    cont()
+    expect(at()).toBe('body')
     expect(host.querySelector('.ob2-badge')).toBe(null)
     const value = id => labelled(id).querySelector('output').textContent
     expect([value('ob2-age'), value('ob2-height'), value('ob2-weight')]).toEqual(['35 years', '170 cm', '75.0 kg'])
     act(() => labelled('ob2-age').querySelector('[aria-label="More: Age"]').click())
     act(() => labelled('ob2-weight').querySelector('[aria-label="Less: Weight"]').click())
     expect([value('ob2-age'), value('ob2-weight')]).toEqual(['36 years', '74.5 kg'])
-    tap('.ob2-pillb', 'Female')
     expect(mocks.S).toMatchObject({ ptdAge: 36, ptdWeightKg: 74.5, ptdSex: 'female' })
     for (let i = 0; i < 100; i++) act(() => labelled('ob2-height').querySelector('[aria-label="More: Height"]').click())
     expect(value('ob2-height')).toBe('220 cm')
@@ -866,20 +874,27 @@ describe('the twelve-screen member onboarding', () => {
     expect(mocks.S.bodyweight).toHaveLength(1)
   })
 
-  it('screen 6: the tier is the session length the Coach plans for, the preset its equipment', () => {
-    mount(); go('tiers')
-    const on = sel => all(sel).filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.textContent)
+  it('three questions: the tier is the session length the Coach plans for, the zones are optional, the preset is its equipment', () => {
+    mount(); go('tier')
+    const on = sel => all(sel).filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.querySelector('.ob-choice-t').textContent)
     expect(all('.ob2-tier').map(b => b.querySelector('b').textContent)).toEqual(['Burst 20', 'Boost 30', 'Power 45', 'Endurance 60'])
     expect(on('.ob2-tier')).toEqual(['Power 45Flagship strength'])
+    expect(all('.ob2-pillb')).toHaveLength(0)
     tap('.ob2-tier', 'Burst 20')
     expect(mocks.S.ptdTier).toBe(20)
     expect(mocks.S.coach.intakeDraft.answers.sessionMin).toBe(20)
+    cont()
 
-    tap('.ob2-pillb', 'Dumbbells')
-    expect(mocks.S.ptdEquip).toBe('dumbbells')
-    expect(mocks.S.coach.intakeDraft.answers.equipment).toEqual(['dumbbell', 'body weight'])
+    expect(at()).toBe('focus')
+    expect(host.querySelector('.ob-skip')).toBeTruthy()
     tap('.ob2-pillb', 'Core'); tap('.ob2-pillb', 'Chest')
     expect(mocks.S.ptdFocus).toEqual(['chest', 'core'])
+    cont()
+
+    expect(at()).toBe('equip')
+    tap('.ob-choice', 'Dumbbells')
+    expect(mocks.S.ptdEquip).toBe('dumbbells')
+    expect(mocks.S.coach.intakeDraft.answers.equipment).toEqual(['dumbbell', 'body weight'])
 
     expect(host.querySelector('.ob-chips')).toBe(null)
     tap('.ob2-more', 'Fine-tune')
@@ -888,27 +903,100 @@ describe('the twelve-screen member onboarding', () => {
     expect(mocks.S).toMatchObject({ ptdTier: 20, ptdEquip: 'dumbbells' })
   })
 
-  it('screen 7 saves the obstacles and shows what adding back training burn does before it is chosen', () => {
-    mount(); go('guardrails')
+  it('diet and allergies are a question each, and the liked foods leave out what they rule out', () => {
+    mount(); go('diet')
+    expect(h1()).toBe('How do you eat?')
+    tap('.ob-choice', 'Vegan')
+    expect(mocks.S.ptdDiet).toBe('vegan')
+    cont()
+    expect(at()).toBe('allergies')
+    tap('.ob2-pillb', 'Nuts'); tap('.ob2-pillb', 'Gluten')
+    expect(mocks.S).toMatchObject({ ptdDiet: 'vegan', ptdAllergies: ['gluten', 'nuts'] })
+    cont()
+    expect(at()).toBe('likes')
+    expect(all('[role="radio"]')).toHaveLength(0)        // the reminders have their own screen
+    const offered = all('[aria-labelledby="ob2-like-l"] .ob2-pillb').map(b => b.textContent)
+    expect(offered).toEqual(['Rice', 'Potatoes', 'Oats', 'Hummus', 'Lentils and beans', 'Salad', 'Fruit', 'Dates'])
+  })
+
+  it('the same diet tapped again clears it, and a new diet drops the liked foods it rules out', () => {
+    mount(); go('likes')
+    tap('.ob2-pillb', 'Chicken'); tap('.ob2-pillb', 'Hummus')
+    expect(mocks.S.ptdLikedFoods).toEqual(['chicken', 'hummus'])
+    act(() => host.querySelector('.ob-top .iconbtn').click())
+    act(() => host.querySelector('.ob-top .iconbtn').click())
+    expect(at()).toBe('diet')
+    tap('.ob-choice', 'Vegetarian')
+    expect(mocks.S).toMatchObject({ ptdDiet: 'vegetarian', ptdLikedFoods: ['hummus'] })
+    tap('.ob-choice', 'Vegetarian')
+    expect(mocks.S.ptdDiet).toBe(null)
+  })
+
+  it('reminders: nothing is preset, the member picks the kind and the times, and the review shows them', () => {
+    mount(); go('likes')
+    tap('.ob2-pillb', 'Fish')
+    cont()
+    expect(at()).toBe('reminders')
+    expect(host.querySelector('.ob2-times')).toBe(null)
+    expect(all('[role="radio"]').map(r => r.getAttribute('aria-checked'))).toEqual(['false', 'false', 'false'])
+    expect(mocks.S.reminder?.tz).toBeFalsy()
+    tap('[role="radio"]', 'A reminder for each meal')
+    expect(mocks.S.ptdReminderMode).toBe('meals')
+    // the phone's zone is saved with the choice: the server sends nothing without one
+    expect(mocks.S.reminder.tz).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone)
+    expect(mocks.S.reminder.on).toBe(false)               // the workout reminder is not switched on by this
+    const inputs = all('.ob2-time input')
+    expect(inputs.map(i => i.value)).toEqual(['', '', ''])
+    typeIn(inputs[0], '07:30'); typeIn(all('.ob2-time input')[2], '19:45')
+    expect(mocks.S.ptdMealTimes).toEqual({ breakfast: '07:30', dinner: '19:45' })
+    go('review')
+    const rows = Object.fromEntries(all('.intake-review-row').map(r => [r.querySelector('dt').textContent, r.querySelector('dd').textContent]))
+    expect(rows['Foods you like']).toBe('Fish')
+    expect(rows['Meal reminders']).toBe('A reminder for each meal · Breakfast 07:30 · Dinner 19:45')
+    expect(rows.Diet).toBe('Not set')
+    tap('.intake-review-row button', 'Edit')
+  })
+
+  it('one reminder a day asks for one time; no reminders asks for none', () => {
+    mount(); go('reminders')
+    tap('[role="radio"]', 'One reminder a day')
+    expect(all('.ob2-time input')).toHaveLength(1)
+    typeIn(all('.ob2-time input')[0], '20:00')
+    expect(mocks.S).toMatchObject({ ptdReminderMode: 'daily', ptdMealTimes: { daily: '20:00' } })
+    tap('[role="radio"]', 'No reminders')
+    expect(mocks.S.ptdReminderMode).toBe('off')
+    expect(mocks.S.reminder.tz).toBeTruthy()              // set by the earlier choice, left as it is
+    expect(host.querySelector('.ob2-times')).toBe(null)
+  })
+
+  it('three questions: the obstacles, the rollover, and what adding back training burn does before it is chosen', () => {
+    mount(); go('obstacles')
     tap('.ob-choice', 'Travel and hotel gyms'); tap('.ob-choice', 'Busy schedule')
     expect(mocks.S.ptdObstacles).toEqual(['schedule', 'travel'])
-    act(() => labelled('ob2-roll-l').click())
-    expect(mocks.S.ptdRollover).toBe(true)
+    cont()
 
-    expect(host.querySelector('.ob2-burn')).toBe(null)
-    act(() => labelled('ob2-burn-l').click())
-    expect(mocks.S.ptdBurnBack).toBe('half')
+    expect(at()).toBe('rollover')
+    const checked = () => all('[role="radio"]').map(r => r.getAttribute('aria-checked'))
+    expect(checked()).toEqual(['false', 'true'])          // off until the member says yes
+    tap('[role="radio"]', 'Yes, roll them over')
+    expect(mocks.S.ptdRollover).toBe(true)
+    expect(checked()).toEqual(['true', 'false'])
+    cont()
+
+    expect(at()).toBe('burn')
     const opts = all('.ob2-burn [role="radio"]')
     expect(opts.map(o => o.querySelector('b').textContent)).toEqual(['Off', 'Half', 'Full'])
     const kcal = opts.map(o => parseInt(o.querySelector('.ob2-burn-k').textContent, 10))
     expect(kcal[0]).toBeLessThan(kcal[1])
     expect(kcal[1]).toBeLessThan(kcal[2])
-    expect(opts[1].getAttribute('aria-checked')).toBe('true')
-    act(() => opts[2].click())
+    expect(opts[0].getAttribute('aria-checked')).toBe('true')
+    act(() => opts[1].click())
+    expect(mocks.S.ptdBurnBack).toBe('half')
+    act(() => all('.ob2-burn [role="radio"]')[2].click())
     expect(mocks.S.ptdBurnBack).toBe('full')
     act(() => all('.ob2-burn [role="radio"]')[0].click())
     expect(mocks.S.ptdBurnBack).toBe(false)
-    expect(host.querySelector('.ob2-burn')).toBe(null)
+    expect(all('.ob2-burn [role="radio"]')).toHaveLength(3)
   })
 
   it('sends the Coach the same profile shape as ever, then plays the loader instead of leaving', async () => {
@@ -1053,19 +1141,19 @@ describe('the twelve-screen member onboarding', () => {
   it('a member who comes back to a draft skips the welcome, and an older draft opens on the screen that replaced its own', () => {
     mocks.S.coach = { consent: { agreedAt: '2026-09-01T00:00:00Z', version: CONSENT_VERSION }, intakeDraft: { step: 'length', answers: { goal: 'strength', experience: 'new', daysPerWeek: 3, sessionMin: 90 } } }
     mount()
-    expect(at()).toBe('tiers')
+    expect(at()).toBe('tier')
     expect(all('.ob2-tier').filter(b => b.getAttribute('aria-pressed') === 'true')).toHaveLength(0)   // 90 is nobody's tier
     cont()
     expect(mocks.S.ptdTier).toBe(60)
     expect(mocks.S.coach.intakeDraft.answers.sessionMin).toBe(90)                                       // and stays the member's answer
   })
 
-  it('the review still edits one answer and comes back, the session length through the tiers', async () => {
+  it('the review still edits one answer and comes back, the session length through its own screen', async () => {
     mount(); go('review')
     expect(host.querySelector('.intake-review').textContent).toContain('Build lean muscle')
     act(() => host.querySelector('[aria-label="Edit · Session length"]').click())
     await settle()
-    expect(at()).toBe('tiers')
+    expect(at()).toBe('tier')
     tap('.ob2-tier', 'Endurance 60')
     cont()
     expect(at()).toBe('review')
@@ -1087,7 +1175,7 @@ describe('the twelve-screen member onboarding', () => {
     mount()
     const text = []
     const grab = () => text.push(host.textContent)
-    for (const s of ['welcome', 'coach', 'goal', 'health', 'body', 'tiers', 'guardrails']) { go(s); grab() }
+    for (const s of ['welcome', 'coach', 'name', 'goal', 'health', 'sex', 'body', 'tier', 'focus', 'equip', 'obstacles', 'rollover', 'burn', 'diet', 'allergies', 'likes', 'reminders']) { go(s); grab() }
     await build()
     for (let i = 0; i < 4; i++) { grab(); cont() }
     grab()

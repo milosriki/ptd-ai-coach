@@ -13,7 +13,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { boundPort } from './helpers.mjs';
-import { MAX_IMAGE_CHARS, cleanAnalyzed, cleanDayAnswer, cleanItem, cleanMeal, cleanMealAnswer, cleanMealLog, cleanTargets, nullSource, openNutritionSource } from '../sources/nutrition.js';
+import { MAX_IMAGE_CHARS, cleanAnalyzed, cleanDayAnswer, cleanItem, cleanMeal, cleanMealAnswer, cleanMealLog, cleanMember, cleanTargets, nullSource, openNutritionSource } from '../sources/nutrition.js';
 
 const API = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SECRET = crypto.randomBytes(32).toString('hex');
@@ -229,6 +229,20 @@ test('cleanMealLog: a photo, a stored meal, a correction', () => {
   assert.equal(fix.fixResults.previousFoodData.items[0].name, 'Chicken');
   assert.equal(fix.fixResults.imageBase64, PHOTO);
   assert.equal(cleanMealLog(null).error, 'invalid meal');
+});
+
+test('cleanMealLog: what the member said about their food goes on with a reading only', () => {
+  const member = { diet: ' vegetarian ', allergies: ['nuts', 7, '', 'x'.repeat(60)], likes: Array.from({ length: 30 }, (_, i) => 'food' + i), extra: 'dropped' };
+  const read = cleanMealLog({ imageBase64: PHOTO, save: false, member }).body;
+  assert.equal(read.member.diet, 'vegetarian');
+  assert.deepEqual(read.member.allergies, ['nuts', 'x'.repeat(40)]);
+  assert.equal(read.member.likes.length, 24);
+  assert.equal(read.member.extra, undefined);
+  const fix = cleanMealLog({ save: false, fixResults: { issue: 'half', imageBase64: PHOTO }, member: { likes: ['rice'] } }).body;
+  assert.deepEqual(fix.member, { likes: ['rice'] });
+  assert.equal(cleanMealLog({ title: 'Eggs', member }).body.member, undefined);
+  for (const junk of [null, 'vegan', ['nuts'], {}, { diet: 5, allergies: 'nuts', likes: [null] }]) assert.equal(cleanMealLog({ imageBase64: PHOTO, member: junk }).body.member, undefined);
+  assert.equal(cleanMember({ diet: '' }), null);
 });
 
 test('cleanTargets, cleanItem, cleanMeal, cleanAnalyzed, cleanMealAnswer, cleanDayAnswer', () => {

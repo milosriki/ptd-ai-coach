@@ -106,6 +106,20 @@ const cleanItems = v => (Array.isArray(v) ? v.slice(0, 40).map(cleanItem).filter
 const cleanImage = v => (typeof v === 'string' && v.length > 0 && v.length <= MAX_IMAGE_CHARS && BASE64.test(v) ? v : null);
 
 /**
+ * What the member told the app about their food (diet, allergies, liked foods), so the tip that
+ * comes back with a photo reading can fit them. Short plain strings only; null when nothing is left.
+ */
+export function cleanMember(v) {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const list = (a, max) => (Array.isArray(a) ? a.map(x => str(x, 40)).filter(Boolean).slice(0, max) : []);
+  const out = {};
+  const diet = str(v.diet, 40); if (diet) out.diet = diet;
+  const allergies = list(v.allergies, 12); if (allergies.length) out.allergies = allergies;
+  const likes = list(v.likes, 24); if (likes.length) out.likes = likes;
+  return Object.keys(out).length ? out : null;
+}
+
+/**
  * A meal the app wants read (a photo, `save: false`) or stored, as the outside app is asked for it.
  * Answers { body } or { error }: an image that is not base64 or is too large, a date that is not a
  * date, are refused here rather than forwarded. Unknown fields are dropped.
@@ -150,6 +164,8 @@ export function cleanMealLog(body) {
     out.fixResults = fix;
   }
   if (!out.imageBase64 && !out.title && !out.fixResults) return { error: 'a title or a photo is required' };
+  // Only a reading uses it: what the member said about their food goes on with the photo.
+  if (out.imageBase64 || out.fixResults) { const member = cleanMember(body.member); if (member) out.member = member; }
   return { body: out };
 }
 

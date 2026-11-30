@@ -291,7 +291,8 @@ describe('Confirm meal', () => {
   it('reads a photo without storing it, then shows the list to correct', async () => {
     const onSaved = vi.fn(), close = vi.fn()
     await render({ file: { type: 'image/jpeg', name: 'lunch.jpg' }, onSaved, close })
-    expect(mocks.logged[0]).toEqual({ imageBase64: 'QUJD', mimeType: 'image/jpeg', save: false })
+    // The member's own day goes with a reading, so "left today" is counted on their date.
+    expect(mocks.logged[0]).toEqual({ imageBase64: 'QUJD', mimeType: 'image/jpeg', save: false, logged_date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) })
     expect(sheetHost.textContent).toContain('Salmon')
     expect(kcal()).toBe('520')
     expect(onSaved).not.toHaveBeenCalled()
@@ -358,5 +359,68 @@ describe('Confirm meal', () => {
     draft.rows[0].qty = 0
     await render({ draft })
     expect(byText(sheetHost, 'Confirm and log').disabled).toBe(true)
+  })
+})
+
+// The two counters the Progress room's badges read (lib/ptd-badge-counts.js): a meal scored 8 or
+// higher is counted when it is saved, a fast when it is ended with its hours done.
+describe('Food Studio: what the badges count', () => {
+  const logWords = async words => {
+    act(() => root.unmount()); root = createRoot(host)
+    mocks.search = 'log=voice'; mocks.sheets = []
+    await mount(<FoodStudio />)
+    await openSheet()
+    await type(sheetHost.querySelector('textarea'), words)
+    await click(byText(sheetHost, 'Review meal'))
+    await openSheet()
+    await click(byText(sheetHost, 'Confirm and log'))
+  }
+
+  it('counts a saved meal scored 8 or higher, once', async () => {
+    await logWords('two eggs on toast')
+    expect(mocks.logged.at(-1)).toMatchObject({ save: true, title: expect.any(String) })
+    expect(mocks.S.ptdHighScoreMeals).toBe(1)
+    expect(mocks.S.ptdScoredMeals).toEqual(['m_new'])
+    // the day is read again after the save, as before
+    expect(api.memberFoodDay.mock.calls.length).toBeGreaterThan(1)
+  })
+
+  it('does not count a saved meal scored under 8', async () => {
+    await logWords('pizza and beer')
+    expect(mocks.logged.at(-1)).toMatchObject({ save: true })
+    expect(mocks.S.ptdHighScoreMeals).toBeUndefined()
+  })
+
+  it('does not count a spoon of oil added to a logged meal', async () => {
+    await mount(<FoodStudio />)
+    await click(byText(host, '+Oil +119'))
+    expect(mocks.logged.at(-1)).toMatchObject({ save: true, title: 'Cooking olive oil' })
+    expect(mocks.S.ptdHighScoreMeals).toBeUndefined()
+  })
+
+  const endFast = async () => {
+    act(() => root.unmount()); root = createRoot(host)
+    mocks.sheets = []
+    await mount(<FoodStudio />)
+    await click(host.querySelector('.fs-fast'))
+    await openSheet()
+    await click(byText(sheetHost, 'End fast'))
+  }
+
+  it('counts a fast ended after its hours, once', async () => {
+    mocks.S = { ...mocks.S, ptdFast: { plan: '16:8', startedAt: Date.now() - 17 * 3600000 } }
+    await endFast()
+    expect(mocks.S.ptdFast.startedAt).toBe(0)
+    expect(mocks.S.ptdFastsDone).toBe(1)
+    // the same sheet's End fast pressed again has no running fast to count
+    await click(byText(sheetHost, 'End fast'))
+    expect(mocks.S.ptdFastsDone).toBe(1)
+  })
+
+  it('does not count a fast ended early', async () => {
+    mocks.S = { ...mocks.S, ptdFast: { plan: '16:8', startedAt: Date.now() - 2 * 3600000 } }
+    await endFast()
+    expect(mocks.S.ptdFast.startedAt).toBe(0)
+    expect(mocks.S.ptdFastsDone).toBeUndefined()
   })
 })
