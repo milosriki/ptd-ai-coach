@@ -62,6 +62,7 @@ async function reachPaywall(fetchFn) {
   await act(async () => {
     root.render(<MobileOnboarding platformOverride="ios" authDeps={{ fetchFn, Purchases: purchases(), sleep: async () => {} }} />)
   })
+  await pastWelcome()
   await click(findBtn('Create account'))
   await setInput(host.querySelector('#ptd-name'), 'New Person')
   await setInput(host.querySelector('#ptd-email'), 'new@example.com')
@@ -90,6 +91,12 @@ afterEach(async () => {
   await act(async () => { root.unmount() })
   host.remove()
 })
+
+// A returning member's path on the iPhone (the welcome screen of the best flow comes first).
+const pastWelcome = async () => {
+  const b = [...document.querySelectorAll('button')].find(x => x.textContent.trim() === 'I already have an account')
+  if (b) await act(async () => { b.click() })
+}
 
 describe('iPhone paywall: delete account before subscribing (5.1.1(v))', () => {
   it('confirms what is deleted, deletes with the session token, clears the session and returns to sign-in', async () => {
@@ -153,6 +160,7 @@ describe('Forgot password opens my.ptdcoach.ai without a purchase path (3.1.1)',
   it('iOS adds app=ios', async () => {
     const open = vi.spyOn(window, 'open').mockImplementation(() => null)
     await act(async () => { root.render(<MobileOnboarding platformOverride="ios" />) })
+    await pastWelcome()
     await click(findBtn('Forgot password?'))
     await vi.waitFor(() => expect(open).toHaveBeenCalledWith('https://my.ptdcoach.ai/reset-password?app=ios', '_blank', 'noopener,noreferrer'))
   })

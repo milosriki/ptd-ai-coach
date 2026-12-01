@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
+import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import MobileOnboarding from './MobileOnboarding.jsx'
 import { useStore } from '../store/useStore.js'
@@ -76,6 +77,12 @@ afterEach(async () => {
   host.remove()
 })
 
+// A returning member's path on the iPhone (the welcome screen of the best flow comes first).
+const pastWelcome = async () => {
+  const b = [...document.querySelectorAll('button')].find(x => x.textContent.trim() === 'I already have an account')
+  if (b) await act(async () => { b.click() })
+}
+
 describe('PTD Auth-First MobileOnboarding (iOS dual-door, Android sign-in-only) & BYOK gate', () => {
   it('Android: sign-in-only with visible labels, zero checkout URL/price/CTA, and calm inactive recovery', async () => {
     const connectWithProvider = vi.fn(async () => {})
@@ -147,6 +154,7 @@ describe('PTD Auth-First MobileOnboarding (iOS dual-door, Android sign-in-only) 
     await act(async () => {
       root.render(<MobileOnboarding platformOverride="ios" authDeps={{ fetchFn, Purchases, sleep: async () => {} }} />)
     })
+    await pastWelcome()
 
     // Signed out iOS shows Create account toggle
     expect(findBtn('Create account')).toBeTruthy()
@@ -182,6 +190,34 @@ describe('PTD Auth-First MobileOnboarding (iOS dual-door, Android sign-in-only) 
     expect(connectWithProvider).toHaveBeenCalledWith('https://ptdcoach.ai', 'PTD AI Coach', expect.any(Function))
   })
 
+  it('a new iPhone starts with the quiz before any account; Android keeps sign-in first', async () => {
+    useStore.setState({ config: { ptdMode: true, brainUrl: 'https://my.ptdcoach.ai' } })
+    await act(async () => { root.render(<MemoryRouter><MobileOnboarding platformOverride="ios" /></MemoryRouter>) })
+    expect(host.textContent).toContain('Your coach builds your plan in about 3 minutes')
+    expect(host.querySelector('#ptd-email')).toBeNull()
+    expect(host.querySelectorAll('img.coach-face')).toHaveLength(4)
+    await clickAndFlush(findBtn('Get started'))
+    expect(host.querySelector('[data-intake-step]')?.dataset.intakeStep).toBe('welcome')
+    expect(host.querySelector('#ptd-email')).toBeNull()
+
+    await act(async () => { root.unmount() })
+    root = createRoot(host)
+    await act(async () => { root.render(<MobileOnboarding platformOverride="android" />) })
+    expect(findBtn('Get started')).toBeUndefined()
+    expect(host.querySelector('#ptd-email')).not.toBeNull()
+  })
+
+  it('a quiz already answered on this phone opens on "Save your plan", ready to create the account', async () => {
+    const before = useStore.getState().S
+    useStore.setState({ config: { ptdMode: true, brainUrl: 'https://my.ptdcoach.ai' },
+      S: { ...useStore.getState().S, ptdCoach: 'marcus', coach: { ...(useStore.getState().S.coach || {}), intakeDraft: { step: 'review', answers: {}, guestDone: true } } } })
+    await act(async () => { root.render(<MobileOnboarding platformOverride="ios" />) })
+    expect(host.textContent).toContain('Save your plan')
+    expect(host.textContent).toContain('Coach Marcus finishes your plan as soon as you start.')
+    expect(host.querySelector('#ptd-name')).not.toBeNull()
+    useStore.setState({ S: before })
+  })
+
   it('iOS free trial the App Store grants: three screens, no payment due now, the reminder asked for and scheduled', async () => {
     const connectWithProvider = vi.fn(async () => {})
     useStore.setState({ connectWithProvider, config: { ptdMode: true, brainUrl: 'https://my.ptdcoach.ai' }, S: { ...useStore.getState().S, ptdCoach: 'elena' } })
@@ -203,6 +239,7 @@ describe('PTD Auth-First MobileOnboarding (iOS dual-door, Android sign-in-only) 
       restorePurchases: vi.fn(),
     }
     await act(async () => { root.render(<MobileOnboarding platformOverride="ios" authDeps={{ fetchFn, Purchases, sleep: async () => {} }} />) })
+    await pastWelcome()
     await setInput(host.querySelector('#ptd-email'), 't@example.com')
     await setInput(host.querySelector('#ptd-password'), 'secretpass123')
     await clickAndFlush(findBtn('Sign in'))
@@ -236,6 +273,7 @@ describe('PTD Auth-First MobileOnboarding (iOS dual-door, Android sign-in-only) 
       checkTrialOrIntroductoryPriceEligibility: vi.fn(async () => ({ ptd_coach_monthly: { status: 1 } })),
     }
     await act(async () => { root.render(<MobileOnboarding platformOverride="ios" authDeps={{ fetchFn, Purchases, sleep: async () => {} }} />) })
+    await pastWelcome()
     await setInput(host.querySelector('#ptd-email'), 'x@example.com')
     await setInput(host.querySelector('#ptd-password'), 'secretpass123')
     await clickAndFlush(findBtn('Sign in'))
@@ -263,6 +301,7 @@ describe('PTD Auth-First MobileOnboarding (iOS dual-door, Android sign-in-only) 
     await act(async () => {
       root.render(<MobileOnboarding platformOverride="ios" authDeps={{ fetchFn }} />)
     })
+    await pastWelcome()
     await setInput(host.querySelector('#ptd-email'), 'milos@ptdcoach.ai')
     await setInput(host.querySelector('#ptd-password'), 'secretpass123')
     await clickAndFlush(findBtn('Sign in'))
@@ -285,6 +324,7 @@ describe('PTD Auth-First MobileOnboarding (iOS dual-door, Android sign-in-only) 
     await act(async () => {
       root.render(<MobileOnboarding platformOverride="ios" authDeps={{ fetchFn }} />)
     })
+    await pastWelcome()
     await setInput(host.querySelector('#ptd-email'), 'webbuyer@example.com')
     await setInput(host.querySelector('#ptd-password'), 'secretpass123')
     await clickAndFlush(findBtn('Sign in'))
@@ -319,6 +359,7 @@ describe('PTD Auth-First MobileOnboarding (iOS dual-door, Android sign-in-only) 
     await act(async () => {
       root.render(<MobileOnboarding platformOverride="ios" />)
     })
+    await pastWelcome()
 
     const forgot = findBtn('Forgot password?')
     expect(forgot).toBeTruthy()

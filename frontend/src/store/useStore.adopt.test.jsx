@@ -337,3 +337,32 @@ describe('the back-online toast belongs to the account that was offline', () => 
     expect(toast).not.toHaveBeenCalledWith('Back online and synced with the server.')
   })
 })
+
+describe('adoptProfile: the PTD iPhone quiz answered before the account existed', () => {
+  const quizState = () => ({ ...clone(DEF), _ts: 900, ptdCoach: 'maya', ptdTargets: { kcal: 2100, protein_g: 150, carbs_g: 200, fat_g: 70 },
+    coach: { ...clone(DEF).coach, profile: { goal: 'fat_loss', daysPerWeek: 3 }, intakeDraft: { step: 'review', answers: { goal: 'fat_loss' }, guestDone: true } } })
+
+  it('a brand-new account takes the answers without asking, even when nothing else on the phone counts as data', async () => {
+    signedIn(quizState())
+    api.mockResolvedValueOnce({ state: null, rev: 0 })
+    api.mockResolvedValueOnce({ ok: true, rev: 1 })
+    const ask = vi.fn(async () => false)
+    await useStore.getState().adoptProfile(ask)
+    expect(ask).not.toHaveBeenCalled()
+    const S = useStore.getState().S
+    expect(S.coach.intakeDraft.guestDone).toBe(true)
+    expect(S.ptdCoach).toBe('maya')
+    expect(puts()).toHaveLength(1)
+    expect(puts()[0].state.coach.profile.goal).toBe('fat_loss')
+    expect(puts()[0].state.ptdTargets.kcal).toBe(2100)
+  })
+
+  it('an existing account keeps its own state: the guest answers are not laid over a paying member\'s plan', async () => {
+    signedIn(quizState())
+    api.mockResolvedValueOnce({ state: clone(server), rev: 4 })
+    await useStore.getState().adoptProfile(async () => false)
+    const S = useStore.getState().S
+    expect(S.routines.map(x => x.id)).toEqual(['r1'])
+    expect(S.coach?.intakeDraft?.guestDone).toBeUndefined()
+  })
+})

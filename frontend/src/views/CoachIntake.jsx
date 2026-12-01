@@ -21,6 +21,7 @@ import { t } from '../lib/i18n.js'
 import { DAYN, localTZ } from '../lib/format.js'
 import { EXDB } from '../lib/exercises.js'
 import { emptyCoach, coachAvailable, hasConsent, CONSENT_VERSION, CATEGORY_TEXT, appendChat, defaultTrainingDays } from '../lib/coach.js'
+import { setMemberTargets } from '../lib/api.js'
 import { requestPlan, markFirstPlan, coachStatus, disclosure, JOB_ERRORS, isDeclined, coachVia } from '../lib/coach-api.js'
 import { consentTarget, allowAi } from '../lib/coach-consent.js'
 import { OptionalRows } from '../components/CoachSees.jsx'
@@ -102,7 +103,12 @@ const V2_EDIT = { length: 'tier', equipment: 'equip' }
 const INTRO_STEPS = ['welcome', 'coach', 'consent']
 const lastWeightKg = S => (S.bodyweight?.length ? toKg(S.bodyweight[S.bodyweight.length - 1].w, S.unit) : null)
 
-export default function CoachIntake() {
+// `guest`: the PTD iPhone's first run, before any account (best flow, 2 Dec 2026). The welcome,
+// the choice of coach and the questions are asked on this phone only, the plan's numbers are
+// shown from the answers, and `onGuestDone` hands over to "Save your plan" (sign-in, then the
+// paywall). Nothing is sent anywhere: the consent to send data to the AI and the plan request
+// come after sign-in, when this screen opens again on the draft (`afterGuest` below).
+export default function CoachIntake({ guest = false, onGuestDone } = {}) {
   const nav = useNavigate()
   const [params] = useSearchParams()
   const editing = params.get('edit') === '1'
@@ -112,14 +118,18 @@ export default function CoachIntake() {
   const coachMode = useStore(s => s.coachLocal?.mode)
   const update = useStore(s => s.update)
   const toast = useUI(s => s.toast)
-  const [needConsent] = useState(() => !editing && !hasConsent(S))
+  const [needConsent] = useState(() => !guest && !editing && !hasConsent(S))
   // An athlete who already answered the intake and only lacks the CURRENT consent (the wording
   // changed and CONSENT_VERSION moved) reads the new terms and goes back to the Coach. Without
   // this the redirect from the chat replayed all seven questions and ended in a new plan request.
-  const [reconsentOnly] = useState(() => !editing && !hasConsent(S) && !!S.coach?.profile)
-  const member = ptdMember(config, user)
+  // Not the quiz before sign-in, nor the member who just signed up after it: their profile is
+  // new, not an old one waiting on new terms.
+  const [reconsentOnly] = useState(() => !guest && !editing && !hasConsent(S) && !!S.coach?.profile && !S.coach?.intakeDraft?.guestDone)
+  const member = guest || ptdMember(config, user)
   const guided = member && !editing && !reconsentOnly
-  const v2 = guided && onboardingV2(config, { ptdBuild: import.meta.env?.VITE_PTD_COACH === '1', hostname: globalThis.location?.hostname })
+  const v2 = guest || (guided && onboardingV2(config, { ptdBuild: import.meta.env?.VITE_PTD_COACH === '1', hostname: globalThis.location?.hostname }))
+  // Signed in after answering everything as a guest: only the consent is left, then the plan.
+  const [afterGuest] = useState(() => !guest && !editing && member && !!S.coach?.intakeDraft?.guestDone)
   // A member who already answered and has a plan (the current consent and a profile, no draft)
   // reads as answers already sent: the review with those answers, not the welcome pitch; a
   // status check before any new request; and not the five screens after the request again.
@@ -127,8 +137,8 @@ export default function CoachIntake() {
   const draft = member && !editing ? S.coach?.intakeDraft || (onboarded ? { step: 'review', answers: S.coach.profile, submitted: true } : null) : null
   // The welcome and the choice of coach open a first visit; a member who comes back to a draft
   // is taken to the question they were on. Decided once: the draft appears as soon as they answer.
-  const [intro] = useState(() => v2 && (!hasConsent(S) || !draft))
-  const STEPS = reconsentOnly ? ['consent'] : v2 ? [
+  const [intro] = useState(() => v2 && (guest ? !draft : (!hasConsent(S) || !draft)))
+  const STEPS = afterGuest ? (needConsent ? ['consent'] : ['review']) : reconsentOnly ? ['consent'] : v2 ? [
     ...(intro ? ['welcome', 'coach'] : []), ...(needConsent ? ['consent'] : []),
     ...V2_QUESTIONS
   ] : [
@@ -217,14 +227,22 @@ export default function CoachIntake() {
     setStep(i)
   }
   const leave = () => {
+    if (guest) return onGuestDone?.('back')
     if (member && !editing) update(s => { const c = (s.coach = s.coach || emptyCoach()); c.intakeDeferred = true })
     nav(editing ? '/coach' : member ? '/home' : '/plan')
   }
 
   const gate = useCoachGate()
-  useEffect(() => { if (gate.known && !gate.ok) nav('/home', { replace: true }) }, [gate.known, gate.ok])
-  if (!gate.ok) return null
-  if (post) return <PostBuild m={m} saveM={saveM} profile={p} config={config} onDone={() => nav('/coach', { replace: true })} />
+  useEffect(() => { if (!guest && gate.known && !gate.ok) nav('/home', { replace: true }) }, [guest, gate.known, gate.ok])
+  // Signed in after the guest quiz with the consent already given (on another device, say):
+  // nothing to ask, so the plan is asked for as soon as the Coach is known to be there.
+  const autoFinish = useRef(false)
+  useEffect(() => {
+    if (afterGuest && !needConsent && !autoFinish.current && gate.ok) { autoFinish.current = true; finish() }
+  }, [afterGuest, needConsent, gate.ok]) // eslint-disable-line react-hooks/exhaustive-deps
+  if (!guest && !gate.ok) return null
+  if (post) return <PostBuild m={m} saveM={saveM} profile={p} config={config} guest={guest}
+    onDone={() => guest ? onGuestDone?.() : nav('/coach', { replace: true })} />
 
   const key = STEPS[step]
   const last = step === STEPS.length - 1
@@ -284,11 +302,24 @@ export default function CoachIntake() {
     if (target && !target.local) allowAi(target).catch(() => {})
     update(s => { s.coach = { ...(s.coach || emptyCoach()), consent: { agreedAt: new Date().toISOString(), version: CONSENT_VERSION } } })
     if (reconsentOnly) nav('/coach', { replace: true })
+    else if (afterGuest) finish()   // nothing left to answer: the plan is asked for now
     else move(step + 1)
   }
 
   const finish = async () => {
     if (submitting.current) return
+    if (guest) {
+      // Nothing is sent: the answers wait on this phone for the account (store runAdopt takes
+      // them with it), and the plan's numbers are shown from them (PostBuild).
+      const profile = { ...p, daysPerWeek: Math.min(7, Math.max(1, p.daysPerWeek ?? 3)) }
+      update(s => {
+        const c = (s.coach = s.coach || emptyCoach())
+        c.profile = profile
+        c.intakeDraft = { step: 'review', answers: profile, guestDone: true }
+      })
+      setPost(true)
+      return
+    }
     submitting.current = true
     const recovering = member && !editing && draft?.submitted
     // `??`, not `||`: only a missing answer takes the default. Nought is an answer, and the clamp
@@ -309,7 +340,16 @@ export default function CoachIntake() {
     try {
       const previous = recovering ? await coachStatus() : null
       if (!hasPlanInFlight(previous)) markFirstPlan(await requestPlan(profile))
-      if (v2 && !cameBack) {
+      if (afterGuest) {
+        // They saw their plan's numbers before signing in: those go to the food service now
+        // (they could not then), and the plan itself goes in by itself when it is ready
+        // (lib/coach-api.js useFirstPlanAutoApply). Home, with the coach.
+        const tg = S.ptdTargets
+        if (tg?.kcal) setMemberTargets({ kcal: tg.kcal, protein_g: tg.protein_g, carbs_g: tg.carbs_g, fat_g: tg.fat_g }).catch(() => {})
+        update(s => { delete s.coach.intakeDraft; delete s.coach.intakeDeferred })
+        setBusy(false)
+        nav('/home', { replace: true })
+      } else if (v2 && !cameBack) {
         // The plan is on its way. The rest of the onboarding plays while the Coach builds it.
         update(s => { delete s.coach.intakeDraft; delete s.coach.intakeDeferred })
         setBusy(false)
@@ -569,7 +609,7 @@ function Consent({ onAgree, onDecline }) {
   return <>
     <div className="ob-eyebrow">{t('Before we start')}</div>
     <h1 tabIndex={-1} className="ob-h">{t('Meet the Coach')}</h1>
-    <p className="ob-p">{t('It designs your plan from a few answers and adjusts it from what you actually log. It never changes anything without your say-so, and you can undo every change.')}</p>
+    <p className="ob-p">{t('It sets up your first plan from your answers and adjusts it from what you actually log. After that it changes nothing without your say-so, and you can undo every change.')}</p>
     <div className="ob-sub" style={{ marginTop: 0 }}>{t('What it reads')}</div>
     <div className="ob-consent">
       {(info?.categories || Object.keys(CATEGORY_TEXT)).map(k => {

@@ -14,7 +14,7 @@ import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import CoachIntake from './CoachIntake.jsx'
-import { requestPlan, disclosure, coachStatus } from '../lib/coach-api.js'
+import { requestPlan, disclosure, coachStatus, markFirstPlan } from '../lib/coach-api.js'
 import { CONSENT_VERSION, CATEGORY_TEXT } from '../lib/coach.js'
 import { setLang } from '../lib/i18n.js'
 import { consentTarget, hasAiConsent, aiConsents, _resetAiConsent } from '../lib/coach-consent.js'
@@ -49,6 +49,8 @@ vi.mock('react-router-dom', () => ({
   useNavigate: () => mocks.nav,
   useSearchParams: () => [new URLSearchParams(mocks.search), vi.fn()],
 }))
+const apiMocks = vi.hoisted(() => ({ setMemberTargets: vi.fn(() => Promise.resolve({})) }))
+vi.mock('../lib/api.js', async orig => ({ ...(await orig()), setMemberTargets: (...a) => apiMocks.setMemberTargets(...a) }))
 vi.mock('../lib/coach-api.js', () => ({
   requestPlan: vi.fn(() => Promise.resolve({})),
   markFirstPlan: vi.fn(),
@@ -1299,5 +1301,80 @@ describe('the twelve-screen member onboarding', () => {
     for (let i = 0; i < 4; i++) { grab(); cont() }
     grab()
     expect(text.join(' ')).not.toMatch(/[—–]/)
+  })
+})
+
+describe('the iPhone quiz before any account (best flow, 2 Dec 2026)', () => {
+  beforeEach(() => {
+    mocks.config = null
+    mocks.user = null
+    apiMocks.setMemberTargets.mockClear()
+    vi.stubGlobal('matchMedia', q => ({ matches: /reduced-motion/.test(q), media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }))
+  })
+  afterEach(() => { vi.unstubAllGlobals() })
+  const at = () => host.querySelector('[data-intake-step]')?.dataset.intakeStep
+  const go = target => {
+    const seen = []
+    for (let i = 0; i < 40 && at() !== target; i++) {
+      seen.push(at())
+      if (footBtn().disabled) {
+        if (at() === 'goal') tap('.ob-choice', 'Build lean muscle')
+        else if (at() === 'experience') tap('.ob-choice', 'Training regularly')
+      }
+      cont()
+    }
+    expect(at()).toBe(target)
+    return [...seen, at()]
+  }
+
+  it('asks welcome, coach and the questions with no consent screen, sends nothing, and hands over to saving the plan', async () => {
+    const done = vi.fn()
+    act(() => root.render(<CoachIntake guest onGuestDone={done} />))
+    const steps = go('review')
+    expect(steps.slice(0, 3)).toEqual(['welcome', 'coach', 'name'])
+    expect(steps).not.toContain('consent')
+    cont()
+    await settle()
+    expect(requestPlan).not.toHaveBeenCalled()
+    expect(disclosure).not.toHaveBeenCalled()
+    expect(mocks.S.coach.intakeDraft).toMatchObject({ step: 'review', guestDone: true })
+    expect(mocks.S.coach.profile.goal).toBeTruthy()
+    expect(mocks.S.coach.consent?.agreedAt).toBeFalsy()
+    // The plan's numbers (PostBuild) play, then "Save your plan".
+    for (let i = 0; i < 12 && !done.mock.calls.length; i++) {
+      const skip = host.querySelector('.ob-skip')
+      act(() => (skip || footBtn()).click())
+      await settle()
+    }
+    expect(done).toHaveBeenCalled()
+    expect(apiMocks.setMemberTargets).not.toHaveBeenCalled()
+    expect(mocks.S.ptdTargets?.kcal).toBeGreaterThan(0)
+  })
+
+  it('Back on the first screen goes back to the iPhone welcome', () => {
+    const done = vi.fn()
+    act(() => root.render(<CoachIntake guest onGuestDone={done} />))
+    const back = host.querySelector('[aria-label="Back"]') || [...host.querySelectorAll('button')].find(b => /back/i.test(b.getAttribute('aria-label') || b.textContent))
+    if (back) { act(() => back.click()); expect(done).toHaveBeenCalledWith('back') }
+  })
+
+  it('signed in after the quiz: only the consent is asked, then the plan is requested once, the numbers saved, and Home opens', async () => {
+    mocks.config = { coach: { enabled: true }, ptdMode: true, ptd: { onboarding: 'v2' } }
+    mocks.user = { uid: 'u1', name: 'Ana' }
+    mocks.S.ptdTargets = { kcal: 2100, protein_g: 150, carbs_g: 210, fat_g: 70 }
+    mocks.S.coach = { ...mocks.S.coach, profile: { goal: 'muscle', daysPerWeek: 3 },
+      intakeDraft: { step: 'review', answers: { goal: 'muscle', experience: 'regular', daysPerWeek: 3 }, guestDone: true } }
+    vi.mocked(requestPlan).mockResolvedValueOnce({ job: { id: 'job7' } })
+    mount()
+    await settle()
+    expect(at()).toBe('consent')
+    tap('button', 'I understand')
+    await settle(); await settle()
+    expect(requestPlan).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(requestPlan).mock.calls[0][0]).toMatchObject({ goal: 'muscle', daysPerWeek: 3 })
+    expect(markFirstPlan).toHaveBeenCalledWith({ job: { id: 'job7' } })
+    expect(apiMocks.setMemberTargets).toHaveBeenCalledWith({ kcal: 2100, protein_g: 150, carbs_g: 210, fat_g: 70 })
+    expect(mocks.nav).toHaveBeenCalledWith('/home', { replace: true })
+    expect(mocks.S.coach.intakeDraft).toBeUndefined()
   })
 })

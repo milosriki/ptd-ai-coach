@@ -30,7 +30,7 @@ const AURA = {
   reassure: ['#bbe3fc', '#e7f5fe', '#f8fafc'],
 }
 
-export default function PostBuild({ m, saveM, profile, config, onDone }) {
+export default function PostBuild({ m, saveM, profile, config, onDone, guest = false }) {
   const [at, setAt] = useState(0)
   const [ready, setReady] = useState(false)
   const [burst, setBurst] = useState(0)
@@ -38,9 +38,12 @@ export default function PostBuild({ m, saveM, profile, config, onDone }) {
   const coach = coachOf(m.coach)
   // Worked out once, from the answers as they stood when the plan was asked for.
   const base = useMemo(() => computeBlueprint({ sex: m.sex, age: m.age, heightCm: m.heightCm, weightKg: m.weightKg, goal: profile.goal, daysPerWeek: profile.daysPerWeek }), []) // eslint-disable-line react-hooks/exhaustive-deps
-  const [bp, setBp] = useState(base)
+  const own = m.targets?.kcal ? { kcal: m.targets.kcal, protein_g: m.targets.protein_g, carbs_g: m.targets.carbs_g, fat_g: m.targets.fat_g } : null
+  const [bp, setBp] = useState(() => own ? { ...base, ...own } : base)
   const saveTargets = next => saveM({ targets: { kcal: next.kcal, protein_g: next.protein_g, carbs_g: next.carbs_g, fat_g: next.fat_g, at: Date.now() } })
-  useEffect(() => { saveTargets(base) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  // The numbers as first worked out, unless the member already has their own: shown again (a
+  // remount, or after signing in), the blueprint must not put the defaults over their edits.
+  useEffect(() => { if (!m.targets?.kcal) saveTargets(base) }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const edit = (field, dir) => { const next = adjustBlueprint(bp, field, dir); if (next !== bp) { setBp(next); saveTargets(next) } }
 
   const body = useRef(null)
@@ -64,6 +67,8 @@ export default function PostBuild({ m, saveM, profile, config, onDone }) {
   // service as the member moves on from the blueprint. An estimate the member can change there
   // any time; a service that cannot be reached leaves its own numbers and holds nothing up.
   const sendTargets = () => {
+    // Before sign-in there is no account to send them to: CoachIntake sends the saved ones after it.
+    if (guest) return
     Promise.resolve()
       .then(() => setMemberTargets({ kcal: bp.kcal, protein_g: bp.protein_g, carbs_g: bp.carbs_g, fat_g: bp.fat_g }))
       .catch(() => {})

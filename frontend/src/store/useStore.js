@@ -1360,8 +1360,11 @@ export const useStore = create((set, get) => {
       confirmed(get().S)
     }
     const S0 = get().S
+    // The PTD iPhone's quiz, answered before this account existed (views/CoachIntake.jsx guest):
+    // made on this phone for this sign-up a moment ago, it goes with a new account unasked.
+    const guestQuiz = !!S0.coach?.intakeDraft?.guestDone
     if (!state) {
-      const push = hasData(S0) && (!alwaysAsk || sameAccount || await askAbout(localExtras(S0, null)))
+      const push = (hasData(S0) || guestQuiz) && (guestQuiz || !alwaysAsk || sameAccount || await askAbout(localExtras(S0, null)))
       if (gone()) return STALE
       releaseAdopt()
       if (hasData(get().S) && !push) {

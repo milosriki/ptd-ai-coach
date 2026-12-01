@@ -1,7 +1,9 @@
 // Mobile build only, first launch: the choice useStore.boot() couldn't make on its own — keep
 // everything on this device, or connect to a self-hosted openGym server instead. See
 // lib/remote.js for the pairing flow this hands off to.
-import { coachOf } from '../lib/ptd-coaches.js'
+import CoachIntake from './CoachIntake.jsx'
+import CoachFace from '../components/CoachFace.jsx'
+import { COACHES, coachOf } from '../lib/ptd-coaches.js'
 import { syncTrialReminder } from '../lib/ptd-trial.js'
 import { useState, useRef, useEffect } from 'react'
 import { useStore } from '../store/useStore.js'
@@ -212,8 +214,14 @@ export function PtdMobileOnboarding({ platformOverride = null, authDeps = {} } =
   // The coach chosen in the quiz before sign-in (lib/ptd-coaches.js), named on the trial screens.
   const coachName = useStore(s => coachOf(s.S?.ptdCoach).name)
   const [platform, setPlatform] = useState(() => platformOverride || 'ios')
-  const [step, setStep] = useState('auth') // 'auth' | 'checking' | 'ios_offer' | 'ios_syncing' | 'android_inactive'
-  const [authMode, setAuthMode] = useState('signin') // 'signin' | 'signup' (iOS only)
+  // iPhone, best flow (2 Dec 2026): a new install starts with the quiz, before any account
+  // ('welcome', then 'quiz': views/CoachIntake.jsx guest mode), and signs up to save the plan.
+  // Android keeps sign-in first: it has no purchase path in the app. A returning member taps
+  // "I already have an account". A quiz already answered on this phone goes straight to saving it.
+  const quizDone = useStore(s => !!s.S?.coach?.intakeDraft?.guestDone)
+  const [step, setStep] = useState(() => platformOverride === 'android' ? 'auth' : quizDone ? 'auth' : 'welcome')
+  // 'welcome' | 'quiz' | 'auth' | 'checking' | 'ios_offer' | 'ios_syncing' | 'android_inactive'
+  const [authMode, setAuthMode] = useState(() => quizDone ? 'signup' : 'signin') // 'signin' | 'signup' (iOS only)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [name, setName] = useState('')
@@ -231,7 +239,11 @@ export function PtdMobileOnboarding({ platformOverride = null, authDeps = {} } =
   useEffect(() => {
     if (platformOverride) { setPlatform(platformOverride); return }
     let live = true
-    nativePlatform().then(p => { if (live && p) setPlatform(p) }).catch(() => {})
+    nativePlatform().then(p => {
+      if (!live || !p) return
+      setPlatform(p)
+      if (p !== 'ios') setStep(st => (st === 'welcome' || st === 'quiz' ? 'auth' : st))
+    }).catch(() => {})
     return () => { live = false }
   }, [platformOverride])
 
@@ -438,13 +450,39 @@ export function PtdMobileOnboarding({ platformOverride = null, authDeps = {} } =
   const head = <h1 style={{ margin: '0 0 14px', display: 'flex', justifyContent: 'center' }}><BrandLogo size={36} /></h1>
   const wrap = { display: 'flex', flexDirection: 'column', justifyContent: 'center', minHeight: '78vh', textAlign: 'center', maxWidth: 420, margin: '0 auto' }
 
+  if (step === 'quiz') return (
+    <CoachIntake guest onGuestDone={how => {
+      if (how === 'back') { setStep('welcome'); return }
+      setAuthMode('signup'); setError(''); setStep('auth')
+    }} />
+  )
+
   return (
     <div className="narrow ptd-onboarding" style={wrap}>
       {head}
 
+      {step === 'welcome' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14, textAlign: 'center' }}>
+          <div aria-hidden="true" style={{ display: 'flex', justifyContent: 'center', gap: 8 }}>
+            {COACHES.map(c => <CoachFace key={c.id} coach={c} size={52} />)}
+          </div>
+          <h2 tabIndex={-1} style={{ margin: 0, fontSize: '1.5rem', fontWeight: 700 }}>{t('Your coach builds your plan in about 3 minutes')}</h2>
+          <p style={{ margin: 0, fontSize: '1.0625rem', lineHeight: 1.5, color: 'var(--label-2)' }}>
+            {t('Answer a few questions, choose who trains you, and see your plan before you pay anything.')}
+          </p>
+          <Button type="button" variant="primary" style={primaryStyle} onClick={() => setStep('quiz')}>{t('Get started')}</Button>
+          <Button type="button" style={secondaryStyle} onClick={() => { setAuthMode('signin'); setStep('auth') }}>{t('I already have an account')}</Button>
+        </div>
+      )}
+
       {step === 'auth' && (
         <form onSubmit={submitAuth} noValidate style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <h2 style={{ margin: '0 0 6px', fontSize: '1.375rem', fontWeight: 600 }}>Sign in to PTD AI Coach</h2>
+          <h2 style={{ margin: '0 0 6px', fontSize: '1.375rem', fontWeight: 600 }}>{quizDone && authMode === 'signup' ? t('Save your plan') : 'Sign in to PTD AI Coach'}</h2>
+          {quizDone && authMode === 'signup' && (
+            <p style={{ margin: '0 0 6px', fontSize: '1rem', lineHeight: 1.5, color: 'var(--label-2)' }}>
+              {t('Create your account to keep your answers. {0} finishes your plan as soon as you start.', coachName)}
+            </p>
+          )}
           {isIos && authMode === 'signup' && (
             <div>
               <label htmlFor="ptd-name" style={labelStyle}>Full name</label>
