@@ -197,6 +197,7 @@ describe('PTD Auth-First MobileOnboarding (iOS dual-door, Android sign-in-only) 
     expect(host.querySelector('#ptd-email')).toBeNull()
     expect(host.querySelectorAll('img.coach-face')).toHaveLength(4)
     await clickAndFlush(findBtn('Get started'))
+    for (let i = 0; i < 50 && !host.querySelector('[data-intake-step]'); i++) await act(async () => { await new Promise(r => setTimeout(r, 20)) })
     expect(host.querySelector('[data-intake-step]')?.dataset.intakeStep).toBe('welcome')
     expect(host.querySelector('#ptd-email')).toBeNull()
 

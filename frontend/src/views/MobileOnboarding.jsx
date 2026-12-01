@@ -1,11 +1,11 @@
 // Mobile build only, first launch: the choice useStore.boot() couldn't make on its own — keep
 // everything on this device, or connect to a self-hosted openGym server instead. See
 // lib/remote.js for the pairing flow this hands off to.
-import CoachIntake from './CoachIntake.jsx'
 import CoachFace from '../components/CoachFace.jsx'
+import Icon from '../components/Icon.jsx'
 import { COACHES, coachOf } from '../lib/ptd-coaches.js'
 import { syncTrialReminder } from '../lib/ptd-trial.js'
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, lazy, Suspense } from 'react'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import { openLostAccess } from '../components/LostAccess.jsx'
@@ -206,6 +206,9 @@ export function ConnectSheet({ close, initialUrl = '', again = false }) {
     <Button variant="ghost" className="dim" onClick={openLostAccess} disabled={busy}>{t('Lost access?')}</Button>
   </div>
 }
+
+// The quiz before sign-in (iPhone): loaded when it is opened, like the other views.
+const CoachIntake = lazy(() => import('./CoachIntake.jsx'))
 
 export function PtdMobileOnboarding({ platformOverride = null, authDeps = {} } = {}) {
   const config = useStore(s => s.config)
@@ -451,10 +454,12 @@ export function PtdMobileOnboarding({ platformOverride = null, authDeps = {} } =
   const wrap = { display: 'flex', flexDirection: 'column', justifyContent: 'center', minHeight: '78vh', textAlign: 'center', maxWidth: 420, margin: '0 auto' }
 
   if (step === 'quiz') return (
-    <CoachIntake guest onGuestDone={how => {
-      if (how === 'back') { setStep('welcome'); return }
-      setAuthMode('signup'); setError(''); setStep('auth')
-    }} />
+    <Suspense fallback={null}>
+      <CoachIntake guest onGuestDone={how => {
+        if (how === 'back') { setStep('welcome'); return }
+        setAuthMode('signup'); setError(''); setStep('auth')
+      }} />
+    </Suspense>
   )
 
   return (
@@ -698,7 +703,7 @@ function TrialIntro({ step, trial, coachName, onNext }) {
   const first = step === 0
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14, textAlign: 'center' }}>
-      <div aria-hidden="true" style={{ fontSize: '2.75rem', lineHeight: 1 }}>{first ? '🎁' : '🔔'}</div>
+      <div aria-hidden="true" style={{ display: 'flex', justifyContent: 'center', fontSize: '2.75rem', color: 'var(--acc)' }}><Icon name={first ? 'gift' : 'bell'} /></div>
       <h2 tabIndex={-1} style={{ margin: 0, fontSize: '1.5rem', fontWeight: 700 }}>
         {first ? t('Try PTD AI Coach free for {0} days', String(trial.days)) : t('We will remind you before your trial ends')}
       </h2>
