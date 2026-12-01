@@ -68,8 +68,12 @@ export function restTimerPush(lang, next = null) {
 // What a client may put in the body: one line of plain text, at most 120 characters.
 export const cleanNext = v => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) : '');
 
+// The app's name in a push, as the frontend's t() shows it (lib/i18n-core.js ptdBrandText).
+// Read per call; globalThis.process because the phone build imports this file too.
+const appName = () => (/^(1|true|yes|on)$/i.test(String(globalThis.process?.env?.PTD_COACH_MODE || '')) ? 'PTD AI Coach' : 'openGym');
+
 export function testPush(lang) {
-  return { title: 'openGym', body: copyFor(lang).testBody, tag: 'test' };
+  return { title: appName(), body: copyFor(lang).testBody, tag: 'test' };
 }
 
 export function dayReminderPush(lang, routine) {
@@ -140,6 +144,6 @@ const nudgeCopyFor = lang => {
 export function nudgePush(lang, tone, routine, iso) {
   const copy = nudgeCopyFor(lang)[NUDGE_COPY.en[tone] ? tone : 'friendly'];
   const line = copy.lines[lineIndex(iso, copy.lines.length)];
-  const name = routine?.name || 'openGym';
+  const name = routine?.name || appName();
   return { title: copy.title, body: line.replace('{0}', () => name), tag: 'nudge' };
 }

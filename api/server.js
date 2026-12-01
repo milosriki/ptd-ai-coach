@@ -759,8 +759,11 @@ function dayReminderTick(user, sum, S, now) {
   sendPush(user.id, dayReminderPush(S.lang, routine));
 }
 setInterval(() => {
-  // Server time, read through Date.now() so the tests' clock moves it too.
-  const wrappedYear = wrappedPushYear(new Date(Date.now()));
+  // Server time, read through Date.now() so the tests' clock moves it too. A PTD members'
+  // instance has no year in review: the push is openGym's ("Your year in openGym") and members
+  // who joined days ago would get a year they never had.
+  const ptdMembers = /^(1|true|yes|on)$/i.test(String(process.env.PTD_COACH_MODE || ''));
+  const wrappedYear = ptdMembers ? null : wrappedPushYear(new Date(Date.now()));
   for (const user of db.users) {
     if (user.disabled) continue;            // locked out everywhere, reminders included
     const hasWebPush = db.subs.some(s => s.userId === user.id);
