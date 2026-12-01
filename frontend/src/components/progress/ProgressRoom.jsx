@@ -1,7 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useStore } from '../../store/useStore.js'
-import { t, tn } from '../../lib/i18n.js'
+import { t, tn, dateLocale } from '../../lib/i18n.js'
+
+// A weekday's short name in the app's language (0 Sunday). The pack key "Sun" names the sun
+// icon of the streak picker, so the flex-day picker takes its names from Intl instead.
+const dayShort = n => {
+  try { return new Intl.DateTimeFormat(dateLocale(), { weekday: 'short' }).format(new Date(2024, 0, 7 + n)) } catch { return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][n] }
+}
 import { todayISO } from '../../lib/format.js'
 import { ptdMember } from '../../lib/ptd-member.js'
 import { useMemberFuel } from '../../lib/use-member-fuel.js'
@@ -144,7 +150,7 @@ export default function ProgressRoom() {
         <div className="progress-flex">
           <span id="ptd-flex-l" className="progress-flex-l">{t('Weekly flex day')}</span>
           <Segmented ariaLabelledby="ptd-flex-l" value={flex == null ? 'off' : String(flex)}
-            options={[{ value: 'off', label: t('None') }, { value: '5', label: t('Fri') }, { value: '6', label: t('Sat') }, { value: '0', label: t('Sun') }]}
+            options={[{ value: 'off', label: t('None') }, { value: '5', label: dayShort(5) }, { value: '6', label: dayShort(6) }, { value: '0', label: dayShort(0) }]}
             onChange={v => update(s => { s.ptdFlexDay = v === 'off' ? null : Number(v) })} />
         </div>
         <p className="progress-note">{t('A flex day off never uses a shield and never breaks your run. Brunch included.')}</p>
