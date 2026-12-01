@@ -6709,4 +6709,9 @@ export default {
   "Recover": "Відновлення",
   "Steady": "Стабільно",
   "Primed": "У тонусі",
+  // --- Hands-free talk, added 1 December 2026 (machine translated, awaiting native review)
+  "Talk to your coach": "Поговорити з тренером",
+  "End talk": "Завершити розмову",
+  "Speaking…": "Говорить…",
+  "Hands-free talk": "Розмова без рук",
 }

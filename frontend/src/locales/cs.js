@@ -6678,4 +6678,9 @@ export default {
   "Recover": "Regenerace",
   "Steady": "Stabilní",
   "Primed": "Nabitý",
+  // --- Hands-free talk, added 1 December 2026 (machine translated, awaiting native review)
+  "Talk to your coach": "Mluvte se svým trenérem",
+  "End talk": "Ukončit hovor",
+  "Speaking…": "Mluví…",
+  "Hands-free talk": "Hovor bez rukou",
 }

@@ -6712,4 +6712,9 @@ export default {
   "Recover": "आराम",
   "Steady": "स्थिर",
   "Primed": "तैयार",
+  // --- Hands-free talk, added 1 December 2026 (machine translated, awaiting native review)
+  "Talk to your coach": "अपने कोच से बात करें",
+  "End talk": "बात खत्म करें",
+  "Speaking…": "बोल रहा है…",
+  "Hands-free talk": "हैंड्स-फ़्री बातचीत",
 }

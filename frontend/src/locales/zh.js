@@ -6712,4 +6712,9 @@ export default {
   "Recover": "恢复",
   "Steady": "稳定",
   "Primed": "充沛",
+  // --- Hands-free talk, added 1 December 2026 (machine translated, awaiting native review)
+  "Talk to your coach": "和你的教练对话",
+  "End talk": "结束对话",
+  "Speaking…": "正在说话…",
+  "Hands-free talk": "免提对话",
 }

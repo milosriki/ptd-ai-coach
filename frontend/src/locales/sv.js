@@ -6759,4 +6759,9 @@ export default {
   "Recover": "Vila",
   "Steady": "Stabil",
   "Primed": "Laddad",
+  // --- Hands-free talk, added 1 December 2026 (machine translated, awaiting native review)
+  "Talk to your coach": "Prata med din coach",
+  "End talk": "Avsluta samtalet",
+  "Speaking…": "Pratar…",
+  "Hands-free talk": "Handsfree-samtal",
 }

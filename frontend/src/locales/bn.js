@@ -6791,4 +6791,9 @@ export default {
   "Recover": "বিশ্রাম",
   "Steady": "স্থির",
   "Primed": "প্রস্তুত",
+  // --- Hands-free talk, added 1 December 2026 (machine translated, awaiting native review)
+  "Talk to your coach": "আপনার কোচের সাথে কথা বলুন",
+  "End talk": "কথা শেষ করুন",
+  "Speaking…": "বলছে…",
+  "Hands-free talk": "হ্যান্ডস-ফ্রি কথা",
 }

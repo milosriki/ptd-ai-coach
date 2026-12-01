@@ -6708,4 +6708,9 @@ export default {
   "Recover": "Poilsis",
   "Steady": "Stabilus",
   "Primed": "Pasiruošęs",
+  // --- Hands-free talk, added 1 December 2026 (machine translated, awaiting native review)
+  "Talk to your coach": "Kalbėkite su treneriu",
+  "End talk": "Baigti pokalbį",
+  "Speaking…": "Kalba…",
+  "Hands-free talk": "Pokalbis be rankų",
 }

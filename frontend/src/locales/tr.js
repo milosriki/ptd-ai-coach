@@ -6712,4 +6712,9 @@ export default {
   "Recover": "Toparlanma",
   "Steady": "Dengeli",
   "Primed": "Formda",
+  // --- Hands-free talk, added 1 December 2026 (machine translated, awaiting native review)
+  "Talk to your coach": "Koçunla konuş",
+  "End talk": "Konuşmayı bitir",
+  "Speaking…": "Konuşuyor…",
+  "Hands-free talk": "Eller serbest konuşma",
 }

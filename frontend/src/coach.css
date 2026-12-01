@@ -300,6 +300,13 @@
 }
 .qchip .icn{font-size:.875rem;color:var(--acc-ink)}
 .qchip:active{transform:scale(.96);background:var(--surface-2)}
+/* Hands-free talk is the one chip that starts something different from typing, so it reads as the
+   primary action of the row. */
+.qchip.talk{background:var(--acc);color:var(--on-acc);border-color:transparent;font-weight:600}
+.qchip.talk .icn{color:var(--on-acc)}
+.qchip.talk:active{background:var(--acc)}
+/* While the Coach thinks or speaks in talk mode the dot holds still: only listening pulses. */
+.voice-dot.idle{background:var(--acc);animation:none}
 .chat-empty{font-size:.875rem;color:var(--label-2);line-height:1.45;padding:14px 4px}
 
 /* ---------- the numbers behind a card ---------- */

@@ -6678,4 +6678,9 @@ export default {
   "Recover": "Hồi phục",
   "Steady": "Ổn định",
   "Primed": "Sung sức",
+  // --- Hands-free talk, added 1 December 2026 (machine translated, awaiting native review)
+  "Talk to your coach": "Nói chuyện với huấn luyện viên",
+  "End talk": "Kết thúc trò chuyện",
+  "Speaking…": "Đang nói…",
+  "Hands-free talk": "Trò chuyện rảnh tay",
 };

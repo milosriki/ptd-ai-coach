@@ -6652,4 +6652,9 @@ export default {
   "Recover": "Hvil",
   "Steady": "Stabil",
   "Primed": "Klar",
+  // --- Hands-free talk, added 1 December 2026 (machine translated, awaiting native review)
+  "Talk to your coach": "Tal med din coach",
+  "End talk": "Afslut samtale",
+  "Speaking…": "Taler…",
+  "Hands-free talk": "Håndfri samtale",
 }

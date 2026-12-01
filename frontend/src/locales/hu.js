@@ -6715,4 +6715,9 @@ export default {
   "Recover": "Pihenő",
   "Steady": "Stabil",
   "Primed": "Topon",
+  // --- Hands-free talk, added 1 December 2026 (machine translated, awaiting native review)
+  "Talk to your coach": "Beszélj az edződdel",
+  "End talk": "Beszélgetés vége",
+  "Speaking…": "Beszél…",
+  "Hands-free talk": "Kihangosított beszélgetés",
 }

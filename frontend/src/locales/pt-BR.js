@@ -4880,8 +4880,12 @@ export const PT_BR_OVERRIDES = {
   "Already have an account? Sign in": "Já tem uma conta? Entrar",
   "Loading App Store price...": "Carregando o preço da App Store...",
   "Retry App Store price": "Tentar de novo o preço da App Store",
-  // --- PTD AI Coach screens, added 1 December 2026 (machine translated, awaiting native review)
-
+  // --- PTD AI Coach screens, added 1 December 2026 (machine translated, awaiting native review),
+  // --- Hands-free talk, added 1 December 2026 (machine translated, awaiting native review)
+  "Talk to your coach": "Converse com seu treinador",
+  "End talk": "Encerrar conversa",
+  "Speaking…": "Falando…",
+  "Hands-free talk": "Conversa viva-voz",
 }
 
 export default { ...pt, ...PT_BR_OVERRIDES,

@@ -57,6 +57,11 @@ import { Button, Check, Switch, Section, Row, SelectRow } from '../components/ui
 import '../coach.css'
 import { isoRun } from '../lib/bidi.js'
 
+// Hands-free talk: how long a turn waits for the member to start speaking, and the pause after
+// their last words that sends what they said.
+const TALK_WAIT_MS = 8000
+const TALK_PAUSE_MS = 1500
+
 const REPORT_REASONS = [
   { value: 'unsafe', label: 'Unsafe advice' },
   { value: 'wrong_exercise', label: 'Wrong exercise' },
@@ -114,6 +119,12 @@ export default function CoachChat() {
   const [liveTranscript, setLiveTranscript] = useState('')
   const [micDenied, setMicDenied] = useState(false)
   const [speakingId, setSpeakingId] = useState(null)
+  // Hands-free talk, which the member turns on: null when off, else 'listening' | 'waiting' |
+  // 'speaking'. The ref is what the voice callbacks read, so they see the phase as it is now.
+  // Only in this mode does the Coach read a reply aloud without a tap.
+  const [talk, setTalk] = useState(null)
+  const talkRef = useRef(null)
+  const talkSpeakRef = useRef(null)
   const [flaggedIds, setFlaggedIds] = useState(() => new Set())
   const nutritionSub = useCoachNutritionLine(S, config, user)
   const draftBeforeListen = useRef('')
@@ -122,6 +133,7 @@ export default function CoachChat() {
   const coachMode = coachLocal?.mode
 
   useEffect(() => () => {
+    talkRef.current = null
     stopSpeaking()
     cancelDictation()
   }, [])
@@ -153,25 +165,34 @@ export default function CoachChat() {
     if (!was && !endedUnseen) return
     settleAwaited(was ? was.id : mine)
     const ms = was?.startedAt ? Date.now() - was.startedAt : 0
+    // A proposal already applied or discarded was settled on another device (#779): its reply is
+    // in that device's thread, which syncs here. "Nothing I would change" would be wrong.
+    const settled = last?.outcome === 'applied' || last?.outcome === 'dismissed' || last?.outcome === 'ready'
+    const cls = lastError?.errorClass || (last?.outcome === 'failed' ? (last.errorClass || 'internal') : null)
+    const reply = !pending && !settled
+      ? (cls
+        // The server's own line for the class rides along on `last` (api/coach/jobs.js): a
+        // failure it sorts by cause says which cause, even in a build that has no translated
+        // line for that class yet.
+        ? { role: 'coach', kind: 'error', text: jobErrorText(cls, lastError?.detail, last?.message) }
+        : { role: 'coach', kind: 'nochange', text: last?.reading
+          ? last.reading
+          : t('I looked through everything and there is nothing I would change right now. Keep it up, and ask me again after a few more sessions.') })
+      : null
     update(s => {
       // A run that ended unseen has no duration worth learning from.
       if (was) recordTiming(s, ms)
-      // A proposal already applied or discarded was settled on another device (#779): its reply is
-      // in that device's thread, which syncs here. "Nothing I would change" would be wrong.
-      const settled = last?.outcome === 'applied' || last?.outcome === 'dismissed' || last?.outcome === 'ready'
-      if (!pending && !settled) {
-        const cls = lastError?.errorClass || (last?.outcome === 'failed' ? (last.errorClass || 'internal') : null)
-        appendChat(s, cls
-          // The server's own line for the class rides along on `last` (api/coach/jobs.js): a
-          // failure it sorts by cause says which cause, even in a build that has no translated
-          // line for that class yet.
-          ? { role: 'coach', kind: 'error', text: jobErrorText(cls, lastError?.detail, last?.message) }
-          : { role: 'coach', kind: 'nochange', text: last?.reading
-            ? last.reading
-            : t('I looked through everything and there is nothing I would change right now. Keep it up, and ask me again after a few more sessions.') })
-      }
+      if (reply) appendChat(s, reply)
     })
+    if (reply) talkSpeakRef.current?.(reply.text)
   }, [job, pending, loading, last?.id])
+
+  // In hands-free talk a proposal waits on screen for a decision; the Coach says what it is,
+  // then the next turn opens. Outside talk the ref's guard makes this nothing.
+  useEffect(() => {
+    if (!pending || job || pending.kind === 'ask') return
+    talkSpeakRef.current?.(summarizePending(pending))
+  }, [pending?.id, !!job])
 
   // An answer to a question (an `ask` job) has nothing to decide: it goes into the thread as the
   // Coach's reply, once — `pid` names the job it answers, so a second render or a poll that still
@@ -188,6 +209,7 @@ export default function CoachChat() {
       })
     })
     resolvePending({ accepted: ['ask'] }).catch(() => {}).finally(() => refresh())
+    talkSpeakRef.current?.(String(pending.answer || ''))
   }, [pending?.id, !!job])
 
   useEffect(() => { if (typeof endRef.current?.scrollIntoView === 'function') endRef.current.scrollIntoView({ block: 'end' }) }, [S.coach?.chat?.length, !!job, !!pending])
@@ -196,9 +218,13 @@ export default function CoachChat() {
   const coach = S.coach || emptyCoach()
   const community = !!config?.coach?.community && !DEMO && !(MOBILE && coachMode === 'byok')
 
-  const send = async () => {
-    const msg = text.trim()
-    if (!msg || busy) return
+  // `said` is a spoken turn in hands-free talk; the composer's draft stays as it was. Resolves true
+  // when the Coach took the message.
+  const send = async said => {
+    const spoken = typeof said === 'string'
+    const msg = (spoken ? said : text).trim()
+    if (!msg || busy) return false
+    let taken = false
     setBusy(true)
     try {
       // A message about a proposed plan refines it. With no plan at all — the first attempt
@@ -209,9 +235,12 @@ export default function CoachChat() {
       if (pending?.kind === 'create' || !(S.routines || []).length) await refinePlan(msg)
       else await askCoach(msg)
       update(s => appendChat(s, { role: 'user', kind: 'text', text: msg }))
-      setText('')
-      setExpanded(false)
+      if (!spoken) {
+        setText('')
+        setExpanded(false)
+      }
       refresh()
+      taken = true
     } catch (e) {
       // A server that refuses the job says so in English, with its class beside it: the class
       // picks the translated line. One with no line here ('shared') keeps the server's words.
@@ -219,6 +248,7 @@ export default function CoachChat() {
       if (!isDeclined(e)) toast(JOB_ERRORS[e.data?.code] || e.message || t('Could not ask the Coach'))
     }
     setBusy(false)
+    return taken
   }
 
   const ask = async (fn, line) => {
@@ -321,6 +351,58 @@ export default function CoachChat() {
     if (!res?.ok && !res?.busy) {
       setListening(false)
     }
+  }
+
+  /* Hands-free talk: listen → the member's pause sends it → the Coach's reply is read aloud → the
+     next turn opens, until they tap End talk or say nothing for a whole turn. Opt-in per visit;
+     the default chat (type, tap the mic, tap Listen) is unchanged. */
+  const canTalk = canMic && canListen
+  const setPhase = phase => { talkRef.current = phase; setTalk(phase) }
+  const endTalk = async () => {
+    setPhase(null)
+    setLiveTranscript('')
+    await cancelDictation()
+    await stopSpeaking()
+  }
+  const listenTurn = async () => {
+    if (!talkRef.current) return
+    setPhase('listening')
+    setLiveTranscript('')
+    const res = await startDictation({
+      lang: S.lang || 'en-US',
+      silenceTimeoutMs: TALK_WAIT_MS,
+      endOfSpeechMs: TALK_PAUSE_MS,
+      onPartial: partial => setLiveTranscript(partial),
+      onError: err => {
+        endTalk()
+        if (err?.code === 'permission_denied') setMicDenied(true)
+        else toast(err?.message || t('Voice dictation unavailable. You can type below.'))
+      },
+      onEnd: ({ text: said, cancelled } = {}) => {
+        if (talkRef.current !== 'listening' || cancelled) return
+        const msg = String(said || '').trim()
+        if (!msg) { endTalk(); return }
+        setPhase('waiting')
+        setLiveTranscript('')
+        send(msg).then(taken => { if (!taken && talkRef.current === 'waiting') endTalk() })
+      }
+    })
+    if (res?.busy) endTalk()
+  }
+  talkSpeakRef.current = async said => {
+    if (talkRef.current !== 'waiting') return
+    if (!String(said || '').trim()) { listenTurn(); return }
+    setPhase('speaking')
+    const next = () => { if (talkRef.current === 'speaking') listenTurn() }
+    await speakText(said, { lang: S.lang || 'en-US', onEnd: next, onError: next })
+  }
+  const startTalk = async () => {
+    if (!canTalk || busy || job || listening || talkRef.current) return
+    setMicDenied(false)
+    await stopSpeaking()
+    setSpeakingId(null)
+    talkRef.current = 'listening'
+    listenTurn()
   }
 
   const handleStopMic = async () => {
@@ -461,13 +543,29 @@ export default function CoachChat() {
           </button>
         </div>
       )}
-      {idle && !busy && !listening && <div className="chips-row">
-        <button className="qchip" onClick={askReview}><Icon name="sparkles" />{t('Review my training')}</button>
-        {!!lastWorkout && <button className="qchip" onClick={askDebrief}><Icon name="checkCircle" />{t('Last workout')}</button>}
-        {!!(S.routines || []).length && <button className="qchip" onClick={pickRoutine}><Icon name="wrench" />{t('Improve a routine')}</button>}
-        {community && <button className="qchip" onClick={showCohort}><Icon name="person" />{t('Compare')}</button>}
+      {/* Talk is offered whenever the Coach is not mid-run, a waiting proposal included: a new
+          member's first visit always has one, and "make it four days" is a fine thing to say to it.
+          The quick asks stay for an idle Coach. */}
+      {(idle || (canTalk && !job)) && !busy && !listening && !talk && <div className="chips-row">
+        {canTalk && !job && <button className="qchip talk" onClick={startTalk} aria-label={t('Talk to your coach')}><Icon name="mic" />{t('Talk to your coach')}</button>}
+        {idle && <>
+          <button className="qchip" onClick={askReview}><Icon name="sparkles" />{t('Review my training')}</button>
+          {!!lastWorkout && <button className="qchip" onClick={askDebrief}><Icon name="checkCircle" />{t('Last workout')}</button>}
+          {!!(S.routines || []).length && <button className="qchip" onClick={pickRoutine}><Icon name="wrench" />{t('Improve a routine')}</button>}
+          {community && <button className="qchip" onClick={showCohort}><Icon name="person" />{t('Compare')}</button>}
+        </>}
       </div>}
-      {listening ? (
+      {talk ? (
+        <div className="voice-bar talk-bar" role="region" aria-label={t('Hands-free talk')}>
+          <div className="voice-live" aria-live="polite">
+            <span className={'voice-dot' + (talk === 'listening' ? '' : ' idle')} aria-hidden="true" />
+            <span>{talk === 'listening' ? (liveTranscript || t('Listening…')) : talk === 'waiting' ? t('Coach is thinking…') : t('Speaking…')}</span>
+          </div>
+          <button type="button" className="voice-ctl stop" onClick={endTalk} aria-label={t('End talk')}>
+            <Icon name="xmark" />
+          </button>
+        </div>
+      ) : listening ? (
         <div className="voice-bar" role="region" aria-label={t('Voice dictation')}>
           <button type="button" className="voice-ctl" onClick={handleCancelMic} aria-label={t('Cancel dictation')}>
             <Icon name="xmark" />

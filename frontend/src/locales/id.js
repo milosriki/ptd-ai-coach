@@ -6677,4 +6677,9 @@ export default {
   "Recover": "Pulih",
   "Steady": "Stabil",
   "Primed": "Siap",
+  // --- Hands-free talk, added 1 December 2026 (machine translated, awaiting native review)
+  "Talk to your coach": "Bicara dengan pelatihmu",
+  "End talk": "Akhiri percakapan",
+  "Speaking…": "Berbicara…",
+  "Hands-free talk": "Percakapan tanpa tangan",
 };

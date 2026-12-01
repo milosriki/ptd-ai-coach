@@ -6712,4 +6712,9 @@ export default {
   "Recover": "회복",
   "Steady": "안정",
   "Primed": "최상",
+  // --- Hands-free talk, added 1 December 2026 (machine translated, awaiting native review)
+  "Talk to your coach": "코치와 대화하기",
+  "End talk": "대화 끝내기",
+  "Speaking…": "말하는 중…",
+  "Hands-free talk": "핸즈프리 대화",
 }

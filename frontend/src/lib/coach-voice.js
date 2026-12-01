@@ -68,6 +68,9 @@ export async function startDictation({
   onEnd,
   lang = 'en-US',
   silenceTimeoutMs = DEFAULT_SILENCE_MS,
+  // Hands-free talk: once words have arrived, end the turn this long after the last of them, so
+  // the member's pause sends it. The wait for the first word stays silenceTimeoutMs.
+  endOfSpeechMs = 0,
   mobile = MOBILE,
   deps = {},
 } = {}) {
@@ -108,10 +111,11 @@ export async function startDictation({
 
   const armSilence = () => {
     if (silenceTimer) clearTimeout(silenceTimer)
-    if (!(silenceTimeoutMs > 0)) return
+    const wait = lastText.trim() && endOfSpeechMs > 0 ? endOfSpeechMs : silenceTimeoutMs
+    if (!(wait > 0)) return
     silenceTimer = setTimeout(() => {
       cleanup({ emitFinal: Boolean(lastText.trim()), reason: 'silence_timeout' })
-    }, silenceTimeoutMs)
+    }, wait)
   }
 
   // Native Capacitor path (@capgo/capacitor-speech-recognition)

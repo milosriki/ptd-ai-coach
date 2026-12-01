@@ -6723,4 +6723,9 @@ export default {
   "Recover": "ฟื้นตัว",
   "Steady": "คงที่",
   "Primed": "พร้อมลุย",
+  // --- Hands-free talk, added 1 December 2026 (machine translated, awaiting native review)
+  "Talk to your coach": "คุยกับโค้ชของคุณ",
+  "End talk": "จบการสนทนา",
+  "Speaking…": "กำลังพูด…",
+  "Hands-free talk": "สนทนาแบบแฮนด์ฟรี",
 }

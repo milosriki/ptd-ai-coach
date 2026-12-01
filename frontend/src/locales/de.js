@@ -6732,4 +6732,9 @@ export default {
   "Recover": "Erholung",
   "Steady": "Stabil",
   "Primed": "Topfit",
+  // --- Hands-free talk, added 1 December 2026 (machine translated, awaiting native review)
+  "Talk to your coach": "Mit deinem Coach sprechen",
+  "End talk": "Gespräch beenden",
+  "Speaking…": "Spricht…",
+  "Hands-free talk": "Freihändiges Gespräch",
 }

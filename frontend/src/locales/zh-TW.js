@@ -6705,4 +6705,9 @@ export default {
   "Recover": "恢復",
   "Steady": "穩定",
   "Primed": "充沛",
+  // --- Hands-free talk, added 1 December 2026 (machine translated, awaiting native review)
+  "Talk to your coach": "和你的教練對話",
+  "End talk": "結束對話",
+  "Speaking…": "正在說話…",
+  "Hands-free talk": "免持對話",
 }

@@ -6678,4 +6678,9 @@ export default {
   "Recover": "استراحت",
   "Steady": "پایدار",
   "Primed": "آماده",
+  // --- Hands-free talk, added 1 December 2026 (machine translated, awaiting native review)
+  "Talk to your coach": "با مربی‌ات صحبت کن",
+  "End talk": "پایان گفتگو",
+  "Speaking…": "در حال صحبت…",
+  "Hands-free talk": "گفتگوی بدون دست",
 }
