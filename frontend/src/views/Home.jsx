@@ -163,7 +163,8 @@ export default function Home() {
   // on the coach's card, beside Scan meal.
   const coachButton = member && <Button variant="primary" icon="chat" disabled={!config?.coach?.enabled}
     onClick={() => nav(S.coach?.intakeDraft || !returningToCoach ? '/coach/intake' : '/coach')}>
-    {config?.coach?.enabled ? S.coach?.intakeDraft ? t('Continue intake') : returningToCoach ? t('Open Coach') : t('Build my plan') : t('Coach unavailable')}
+    {/* No config yet (a slow network on a cold start) is not "no coach": say it is loading. */}
+    {config?.coach?.enabled ? S.coach?.intakeDraft ? t('Continue intake') : returningToCoach ? t('Open Coach') : t('Build my plan') : config ? t('Coach unavailable') : t('Loading…')}
   </Button>
 
   return <div className="narrow">

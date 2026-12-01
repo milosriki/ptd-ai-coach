@@ -214,7 +214,9 @@ export default function CoachChat() {
 
   useEffect(() => { if (typeof endRef.current?.scrollIntoView === 'function') endRef.current.scrollIntoView({ block: 'end' }) }, [S.coach?.chat?.length, !!job, !!pending])
 
-  if (!ready) return null
+  // Until the gate settles (a slow network on a cold start) the screen says so instead of staying
+  // blank; when the gate sends the member elsewhere this shows for a moment only.
+  if (!ready) return <div className="narrow"><p className="sub" role="status" aria-busy="true" style={{ padding: '24px 4px' }}>{t('Loading…')}</p></div>
   const coach = S.coach || emptyCoach()
   const community = !!config?.coach?.community && !DEMO && !(MOBILE && coachMode === 'byok')
 

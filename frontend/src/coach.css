@@ -200,6 +200,9 @@
   background:var(--bg);background:color-mix(in srgb,var(--bg) 88%,transparent);
   -webkit-backdrop-filter:saturate(180%) blur(12px);backdrop-filter:saturate(180%) blur(12px)
 }
+/* A toast in the chat ("Your plan is live") sits under the pinned title bar: at its usual place
+   above the tab bar it covered the chip row and the composer. */
+body:has(.composer) #toast{top:calc(var(--sat) + var(--conn) + 64px);bottom:auto}
 /* Reduce Transparency: the pinned title bar and the composer go solid, like the app's own bars. */
 @media (prefers-reduced-transparency: reduce){
   .chat-hdr,.composer{-webkit-backdrop-filter:none;backdrop-filter:none;background:var(--bg)}
