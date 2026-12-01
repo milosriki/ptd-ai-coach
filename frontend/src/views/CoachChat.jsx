@@ -920,7 +920,8 @@ function PlanCard({ p, S, update, toast, nav, refresh, actions }) {
         {inRotation
           ? <span className="lrow-m"><span className="lrow-t">{t('Use this plan in your rotation')}</span><span className="lrow-s">{t('Replaces the sessions in your rotation and starts it over with the first one.')}</span></span>
           : <span className="lrow-m"><span className="lrow-t">{t('Use this weekly schedule')}</span><span className="lrow-s">{t('Replaces your current week. Days this plan leaves empty become rest days.')}</span></span>}
-        <Switch checked={schedule} onChange={setSchedule} />
+        {/* .pcard-row is not an .lrow, so the Switch cannot find its own name: give it the row's title. */}
+        <Switch checked={schedule} onChange={setSchedule} aria-label={inRotation ? t('Use this plan in your rotation') : t('Use this weekly schedule')} />
       </div>}
       <div className="pcard-note">{t('The Coach is not a doctor or a physiotherapist. If something hurts, ask a professional.')}</div>
       <div className="pcard-ft">

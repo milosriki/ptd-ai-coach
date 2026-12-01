@@ -36,7 +36,10 @@
 .ob-day.on{background:var(--acc);color:var(--on-acc);border-color:var(--acc)}
 .ob-day:active{transform:scale(.94)}
 .ob-week{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-top:6px}
+/* painted 38px; the invisible ::before makes the tap 46 (grid gap is 6px, so it stays its own) */
+.ob-wd::before{content:'';position:absolute;inset:-4px 0}
 .ob-wd{
+  position:relative;
   padding:10px 0 9px;border-radius:var(--r);background:var(--surface);text-align:center;
   font-size:var(--fs-footnote);font-weight:600;color:var(--label-2);border:1.5px solid transparent;transition:background-color var(--fast),color var(--fast),border-color var(--fast)
 }
@@ -119,7 +122,8 @@
 .bub.err{background:linear-gradient(rgba(255,69,58,0.14),rgba(255,69,58,0.14)),var(--surface);background:color-mix(in srgb,var(--red) 14%,var(--surface));color:var(--label)}
 .bub ul{margin:6px 0 0;padding-left:18px}
 .bub li{margin:2px 0}
-.msg-t{font-size:var(--fs-caption2);color:var(--label-3);margin:4px 8px 0}
+/* --label-2 at caption size: --label-3 at 11px measured 3.02:1 over the chat (AA needs 4.5:1) */
+.msg-t{font-size:var(--fs-caption);color:var(--label-2);margin:4px 8px 0}
 .typing{display:flex;align-items:center;gap:5px;padding:14px 16px;min-width:64px}
 .typing i{width:8px;height:8px;border-radius:99px;background:var(--label-2);animation:typing 1.2s infinite ease-in-out}
 .typing i:nth-child(2){animation-delay:.15s}
@@ -142,14 +146,19 @@
 .pcard-eyebrow{font-size:var(--fs-caption);font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--acc-ink);margin-bottom:4px}
 .pcard-h{font-size:var(--fs-title2);font-weight:700;letter-spacing:-.022em;line-height:1.15;margin:0}
 .pcard-sum{font-size:var(--fs-subhead);color:var(--label-2);line-height:1.45;margin:8px 0 0}
-.pcard-tabs{display:flex;gap:6px;overflow-x:auto;padding:12px 18px 4px;scrollbar-width:none}
+/* 6px below (was 4) so the tabs' tap extension is not clipped by the scrolling row; .pcard-rt
+   gives the 2px back. */
+.pcard-tabs{display:flex;gap:6px;overflow-x:auto;padding:12px 18px 6px;scrollbar-width:none}
 .pcard-tabs::-webkit-scrollbar{display:none}
+/* painted 34px; the invisible ::before makes the tap 46 */
+.pcard-tab::before{content:'';position:absolute;inset:-6px 0}
 .pcard-tab{
+  position:relative;
   flex:none;display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:99px;background:var(--surface-2);color:var(--label-2);
   font-size:.875rem;font-weight:500;transition:background-color var(--fast),color var(--fast);white-space:nowrap
 }
 .pcard-tab.on{background:var(--label);color:var(--bg)}
-.pcard-rt{padding:10px 18px 4px}
+.pcard-rt{padding:8px 18px 4px}
 .pcard-rt-h{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
 .pcard-rt-h b{display:inline-flex;align-items:center;gap:8px;font-size:1.125rem;font-weight:600;letter-spacing:-.015em}
 .pcard-rt-h span{font-size:var(--fs-footnote);color:var(--label-2);white-space:nowrap}
@@ -163,7 +172,9 @@
 .pcard-ex-x{display:flex;gap:6px;align-items:baseline;font-size:var(--fs-footnote);color:var(--label-2);line-height:1.42;margin-top:3px}
 .pcard-ex-x .icn{flex:none;color:var(--teal);transform:translateY(1px)}
 .pcard-week{display:flex;gap:5px;padding:10px 18px 4px}
-.pcard-wd{flex:1;text-align:center;font-size:var(--fs-caption2);font-weight:600;padding:7px 0;border-radius:var(--r-sm);background:var(--surface-2);color:var(--label-3)}
+/* rest days stay quieter than training days by their fill, not by unreadable text: --label-3 at
+   11px measured 2.49:1 on --surface-2 */
+.pcard-wd{flex:1;text-align:center;font-size:var(--fs-caption);font-weight:600;padding:7px 0;border-radius:var(--r-sm);background:var(--surface-2);color:var(--label-2)}
 .pcard-wd.on{background:var(--acc-soft);color:var(--acc-ink)}
 .pcard-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 18px;border-top:var(--hair) solid var(--sep)}
 .pcard-row .lrow-t{font-size:var(--fs-subhead)}
@@ -291,13 +302,24 @@
 .chat-menu .lrow-t{font-size:var(--fs-body)}
 
 /* ---------- quick actions above the composer ---------- */
-.chips-row{max-width:560px;margin:0 auto 8px;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:0 2px}
+/* The row scrolls sideways, which clips anything outside it: the 6px padding above and below is
+   room for the chips' tap extension, taken back by the negative margin so nothing moves. */
+.chips-row{max-width:560px;margin:-6px auto 2px;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:6px 2px}
 .chips-row::-webkit-scrollbar{display:none}
 .qchip{
+  position:relative;
   flex:none;display:inline-flex;align-items:center;gap:6px;padding:8px 13px;border-radius:99px;
   background:var(--surface);color:var(--label);font-size:var(--fs-footnote);font-weight:500;letter-spacing:-.006em;
   border:1px solid var(--sep-op);transition:transform var(--fast),background var(--fast)
 }
+/* painted 35px; the invisible ::before makes the tap 47 (tap-targets.test.js, coach-a11y.test.js) */
+.qchip::before{content:'';position:absolute;inset:-6px 0}
+/* index.css pins the hit area of a chip in a sideways strip to top:0;bottom:0, so it cannot poke out
+   of the scroller (that let iOS drag the strip vertically, 1.4.5 TestFlight 67). These two strips
+   carry 6px of padding above and below, so a 6px extension stays inside them: give it back. The
+   strip rule's :is() takes the weight of its heaviest argument (.seg.seg-scroll), (0,3,1); these
+   are (0,4,1), so they win whatever order the stylesheets load in. */
+.composer .chips-row .qchip.qchip::before,.pcard .pcard-tabs .pcard-tab.pcard-tab::before{top:-6px;bottom:-6px}
 .qchip .icn{font-size:.875rem;color:var(--acc-ink)}
 .qchip:active{transform:scale(.96);background:var(--surface-2)}
 /* Hands-free talk is the one chip that starts something different from typing, so it reads as the

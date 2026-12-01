@@ -227,6 +227,17 @@ describe('CoachChat hands-free talk', () => {
     expect(host.querySelector('.qchip:not(.talk)')).toBeNull()
   })
 
+  it('names the plan card’s schedule switch for VoiceOver', async () => {
+    await mount({ pending: {
+      id: 'p_plan', kind: 'create',
+      bundle: { opengym_plan: 1, name: 'Plan', summary: 'Three days', week: { 1: ['x1'] },
+        routines: [{ id: 'x1', name: 'Full body A', ex: [{ id: '0025', sets: 3, reps: 8, mode: 'reps' }] }] },
+    } })
+    const sw = host.querySelector('.pcard-row [role="switch"]')
+    expect(sw).toBeTruthy()
+    expect(sw.getAttribute('aria-label')).toBe('Use this weekly schedule')
+  })
+
   it('never reads an answer aloud on its own outside talk mode', async () => {
     await mount()
     mocks.pending = { id: 'ask_3', kind: 'ask', answer: 'Typed question, typed answer.' }
