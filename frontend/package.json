@@ -27,7 +27,7 @@
     "@capacitor/share": "^8.0.0",
     "@capacitor/splash-screen": "^8.0.2",
     "@capgo/capacitor-speech-recognition": "8.6.0",
-    "@revenuecat/purchases-capacitor": "14.2.0",
+    "@revenuecat/purchases-capacitor": "15.0.0",
     "jsqr": "^1.4.0",
     "leaflet": "^1.9.4",
     "lean-qr": "^2.7.4",
@@ -41,11 +41,11 @@
     "@capacitor/cli": "^8.5.3",
     "@capacitor/ios": "^8.5.3",
     "@vitejs/plugin-react": "^6.1.2",
-    "@vitest/coverage-v8": "^4.1.12",
+    "@vitest/coverage-v8": "^5.1.2",
     "fast-check": "^4.10.2",
-    "happy-dom": "^20.14.6",
+    "happy-dom": "^21.0.4",
     "linkedom": "^0.18.13",
     "vite": "^8.3.4",
-    "vitest": "^4.1.12"
+    "vitest": "^5.1.2"
   }
 }
