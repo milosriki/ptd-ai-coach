@@ -194,7 +194,7 @@ export function ConnectSheet({ close, initialUrl = '', again = false }) {
     <div style={{ height: 10 }} />
     <input ref={codeRef} className="input" placeholder={t('Pairing code')} maxLength={8} value={code}
       onFocus={onFocus} onChange={e => setCode(e.target.value.toUpperCase())} style={{ letterSpacing: '.14em', fontWeight: 600, textAlign: 'center' }} />
-    {error && <div className="small" role="alert" style={{ color: 'var(--red)', marginTop: 10, lineHeight: 1.45, overflowWrap: 'anywhere' }}>{error}</div>}
+    {error && <div className="small" role="alert" style={{ color: 'var(--red)', marginTop: 10, lineHeight: 1.45, overflowWrap: 'anywhere' }}>{t(error)}</div>}
     <div style={{ height: 12 }} />
     <Button variant={provider ? undefined : 'primary'} onClick={go} disabled={busy}>{busy ? t('Connecting…') : t('Connect')}</Button>
     <div style={{ height: 10 }} />
@@ -448,7 +448,7 @@ export function PtdMobileOnboarding({ platformOverride = null, authDeps = {} } =
               placeholder={isIos && authMode === 'signup' ? 'Minimum 10 characters' : undefined}
               onChange={e => setPassword(e.target.value)} autoComplete={isIos && authMode === 'signup' ? 'new-password' : 'current-password'} required />
           </div>
-          {error && <div role="alert" style={{ color: 'var(--red)', fontSize: '1rem', textAlign: 'left', lineHeight: 1.45 }}>{error}</div>}
+          {error && <div role="alert" style={{ color: 'var(--red)', fontSize: '1rem', textAlign: 'left', lineHeight: 1.45 }}>{t(error)}</div>}
           {notice && <div role="status" aria-live="polite" style={{ color: 'var(--label-2)', fontSize: '1rem', textAlign: 'left', lineHeight: 1.45 }}>{notice}</div>}
           <Button type="submit" variant="primary" disabled={busy} style={primaryStyle}>
             {isIos && authMode === 'signup' ? 'Create account' : 'Sign in'}
@@ -509,7 +509,7 @@ export function PtdMobileOnboarding({ platformOverride = null, authDeps = {} } =
             <span aria-hidden="true"> · </span>
             {legalLink(PTD_PRIVACY_URL, t('Privacy Policy'))}
           </p>
-          {error && <div role="alert" style={{ color: 'var(--red)', fontSize: '1rem', lineHeight: 1.45 }}>{error}</div>}
+          {error && <div role="alert" style={{ color: 'var(--red)', fontSize: '1rem', lineHeight: 1.45 }}>{t(error)}</div>}
           {notice && <div role="status" aria-live="polite" style={{ color: 'var(--label-2)', fontSize: '1rem', lineHeight: 1.45 }}>{notice}</div>}
           {confirmDelete ? (
             <div role="group" aria-labelledby="ptd-delete-title" style={{ display: 'flex', flexDirection: 'column', gap: 12, textAlign: 'left' }}>
@@ -574,7 +574,7 @@ export function PtdMobileOnboarding({ platformOverride = null, authDeps = {} } =
               Signed in as {session.email}
             </p>
           )}
-          {error && <div role="alert" style={{ color: 'var(--red)', fontSize: '1rem', lineHeight: 1.45 }}>{error}</div>}
+          {error && <div role="alert" style={{ color: 'var(--red)', fontSize: '1rem', lineHeight: 1.45 }}>{t(error)}</div>}
           <Button type="button" variant="primary" style={primaryStyle} disabled={busy} onClick={recheckMembership}>
             Check again
           </Button>

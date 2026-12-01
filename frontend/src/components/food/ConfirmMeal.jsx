@@ -232,7 +232,7 @@ export default function ConfirmMeal({ file, draft: given, date, onSaved, close }
         {rows.map(r => {
           const x = rowTotals(r), step = stepFor(r.unit)
           return <li key={r.id} className={r.qty > 0 ? '' : 'off'}>
-            <div className="fs-row-name"><span>{r.name}</span><span className="small muted">{fmtNum(x.kcal)} {t('kcal')} · {fmtNum(x.protein_g)}{t('g')} {t('P')}</span></div>
+            <div className="fs-row-name"><span>{t(r.name)}</span><span className="small muted">{fmtNum(x.kcal)} {t('kcal')} · {fmtNum(x.protein_g)}{t('g')} {t('P')}</span></div>
             <div className="fs-stepper" role="group" aria-label={t('Portion of {0}', r.name)}>
               <button type="button" aria-label={t('Less {0}', r.name)} disabled={r.qty <= 0} onClick={() => edit(stepPortion(rows, r.id, -1))}><Icon name="minus" /></button>
               <input inputMode="decimal" aria-label={t('Amount of {0}', r.name)} value={String(r.qty)} onFocus={e => e.target.select()}
