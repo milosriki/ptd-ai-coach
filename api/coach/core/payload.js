@@ -927,11 +927,17 @@ function briefOnly(S, p) {
       return o;
     })
   }));
+  // The newest session before today, so a member back after a break is welcomed back rather than
+  // briefed as if nothing happened. A date and a count only; nothing about what was in it.
+  const last = (Array.isArray(S.workouts) ? S.workouts : []).map(w => w && day(w.d))
+    .filter(x => x && x < p.meta.today).sort().pop();
+  const gap = last ? Math.round((Date.parse(p.meta.today + 'T12:00:00Z') - Date.parse(last + 'T12:00:00Z')) / 86400000) : null;
   return {
     coach_contract: p.coach_contract,
     task: 'brief',
     meta: p.meta,
     plan: { today },
+    ...(Number.isFinite(gap) ? { recent: { lastSessionDay: last, daysSinceLastSession: gap } } : {}),
     ...(p.nutrition ? { nutrition: { days: p.nutrition.days } } : {}),
     ...(p.member ? { member: p.member } : {})
   };

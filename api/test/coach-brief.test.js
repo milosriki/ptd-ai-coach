@@ -102,6 +102,31 @@ test('brief payload: ids and numbers only, never a word the member typed', () =>
   }
 });
 
+test('brief payload: days since the last session, so a comeback is welcomed', () => {
+  const d = today();
+  const back = payloadLib.build(member({ workouts: [
+    { id: 'w0', d: shift(d, -20), name: 'x', entries: [] },
+    { id: 'w1', d: shift(d, -8), name: 'x', entries: [] }
+  ] }), { handle: 'h'.repeat(16), kind: 'brief', now: Date.parse(d + 'T12:00:00Z') });
+  assert.deepEqual(back.recent, { lastSessionDay: shift(d, -8), daysSinceLastSession: 8 });
+  // A session logged later the same day (or a clock a day ahead) never counts as "before today".
+  const ahead = payloadLib.build(member({ workouts: [{ id: 'w2', d: shift(d, 1), name: 'x', entries: [] }] }),
+    { handle: 'h'.repeat(16), kind: 'brief', now: Date.parse(d + 'T12:00:00Z') });
+  assert.equal(ahead.recent, undefined);
+  // Nobody has trained yet: nothing to say about a gap.
+  const fresh = payloadLib.build(member({ workouts: [] }), { handle: 'h'.repeat(16), kind: 'brief', now: Date.parse(d + 'T12:00:00Z') });
+  assert.equal(fresh.recent, undefined);
+});
+
+test('brief prompt: welcomes a comeback and names exercises in the member\'s language', () => {
+  const parts = buildPromptParts('brief', { task: 'brief' }, null, '');
+  const rules = parts.system.slice(parts.system.lastIndexOf('# Task: the Today brief'));
+  assert.match(rules, /recent\.daysSinceLastSession/);
+  assert.match(rules, /welcome them back/i);
+  assert.match(rules, /exercise names[^.]* are in English/i);
+  assert.match(rules, /never leave an English name/i);
+});
+
 test('brief payload: a rest day has an empty plan for today', () => {
   const d = today();
   const S = member({ week: {} });
