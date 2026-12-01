@@ -1358,7 +1358,7 @@ function CohortSheet({ S, toast }) {
 const cadenceLabel = coach => {
   const c = coach.cadence && coach.cadence !== 'off' ? coach.cadence : null
   if (!c) return t('Off')
-  if (c.weekly) return t('Weekly')
+  if (c.weekly || c === 'weekly') return t('Weekly')
   return t('After every few workouts')
 }
 
@@ -1368,7 +1368,7 @@ function cadenceSheet(openSheet, update) {
 function CadenceSheet({ update }) {
   const coach = useStore(s => s.S.coach) || emptyCoach()
   const cadence = coach.cadence && coach.cadence !== 'off' ? coach.cadence : null
-  const mode = !cadence ? 'off' : cadence.weekly ? 'weekly' : 'every'
+  const mode = !cadence ? 'off' : cadence.weekly || cadence === 'weekly' ? 'weekly' : 'every'
   // A phone with its own key runs them itself, and only while the app is open (lib/coach-schedule.js).
   const deviceMode = useStore(s => s.coachLocal?.mode)
   const onPhone = MOBILE && deviceMode === 'byok'

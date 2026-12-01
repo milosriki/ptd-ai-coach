@@ -34,6 +34,7 @@ import { DEFAULT_TEMPLATE_ID } from '../lib/structuralBalanceTemplates.js'
 import { WC_DEFAULT } from '../lib/workout-controls.js'
 import { sanitizeAccent, NEW_ACCENT } from '../lib/accent.js'
 import { registerExerciseAliases } from '../lib/exercise-aliases.js'
+import { applyPtdDefaults, newPtdMember } from '../lib/ptd-member.js'
 
 const KEY = 'gym_state_v1'
 // Where the saved copy stands with the server: the revision it descends from, and its own `_ts`
@@ -2114,18 +2115,10 @@ export const useStore = create((set, get) => {
       const curState = get().S
       const curCfg = get().config
       const isManagedPtd = import.meta.env?.VITE_PTD_COACH === '1' || curCfg?.ptdMode === true
-      if (isManagedPtd && !curState.routines?.length && !curState.workouts?.length && !curState.coach?.profile) {
+      if (isManagedPtd && newPtdMember(curState)) {
         let localTz = 'UTC'
         try { localTz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' } catch { /* fallback UTC */ }
-        get().update(s => {
-          s.modules = { ...(s.modules || {}), seasonal: false, checkin: false, coach: true }
-          if (!s.reminder?.on) {
-            s.reminder = { ...(s.reminder || DEF.reminder), on: true, nudge: true, tz: s.reminder?.tz || localTz }
-          }
-          if (!s.coach?.cadence || s.coach.cadence === 'off') {
-            s.coach = { ...(s.coach || {}), cadence: 'weekly' }
-          }
-        })
+        get().update(s => { applyPtdDefaults(s, localTz, DEF.reminder) })
       }
       await nativePersist(true)   // the file holds this account's copy before anything else can happen
       // Paired from the first-launch screen: the permission steps come next. From Settings later

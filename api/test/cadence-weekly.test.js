@@ -145,3 +145,16 @@ test('a zone that never moves is unaffected', t => {
   t.after(() => t.mock.timers.reset());
   assert.equal(isDue(coach(ranLastWeek), state(ranLastWeek), wallClockIn(TZ, at), 0), true);
 });
+
+// The PTD members' app wrote the bare string 'weekly' for new members until 2 Dec 2026; the tick
+// read `cadence.weekly` of a string, found nothing, and those members never got a weekly review.
+test('the legacy string "weekly" is read as the default slot, Sunday 18:00', t => {
+  const lastAt = SLOT - 7 * DAY;
+  const legacy = { ...coach(lastAt), cadence: 'weekly' };
+  const at = ms => {
+    t.mock.timers.enable({ apis: ['Date'], now: ms });
+    try { return isDue(legacy, state(lastAt), wallClock(ms), 0); } finally { t.mock.timers.reset(); }
+  };
+  assert.equal(at(SLOT + 30 * MIN), true, 'after the slot');
+  assert.equal(at(SLOT - 30 * MIN), false, 'before the slot');
+});

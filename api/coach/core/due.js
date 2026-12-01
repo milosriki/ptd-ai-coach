@@ -6,8 +6,15 @@
  *  `reviewedAt` is when the server last finished a review for this person: the client stamps
  *  lastReview only once someone acts on a proposal, and a review nobody has opened yet — or
  *  one that found nothing to change — still read those workouts. */
+/** The bare string 'weekly' is what the PTD members' app wrote for new members until 2 Dec 2026
+ *  (frontend store, afterConnect): read as the app's own default slot, Sunday 18:00, so those
+ *  members' weekly reviews run. Any other value is returned as it is. */
+export function cadenceOf(cadence) {
+  return cadence === 'weekly' ? { weekly: { day: 0, time: '18:00' } } : cadence;
+}
+
 export function isDue(coach, S, now, reviewedAt = 0, tz = null) {
-  const cadence = coach.cadence;
+  const cadence = cadenceOf(coach.cadence);
   if (!cadence || cadence === 'off') return false;
   // Settings → Modules: the AI Coach switched off pauses the reviews, on a server and on a phone.
   if (S?.modules?.coach === false) return false;
