@@ -1164,8 +1164,10 @@ describe('the twelve-screen member onboarding', () => {
     expect(mocks.nav).toHaveBeenCalledWith('/coach', { replace: true })
   })
 
-  it('the trial is only described when the server says there is one', async () => {
+  it('the trial is described only when the App Store grants one, never from a server number', async () => {
     mocks.config.ptd.trialDays = 7
+    const { rememberTrial } = await import('../lib/ptd-trial.js')
+    rememberTrial({ days: 7, after: 'AED 369.00' })
     mount()
     await build()
     for (let i = 0; i < 3; i++) cont()
@@ -1174,6 +1176,18 @@ describe('the twelve-screen member onboarding', () => {
     expect(eyebrow()).toBe('No payment due now')
     expect(all('.ob2-timeline b').map(b => b.textContent)).toEqual(['Today', 'Day 6', '2 streak shields included'])
     expect(host.textContent).toContain('A reminder 24 hours before your trial ends.')
+    rememberTrial(null)
+  })
+
+  it('a server trialDays alone never promises a trial', async () => {
+    mocks.config.ptd.trialDays = 7
+    mount()
+    await build()
+    for (let i = 0; i < 3; i++) cont()
+    act(() => host.querySelector('.ob-skip').click())
+    expect(at()).toBe('reassure')
+    expect(eyebrow()).toBe('You are in')
+    expect(host.textContent).not.toContain('No payment due now')
   })
 
   it('holding the badge for a second commits, by pointer or by the space bar; letting go early does not', async () => {

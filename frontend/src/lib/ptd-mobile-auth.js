@@ -10,6 +10,7 @@
 //      completing Zone A OIDC sign-in.
 //   4. Inactive Android member stays strictly sign-in-only (zero external checkout URLs or prices).
 import { nativeFetch } from './capacitor-fetch.js'
+import { trialFromPackage, trialEligibility, rememberTrial } from './ptd-trial.js'
 import { secureGet, secureSet, secureRemove } from './coach-secrets.js'
 
 export const DEFAULT_BRAIN_URL = 'https://my.ptdcoach.ai'
@@ -242,7 +243,10 @@ export async function loadIosOffering({ Purchases: injected } = {}) {
   const pkg = current?.monthly || available.find(p => p?.packageType === 'MONTHLY') || null
   const rawPrice = pkg?.product?.priceString || ''
   const priceLabel = rawPrice ? (rawPrice.includes('/') ? rawPrice : `${rawPrice}/month`) : FALLBACK_IOS_PRICE
-  return { pkg: rawPrice ? pkg : null, priceLabel, offering: current }
+  // The free trial only when the App Store gives it to this Apple ID (lib/ptd-trial.js).
+  const trial = rawPrice ? trialFromPackage(pkg, await trialEligibility(Purchases, pkg)) : null
+  rememberTrial(trial)
+  return { pkg: rawPrice ? pkg : null, priceLabel, offering: current, trial }
 }
 
 /** Purchase an iOS StoreKit package via RevenueCat 14.2.0. Cancelled purchase returns `{ cancelled: true }` calmly. */

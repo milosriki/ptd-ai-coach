@@ -2,6 +2,7 @@
 // the first week, the daily blueprint (editable), two things to try on sample data, the
 // commitment, and what happens next. Nothing here is needed for the plan itself, so leaving
 // early loses nothing: the plan is already on its way and waits in the Coach.
+import { knownTrial } from '../../lib/ptd-trial.js'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { t } from '../../lib/i18n.js'
 import { vibrate } from '../../lib/sound.js'
@@ -93,7 +94,7 @@ export default function PostBuild({ m, saveM, profile, config, onDone }) {
           onCoach={id => saveM({ coach: id })} onTier={min => saveM({ tier: min })} />}
         {key === 'aha' && <AhaSandbox />}
         {key === 'commit' && <Commitment name={m.name} committed={committed} onCommit={commit} burst={burst} />}
-        {key === 'reassure' && <Reassurance coach={coach} trial={trialPlan(config?.ptd?.trialDays)} />}
+        {key === 'reassure' && <Reassurance coach={coach} trial={trialPlan(knownTrial()?.days)} />}
       </div>
 
       <div className="ob-foot">
@@ -309,8 +310,9 @@ function Commitment({ name, committed, onCommit, burst }) {
 
 /* ----------------------------------------------------------------- 12: what happens next -- */
 
-// The trial lines show only when `config.ptd.trialDays` says there is a trial. Set it on the
-// server only where the store really grants one and the reminder really goes out.
+// The trial lines show only for a trial the App Store really grants this Apple ID (read by the
+// paywall from RevenueCat, lib/ptd-trial.js), never from a server setting; the reminder they
+// promise is scheduled from the subscription's own end date when the trial starts.
 function Reassurance({ coach, trial }) {
   const access = [t('Today'), t('Full access to your coach, food and training.'), 'bolt']
   const shields = [t('2 streak shields included'), t('A missed day uses a shield, not your streak.'), 'shield']

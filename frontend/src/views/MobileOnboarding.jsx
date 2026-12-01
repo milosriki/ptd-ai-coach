@@ -1,6 +1,8 @@
 // Mobile build only, first launch: the choice useStore.boot() couldn't make on its own — keep
 // everything on this device, or connect to a self-hosted openGym server instead. See
 // lib/remote.js for the pairing flow this hands off to.
+import { coachOf } from '../lib/ptd-coaches.js'
+import { syncTrialReminder } from '../lib/ptd-trial.js'
 import { useState, useRef, useEffect } from 'react'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
@@ -207,6 +209,8 @@ export function PtdMobileOnboarding({ platformOverride = null, authDeps = {} } =
   const config = useStore(s => s.config)
   const connectWithProvider = useStore(s => s.connectWithProvider)
   const connectWithIdToken = useStore(s => s.connectWithIdToken)
+  // The coach chosen in the quiz before sign-in (lib/ptd-coaches.js), named on the trial screens.
+  const coachName = useStore(s => coachOf(s.S?.ptdCoach).name)
   const [platform, setPlatform] = useState(() => platformOverride || 'ios')
   const [step, setStep] = useState('auth') // 'auth' | 'checking' | 'ios_offer' | 'ios_syncing' | 'android_inactive'
   const [authMode, setAuthMode] = useState('signin') // 'signin' | 'signup' (iOS only)
@@ -217,7 +221,11 @@ export function PtdMobileOnboarding({ platformOverride = null, authDeps = {} } =
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [session, setSession] = useState(null)
-  const [offering, setOffering] = useState({ pkg: null, priceLabel: FALLBACK_IOS_PRICE, loading: false })
+  const [offering, setOffering] = useState({ pkg: null, priceLabel: FALLBACK_IOS_PRICE, loading: false, trial: null })
+  // The trial's three screens (lib/ptd-trial.js): 0 "try free", 1 "we'll remind you", 2 start.
+  // Without a trial the App Store really grants, only the price screen shows.
+  const [trialStep, setTrialStep] = useState(0)
+  const [remind, setRemind] = useState(null)   // notifications allowed for the reminder: true / false / unknown
   const [confirmDelete, setConfirmDelete] = useState(false)
 
   useEffect(() => {
@@ -264,9 +272,10 @@ export function PtdMobileOnboarding({ platformOverride = null, authDeps = {} } =
     try {
       await initRevenueCat({ appUserId: sess.userId }, authDeps)
       const off = await loadIosOffering(authDeps)
-      setOffering({ pkg: off.pkg, priceLabel: off.priceLabel || FALLBACK_IOS_PRICE, loading: false })
+      setOffering({ pkg: off.pkg, priceLabel: off.priceLabel || FALLBACK_IOS_PRICE, loading: false, trial: off.trial || null })
+      setTrialStep(0)
     } catch (e) {
-      setOffering({ pkg: null, priceLabel: FALLBACK_IOS_PRICE, loading: false })
+      setOffering({ pkg: null, priceLabel: FALLBACK_IOS_PRICE, loading: false, trial: null })
       setError(e?.message || 'Could not load App Store membership details. Try again.')
     } finally {
       setBusy(false)
@@ -377,6 +386,13 @@ export function PtdMobileOnboarding({ platformOverride = null, authDeps = {} } =
         return
       }
       setStep('ios_syncing')
+      // The reminder the trial screens promised, from the subscription's own end date.
+      if (offering.trial) {
+        import('@capacitor/local-notifications')
+          .then(({ LocalNotifications }) => syncTrialReminder(purchase.customerInfo, { LocalNotifications,
+            body: t('Your free trial ends tomorrow. Keep going, or cancel in Apple ID settings before then.') }))
+          .catch(() => {})
+      }
       const synced = await syncRevenueCatEntitlement(brainUrl, session.sessionToken, authDeps)
       if (synced.active) {
         await finishOidc({ ...session, active: true, idToken: synced.idToken || session.idToken || null })
@@ -492,15 +508,29 @@ export function PtdMobileOnboarding({ platformOverride = null, authDeps = {} } =
         </div>
       )}
 
-      {step === 'ios_offer' && (
+      {step === 'ios_offer' && offering.trial && trialStep < 2 && (
+        <TrialIntro step={trialStep} trial={offering.trial} coachName={coachName}
+          onNext={async () => {
+            if (trialStep === 1) setRemind(await askReminderPermission())
+            setTrialStep(n => n + 1)
+          }} />
+      )}
+      {step === 'ios_offer' && !(offering.trial && trialStep < 2) && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <h2 style={{ margin: 0, fontSize: '1.375rem', fontWeight: 600 }}>Your PTD AI Coach membership</h2>
+          <h2 style={{ margin: 0, fontSize: '1.375rem', fontWeight: 600 }}>{offering.trial ? t('Start your {0}-day free trial', String(offering.trial.days)) : 'Your PTD AI Coach membership'}</h2>
           <p className="muted" style={{ margin: 0, fontSize: '1rem', lineHeight: 1.5 }}>
             Personalized training plans, meal &amp; barcode nutrition sync, and your PTD AI Coach in one place.
           </p>
           <div style={{ fontSize: '1.5rem', fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: 'var(--label)' }}>
-            {offering.loading ? 'Loading App Store price...' : offering.priceLabel}
+            {offering.loading ? 'Loading App Store price...' : offering.trial ? t('Free for {0} days, then {1}', String(offering.trial.days), offering.priceLabel) : offering.priceLabel}
           </div>
+          {offering.trial && (
+            <p style={{ margin: 0, fontSize: '1rem', lineHeight: 1.5, color: 'var(--label)' }}>
+              {remind === false
+                ? t('Your trial ends on {0}. Cancel before then in Apple ID settings and you pay nothing.', trialEndLabel(offering.trial.days))
+                : t('No payment due now. We will remind you the day before your trial ends on {0}.', trialEndLabel(offering.trial.days))}
+            </p>
+          )}
           <p className="muted" style={{ margin: 0, fontSize: '1rem', lineHeight: 1.5 }}>
             Subscription automatically renews monthly unless canceled at least 24 hours before the end of the current period. Manage or cancel anytime in Apple ID Account Settings.
           </p>
@@ -530,7 +560,7 @@ export function PtdMobileOnboarding({ platformOverride = null, authDeps = {} } =
           ) : <>
           <Button type="button" variant="primary" style={primaryStyle} disabled={busy || offering.loading}
             onClick={offering.pkg ? subscribeIos : () => prepareIosOffer(session)}>
-            {offering.pkg ? 'Subscribe' : 'Retry App Store price'}
+            {offering.pkg ? (offering.trial ? t('Start free trial') : 'Subscribe') : 'Retry App Store price'}
           </Button>
           <Button type="button" style={secondaryStyle} disabled={busy} onClick={restoreIos}>
             Restore Purchases
@@ -620,4 +650,45 @@ export default function MobileOnboarding({ platformOverride = null, authDeps = {
       </>}
     </div>
   )
+}
+
+/* The trial's first two screens, as Cal AI's three-step paywall: "try it free, no payment due
+   now", then "we'll remind you before it ends" (where the notification question is asked). The
+   third is the price screen above, with the trial's own words. Shown only for a real trial. */
+function TrialIntro({ step, trial, coachName, onNext }) {
+  const [busy, setBusy] = useState(false)
+  const first = step === 0
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14, textAlign: 'center' }}>
+      <div aria-hidden="true" style={{ fontSize: '2.75rem', lineHeight: 1 }}>{first ? '🎁' : '🔔'}</div>
+      <h2 tabIndex={-1} style={{ margin: 0, fontSize: '1.5rem', fontWeight: 700 }}>
+        {first ? t('Try PTD AI Coach free for {0} days', String(trial.days)) : t('We will remind you before your trial ends')}
+      </h2>
+      <p style={{ margin: 0, fontSize: '1.0625rem', lineHeight: 1.5, color: 'var(--label-2)' }}>
+        {first
+          ? t('No payment due now. {0} and your plan are ready the moment you start.', coachName)
+          : t('A notification the day before, so nothing renews by surprise. Then {0}, cancel any time.', trial.after || '')}
+      </p>
+      <Button type="button" variant="primary" style={{ minHeight: 50, fontSize: '1.0625rem', width: '100%' }} disabled={busy}
+        onClick={async () => { setBusy(true); try { await onNext() } finally { setBusy(false) } }}>
+        {t('Continue')}
+      </Button>
+    </div>
+  )
+}
+
+// The day the trial would end if it started now, in the phone's own words.
+function trialEndLabel(days) {
+  const d = new Date(Date.now() + days * 86400000)
+  try { return d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }) } catch { return d.toDateString() }
+}
+
+// Asked on the "we'll remind you" screen, the moment the reason for it is on screen.
+async function askReminderPermission() {
+  try {
+    const { LocalNotifications } = await import('@capacitor/local-notifications')
+    let p = (await LocalNotifications.checkPermissions())?.display
+    if (p === 'prompt' || p === 'prompt-with-rationale') p = (await LocalNotifications.requestPermissions())?.display
+    return p === 'granted'
+  } catch { return null }
 }
