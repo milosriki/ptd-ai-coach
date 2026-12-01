@@ -563,6 +563,50 @@ paths:
         '401': { description: A session is required }
         '503': { description: Nutrition service unavailable }
 
+  /api/me/push-token:
+    post:
+      tags: [auth]
+      operationId: relayMemberPushToken
+      summary: Register this phone's push token for the signed-in member (members' app)
+      description: |
+        For a phone that holds no session with the members' service of its own. The token is
+        forwarded for the member of the session (never one named in the body) to the service that
+        sends coach notifications. `linked` is false when that member has no account there yet.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, platform]
+              properties:
+                token: { type: string, minLength: 16, maxLength: 512 }
+                platform: { type: string, enum: [ios, android] }
+      responses:
+        '200': { description: 'Answered: { ok, linked }' }
+        '400': { description: The token or platform is not valid }
+        '401': { description: A session is required }
+        '502': { description: The members' service refused the token }
+        '503': { description: The members' service is not configured or not reachable }
+    delete:
+      tags: [auth]
+      operationId: removeMemberPushToken
+      summary: Stop this phone's push token reaching the signed-in member (sign-out)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: { type: string, minLength: 16, maxLength: 512 }
+      responses:
+        '200': { description: 'Answered: { ok }' }
+        '400': { description: The token is not valid }
+        '401': { description: A session is required }
+        '503': { description: The members' service is not configured or not reachable }
+
   /api/me/nutrition/barcode:
     get:
       tags: [auth]

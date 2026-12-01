@@ -51,6 +51,7 @@ vi.mock('react-router-dom', () => ({
 }))
 vi.mock('../lib/coach-api.js', () => ({
   requestPlan: vi.fn(() => Promise.resolve({})),
+  markFirstPlan: vi.fn(),
   disclosure: vi.fn(() => Promise.resolve(null)),
   coachStatus: vi.fn(),
   JOB_ERRORS: { busy: 'the app’s busy line' },

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   canonicalPlan, planHash, hashPlan, markStale, applicable, currentValue, ROUTINE_NAME_SEEN,
-  pushSnapshot, revertLast, canRevert, appendLog, applyChangeSet, applyCreatedPlan,
+  pushSnapshot, revertLast, canRevert, appendLog, applyChangeSet, applyCreatedPlan, applyFirstPlan,
   recordDismissal, validateProposal, coachAvailable, hasConsent,
   recordDebrief, logEntry, lightBundle, changeValues, defaultTrainingDays,
   CHANGE_TYPES, SNAPSHOT_MAX, LOG_MAX, CONSENT_VERSION
@@ -807,5 +807,44 @@ describe('defaultTrainingDays (the intake pre-selection, #620)', () => {
   it('hands out a copy, so editing one selection never changes the next default', () => {
     defaultTrainingDays(3).push(0)
     expect(defaultTrainingDays(3)).toEqual([1, 3, 5])
+  })
+})
+
+describe('the first plan, applied for the member (PTD best flow)', () => {
+  const plan = {
+    opengym_plan: 1, name: 'Coach plan', summary: 'p', week: { 1: 'x1' },
+    routines: [{ id: 'x1', name: 'A', emoji: '💪', ex: [{ id: '0001', sets: 3, reps: 10, mode: 'reps' }] }],
+    customEx: []
+  }
+  const pending = { id: 'job1', kind: 'create', bundle: plan, iteration: 1 }
+  const waiting = (over = {}) => {
+    const s = JSON.parse(JSON.stringify(state()))
+    s.coach.firstPlan = { job: 'job1', device: 'dA', at: 1, ...over }
+    return s
+  }
+
+  it('applies the awaited proposal once on the device that asked, schedules its week, and Undo puts things back', () => {
+    const s = waiting()
+    const before = JSON.parse(JSON.stringify({ routines: s.routines, week: s.week }))
+    const res = applyFirstPlan(s, pending, 'dA')
+    expect(res.routines).toBe(1)
+    expect(s.coach.firstPlan.applied).toBe('job1')
+    expect(s.routines.length).toBe(before.routines.length + 1)
+    expect(applyFirstPlan(s, pending, 'dA')).toBeNull()
+    expect(s.routines.length).toBe(before.routines.length + 1)
+    expect(revertLast(s)).toBe(true)
+    expect({ routines: s.routines, week: s.week }).toEqual(before)
+  })
+
+  it('another phone, another proposal, another kind, or one already imported by hand: nothing happens', () => {
+    expect(applyFirstPlan(waiting(), pending, 'dB')).toBeNull()
+    expect(applyFirstPlan(waiting(), { ...pending, id: 'job2' }, 'dA')).toBeNull()
+    expect(applyFirstPlan(waiting(), { ...pending, kind: 'review' }, 'dA')).toBeNull()
+    expect(applyFirstPlan(JSON.parse(JSON.stringify(state())), pending, 'dA')).toBeNull()
+    const s = waiting()
+    applyCreatedPlan(s, pending, { schedule: true })
+    const n = s.routines.length
+    expect(applyFirstPlan(s, pending, 'dA')).toBeNull()
+    expect(s.routines.length).toBe(n)
   })
 })

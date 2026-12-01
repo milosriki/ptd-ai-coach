@@ -885,7 +885,7 @@ function PlanCard({ p, S, update, toast, nav, refresh, actions }) {
           ? tn('Your routine is saved and your week is set.', 'Imported! {0} routines are in your plan and your week is set. See you at the next session.', n)
           : tn('Your routine is saved. You can schedule it in Plan.', 'Imported! {0} routines are in your plan. Your week is unchanged; schedule them whenever you like.', n) })
       })
-      resolvePending({ accepted: ['plan'] }).catch(() => toast(t('Your plan is saved. Tap again to confirm it with the Coach.'))).finally(refresh)
+      resolvePending({ accepted: ['plan'], proposalId: p.id }).catch(() => toast(t('Your plan is saved. Tap again to confirm it with the Coach.'))).finally(refresh)
       if (n) toast(t('Your plan is live'))
     } catch (e) { toast(e.message || t('That proposal can’t be read.')) }
   }

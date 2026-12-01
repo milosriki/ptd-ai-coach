@@ -261,8 +261,12 @@ test('a proposal nobody has answered is not replaced by the next scheduled revie
   assert.equal(jobs.status(uid).job, null, 'not while the proposal is unread');
   assert.equal(jobs.status(uid).pending.id, first.pending.id, 'the unread proposal is still the same one');
 
+  // An answer naming another proposal (late, or from a second phone) leaves this one waiting.
+  assert.deepEqual(jobs.resolvePending(uid, { accepted: ['plan'], proposalId: 'an-older-proposal' }), { ok: true, stale: true });
+  assert.equal(jobs.status(uid).pending.id, first.pending.id, 'a stale answer did not clear the proposal');
+
   // Once it is answered, the workout logged since is due.
-  jobs.resolvePending(uid, { dismissed: true });
+  jobs.resolvePending(uid, { dismissed: true, proposalId: first.pending.id });
   tick();
   assert.ok(jobs.status(uid).job, 'the workout since the last review is due');
   await settle(uid);

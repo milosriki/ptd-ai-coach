@@ -620,9 +620,12 @@ async function writeBrief(uid, d, lang) {
 /* ---------- decisions ---------- */
 
 /** The client has applied (or discarded) the pending proposal. Record it and clear. */
-export function resolvePending(uid, { accepted = [], rejected = [], dismissed = false } = {}) {
+export function resolvePending(uid, { accepted = [], rejected = [], dismissed = false, proposalId = null } = {}) {
   const rec = readUser(uid);
   if (!rec.pending) return { ok: true };
+  // An answer that names the proposal it is for only resolves that one: a late or retried answer
+  // (two phones, a slow network) must not clear a newer proposal that arrived in between.
+  if (proposalId && rec.pending.id !== proposalId) return { ok: true, stale: true };
   const history = [...(rec.history || []), {
     id: rec.pending.id, kind: rec.pending.kind,
     outcome: dismissed ? 'dismissed' : 'applied',

@@ -21,7 +21,7 @@ import { t } from '../lib/i18n.js'
 import { DAYN, localTZ } from '../lib/format.js'
 import { EXDB } from '../lib/exercises.js'
 import { emptyCoach, coachAvailable, hasConsent, CONSENT_VERSION, CATEGORY_TEXT, appendChat, defaultTrainingDays } from '../lib/coach.js'
-import { requestPlan, coachStatus, disclosure, JOB_ERRORS, isDeclined, coachVia } from '../lib/coach-api.js'
+import { requestPlan, markFirstPlan, coachStatus, disclosure, JOB_ERRORS, isDeclined, coachVia } from '../lib/coach-api.js'
 import { consentTarget, allowAi } from '../lib/coach-consent.js'
 import { OptionalRows } from '../components/CoachSees.jsx'
 import { DEMO } from '../lib/demo.js'
@@ -308,7 +308,7 @@ export default function CoachIntake() {
     setBusy(true)
     try {
       const previous = recovering ? await coachStatus() : null
-      if (!hasPlanInFlight(previous)) await requestPlan(profile)
+      if (!hasPlanInFlight(previous)) markFirstPlan(await requestPlan(profile))
       if (v2 && !cameBack) {
         // The plan is on its way. The rest of the onboarding plays while the Coach builds it.
         update(s => { delete s.coach.intakeDraft; delete s.coach.intakeDeferred })

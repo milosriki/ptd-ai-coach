@@ -50,6 +50,7 @@ import { installViewportGuard } from './lib/viewport-guard.js'
 import { installChipDrag } from './lib/hchips.js'
 import { syncPushSubscription } from './lib/push.js'
 import { startNativePush } from './lib/native-push-client.js'
+import { useFirstPlanAutoApply } from './lib/coach-api.js'
 import { MOBILE, nativePlatform } from './lib/mobile.js'
 import { isOn } from './lib/modules.js'
 import { useTour } from './lib/tour.js'
@@ -285,6 +286,8 @@ function Shell() {
     if (MOBILE || !user || !ready) return
     syncPushSubscription().catch(() => {})
   }, [user?.id, ready])
+  // The onboarding's plan goes in by itself when it is ready, with Undo (lib/coach-api.js).
+  useFirstPlanAutoApply()
   // Native mobile (iOS APNs / Android FCM): register push token against Zone B and route
   // lock-screen notification taps directly into /coach (lib/native-push-client.js).
   useEffect(() => {
