@@ -104,4 +104,48 @@ describe('lib/native-push-client', () => {
     stop()
     expect(listeners.pushNotificationActionPerformed).toBeUndefined()
   })
+
+  it('relays the token through the app server when the phone holds no Zone B session (0 push_tokens in production)', async () => {
+    const fetchFn = vi.fn()
+    const relayFn = vi.fn(async () => ({ ok: true, linked: true }))
+    const r = await registerNativePushToken('apns_relay_token_123', { platform: 'ios', fetchFn, relayFn })
+    expect(r).toEqual({ ok: true, via: 'relay', linked: true })
+    expect(fetchFn).not.toHaveBeenCalled()
+    expect(relayFn).toHaveBeenCalledWith('POST', { token: 'apns_relay_token_123', platform: 'ios' })
+    // Remote missed-workout reminders still wait for a direct Zone B receipt.
+    expect(setRemoteMissedWorkout).toHaveBeenLastCalledWith(false)
+  })
+
+  it('an unlinked or failed relay is not counted as registered, and is logged without the token', async () => {
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {})
+    expect(await registerNativePushToken('apns_relay_token_123', { platform: 'ios', relayFn: async () => ({ ok: false, linked: false }) }))
+      .toEqual({ ok: false, via: 'relay', linked: false })
+    const err = Object.assign(new Error('nope'), { status: 503 })
+    expect(await registerNativePushToken('apns_relay_token_123', { platform: 'ios', relayFn: async () => { throw err } }))
+      .toEqual({ ok: false, via: 'relay', status: 503 })
+    const lines = info.mock.calls.map(c => String(c[0]))
+    expect(lines.some(l => l.includes('relay_not_linked'))).toBe(true)
+    expect(lines.some(l => l.includes('relay_failed'))).toBe(true)
+    expect(lines.join(' ')).not.toContain('apns_relay_token_123')
+    info.mockRestore()
+  })
+
+  it('a relayed token is removed through the relay at sign-out, so a shared phone stops getting the last member\'s pushes', async () => {
+    const relayFn = vi.fn(async (method) => method === 'POST' ? { ok: true, linked: true } : { ok: true })
+    await registerNativePushToken('apns_relay_token_123', { platform: 'ios', relayFn })
+    const fetchFn = vi.fn()
+    expect(await deregisterNativePushToken({ fetchFn, relayFn })).toEqual({ ok: true, hadToken: true })
+    expect(relayFn).toHaveBeenLastCalledWith('DELETE', { token: 'apns_relay_token_123' })
+    expect(fetchFn).not.toHaveBeenCalled()
+    expect(readStoredPushToken()).toBe('')
+  })
+
+  it('a token registered directly is removed directly, without the relay', async () => {
+    await saveBrainSession({ userId: 'u1', email: 'm@example.com', sessionToken: 'sess_tok_1', brainUrl: 'https://my.ptdcoach.ai' })
+    const fetchFn = vi.fn(async () => ({ ok: true, status: 200 }))
+    const relayFn = vi.fn()
+    await registerNativePushToken('apns_direct_token_1', { platform: 'ios', fetchFn, relayFn })
+    expect(await deregisterNativePushToken({ fetchFn, relayFn })).toEqual({ ok: true, hadToken: true })
+    expect(relayFn).not.toHaveBeenCalled()
+  })
 })

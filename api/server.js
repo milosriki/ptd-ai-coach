@@ -2461,6 +2461,8 @@ const NUTRITION = nutritionSourceFrom(process.env);
 // The member's food log (GET /api/me/nutrition/day and its neighbours). A day is the member's own
 // calendar date: today, tomorrow at the latest (a timezone ahead of the server), two weeks back.
 const MEAL_ID = /^[A-Za-z0-9_-]{1,64}$/;
+// APNs tokens are 64 hex characters; FCM tokens are longer and use [A-Za-z0-9_:-]. Zone B takes 16 to 512.
+const PUSH_TOKEN_RE = /^[A-Za-z0-9_:.-]{16,512}$/;
 function memberFoodDate(date) {
   if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
   const at = Date.parse(date + 'T12:00:00Z');
@@ -2826,6 +2828,35 @@ const routes = {
       return json(res, 403, { error: 'Allow AI photo reading first.', code: 'photo-consent' }, { 'Cache-Control': 'private, no-store' });
     }
     memberFoodAnswer(res, await NUTRITION.logMeal(user.id, meal.body));
+  },
+
+  // The phone's push token for a member whose phone holds no Zone B session (PTD members' app,
+  // lib/native-push-client.js). The member is the session's, never the body's; Zone B stores the
+  // token against the Zone B user linked to this profile. One JSON line per call, no token in it.
+  'POST /api/me/push-token': async (req, res) => {
+    const user = readSession(req);
+    if (!user) return json(res, 401, { error: 'not signed in' });
+    const b = await readBody(req);
+    const token = typeof b?.token === 'string' ? b.token.trim() : '';
+    const platform = b?.platform === 'android' ? 'android' : b?.platform === 'ios' ? 'ios' : '';
+    if (!PUSH_TOKEN_RE.test(token) || !platform) return json(res, 400, { error: 'invalid push token', code: 'invalid' });
+    const r = await NUTRITION.registerPush(user.id, { token, platform });
+    console.info(JSON.stringify({ evt: 'push_token_relay', method: 'POST', platform, status: r?.status ?? 0, linked: !!r?.linked }));
+    if (!r) return json(res, 503, { error: 'push relay unavailable', code: 'unavailable' });
+    if (r.status !== 200) return json(res, 502, { error: 'push relay refused', code: 'refused', status: r.status });
+    json(res, 200, { ok: r.linked, linked: r.linked }, { 'Cache-Control': 'private, no-store' });
+  },
+
+  'DELETE /api/me/push-token': async (req, res) => {
+    const user = readSession(req);
+    if (!user) return json(res, 401, { error: 'not signed in' });
+    const b = await readBody(req);
+    const token = typeof b?.token === 'string' ? b.token.trim() : '';
+    if (!PUSH_TOKEN_RE.test(token)) return json(res, 400, { error: 'invalid push token', code: 'invalid' });
+    const r = await NUTRITION.deregisterPush(user.id, token);
+    console.info(JSON.stringify({ evt: 'push_token_relay', method: 'DELETE', status: r?.status ?? 0, ok: !!r?.ok }));
+    if (!r) return json(res, 503, { error: 'push relay unavailable', code: 'unavailable' });
+    json(res, 200, { ok: r.ok }, { 'Cache-Control': 'private, no-store' });
   },
 
   'DELETE /api/me/nutrition/log': async (req, res) => {

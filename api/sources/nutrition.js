@@ -38,6 +38,9 @@ export const nullSource = Object.freeze({
   restoreMeal: async () => null,
   setTargets: async () => null,
   lookupBarcode: async () => null,
+  // The member's phone push token, relayed for a phone that holds no Zone B session of its own.
+  registerPush: async () => null,
+  deregisterPush: async () => null,
 });
 
 const DAY = 86400000;
@@ -342,6 +345,18 @@ export function openNutritionSource({ url, tokenFor = () => null, fetchImpl = gl
     async lookupBarcode(memberId, code) {
       const r = await call(memberId, 'GET', '/api/v1/integration/nutrition/barcode?code=' + encodeURIComponent(code));
       return r && { status: r.status, body: cleanBarcodeAnswer(r.body) };
+    },
+    // The phone's APNs/FCM token, for a phone without a Zone B session of its own (it signed in
+    // before Zone B sessions were kept on the device, or the session expired). Zone B owns
+    // push_tokens; it maps this member through opengym_links. { status, linked } or null.
+    async registerPush(memberId, { token, platform }) {
+      const r = await call(memberId, 'POST', '/api/v1/integration/push/register', { token, platform }, 10000);
+      return r && { status: r.status, linked: r.body?.linked === true && r.body?.ok === true };
+    },
+    // Sign-out and account switch on such a phone: the token must stop reaching this member.
+    async deregisterPush(memberId, token) {
+      const r = await call(memberId, 'DELETE', '/api/v1/integration/push/register', { token }, 6000);
+      return r && { status: r.status, ok: r.status === 200 && r.body?.ok === true };
     }
   };
 

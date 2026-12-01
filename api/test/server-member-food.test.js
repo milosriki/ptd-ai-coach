@@ -41,6 +41,11 @@ async function service(t) {
       const send = (status, obj) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(obj)); };
       if (req.headers.authorization !== 'Bearer ' + KEY) return send(401, { error: 'Unauthorized' });
       if (next.status) { const n = next; next = { status: null, body: null }; return send(n.status, n.body); }
+      if (url.pathname === '/api/v1/integration/push/register') {
+        if (member === 'u_new') return send(200, { ok: false, linked: false });
+        if (req.method === 'POST') return send(200, { ok: true, linked: true });
+        if (req.method === 'DELETE') return send(200, { ok: true, removed: 1 });
+      }
       const meals = logs.get(member) || [];
       if (req.method === 'GET' && url.pathname === '/api/v1/integration/nutrition/day') {
         if (member === 'u_new') return send(200, { contract: 'ptd.nutrition.day.v1', linked: false });
@@ -407,4 +412,50 @@ test('the source: a barcode is asked for the member, and nothing without a link'
   assert.equal(await down.lookupBarcode('u1', '12345678'), null);
   assert.equal(calls[0][0], 'http://nutrition.test/api/v1/integration/nutrition/barcode?code=12345678');
   assert.equal(calls[0][1].headers['X-Member-Id'], 'u1');
+});
+
+/* The push token relay (POST|DELETE /api/me/push-token): for a member's phone that holds no Zone B
+   session. The member is the session's, the token is checked, Zone B's answer keeps its meaning,
+   and the server's log line never carries the token. */
+const PUSH_TOKEN = 'a1b2c3d4'.repeat(8);
+
+test('push token relay: a session is needed, a bad token never leaves, without a service it is 503', async t => {
+  const h = await start(t);
+  assert.equal((await h.call(null, 'POST', '/api/me/push-token', { token: PUSH_TOKEN, platform: 'ios' })).status, 401);
+  assert.equal((await h.call(null, 'DELETE', '/api/me/push-token', { token: PUSH_TOKEN })).status, 401);
+  for (const body of [{ token: 'short', platform: 'ios' }, { token: PUSH_TOKEN, platform: 'web' }, { token: PUSH_TOKEN + ' <x>', platform: 'ios' }, {}]) {
+    assert.equal((await h.call('u_ana', 'POST', '/api/me/push-token', body)).status, 400, JSON.stringify(body));
+  }
+  assert.equal((await h.call('u_ana', 'POST', '/api/me/push-token', { token: PUSH_TOKEN, platform: 'ios' })).status, 503);
+});
+
+test('push token relay: forwarded for the session member only, linked and unlinked answered, no token in the log', async t => {
+  const svc = await service(t);
+  const h = await start(t, linked(svc));
+  const r = await h.call('u_ana', 'POST', '/api/me/push-token', { token: PUSH_TOKEN, platform: 'ios', member: 'u_ben' });
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body, { ok: true, linked: true });
+  assert.equal(r.headers.get('cache-control'), 'private, no-store');
+  const sent = svc.seen.filter(x => x.path === '/api/v1/integration/push/register');
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].member, 'u_ana');
+  assert.equal(sent[0].auth, 'Bearer ' + KEY);
+  assert.deepEqual(sent[0].body, { token: PUSH_TOKEN, platform: 'ios' });
+  // Not linked over there: a 200 that says so, never ok, so the phone keeps trying.
+  assert.deepEqual((await h.call('u_new', 'POST', '/api/me/push-token', { token: PUSH_TOKEN, platform: 'android' })).body, { ok: false, linked: false });
+  const del = await h.call('u_ana', 'DELETE', '/api/me/push-token', { token: PUSH_TOKEN });
+  assert.equal(del.status, 200);
+  assert.deepEqual(del.body, { ok: true });
+  assert.equal(svc.seen.filter(x => x.path === '/api/v1/integration/push/register' && x.method === 'DELETE')[0].member, 'u_ana');
+  assert.match(h.log, /"evt":"push_token_relay"/);
+  assert.ok(!h.log.includes(PUSH_TOKEN), 'the token is never logged');
+});
+
+test('push token relay: a refusal over there is a 502, not a silent success', async t => {
+  const svc = await service(t);
+  const h = await start(t, linked(svc));
+  svc.answerNext(401, { error: 'Unauthorized' });
+  const r = await h.call('u_ana', 'POST', '/api/me/push-token', { token: PUSH_TOKEN, platform: 'ios' });
+  assert.equal(r.status, 502);
+  assert.equal(r.body.code, 'refused');
 });
