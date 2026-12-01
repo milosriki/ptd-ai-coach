@@ -378,7 +378,7 @@ export default function CoachIntake() {
         <p className="ob-p">{t('Your goals, your time, your equipment. Let’s work out what fits your life.')}</p>
       </div>}
       {key === 'welcome' && v2 && <Welcome name={m.name} />}
-      {key === 'coach' && <CoachCarousel value={m.coach} onChange={id => saveM({ coach: id })} />}
+      {key === 'coach' && <CoachCarousel value={m.coach} onChange={id => saveM({ coach: id })} gender={m.coachGender} onGender={g => saveM({ coachGender: g })} />}
       {key === 'consent' && <Consent onAgree={agree} onDecline={leave} />}
 
       {key === 'name' && <>

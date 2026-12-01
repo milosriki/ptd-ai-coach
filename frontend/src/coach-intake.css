@@ -198,6 +198,14 @@
 :root:not([data-theme="light"]) .ob2-quote { background: rgba(255, 255, 255, .07); }
 .ob2-quote::before { content: '\201C'; }
 .ob2-quote::after { content: '\201D'; }
+/* "Who do you want to train with?": three equal options above the coach card, 44 pt tall. */
+.ob2-gender { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 4px 0 14px; }
+.ob2-gender-opt {
+  min-height: 44px; padding: 8px 6px; border-radius: 99px; border: 1.5px solid transparent;
+  background: var(--surface-2); color: var(--label); font-size: var(--fs-subhead); font-weight: 600;
+}
+.ob2-gender-opt:active { transform: scale(var(--press-scale)); }
+.ob2-gender-opt.on { background: var(--acc-soft); color: var(--acc-ink); border-color: var(--acc); }
 .ob2-coach-row { display: flex; justify-content: center; gap: 8px; margin-top: 18px; }
 .ob2-face {
   display: grid; justify-items: center; align-content: start; gap: 6px; min-width: 64px; min-height: 44px; padding: 4px;

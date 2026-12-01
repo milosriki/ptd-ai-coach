@@ -358,7 +358,7 @@ export function foodContext(S = {}) {
 // What the screens hold (left) and where it is saved in the profile (right). All of it is the
 // member's own settings; none of it is part of the intake profile the Coach is sent.
 export const V2_KEYS = {
-  coach: 'ptdCoach', name: 'ptdName', sex: 'ptdSex', age: 'ptdAge', heightCm: 'ptdHeightCm', weightKg: 'ptdWeightKg',
+  coach: 'ptdCoach', coachGender: 'ptdCoachGender', name: 'ptdName', sex: 'ptdSex', age: 'ptdAge', heightCm: 'ptdHeightCm', weightKg: 'ptdWeightKg',
   tier: 'ptdTier', focus: 'ptdFocus', equip: 'ptdEquip', obstacles: 'ptdObstacles', rollover: 'ptdRollover',
   burnBack: 'ptdBurnBack', targets: 'ptdTargets', commitAt: 'ptdCommitAt',
   diet: 'ptdDiet', allergies: 'ptdAllergies', likes: 'ptdLikedFoods', reminderMode: 'ptdReminderMode', mealTimes: 'ptdMealTimes',

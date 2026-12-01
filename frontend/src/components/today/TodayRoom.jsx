@@ -9,7 +9,7 @@ import { FIXED_MEAL, mealPick } from '../../lib/ptd-meal-pick.js'
 import { foodDaysToRemember, habitDays, habitWalk } from '../../lib/ptd-habit.js'
 import { Button, Slider } from '../ui.jsx'
 import Icon from '../Icon.jsx'
-import CoachOrb from '../CoachOrb.jsx'
+import CoachFace from '../CoachFace.jsx'
 import Ring from './Ring.jsx'
 import CoachBrief from './CoachBrief.jsx'
 import { restoredDaysOf } from '../../lib/ptd-restore.js'
@@ -221,7 +221,7 @@ export default function TodayRoom({ fuel, tally, session, restDay, done, onStart
 
       <section className="ptd-card today-coach-card">
         <div className="today-coach-row">
-          <CoachOrb colors={coach.orb} size={64} />
+          <CoachFace coach={coach} size={64} />
           <div className="today-brief">
             <div className="today-eye-s" style={{ color: coach.ink }}>{t('{0} · LIVE BRIEF', coach.name.toUpperCase())}<i className="today-live" aria-hidden="true" /></div>
             <CoachBrief fallback={[t(food[0], ...food.slice(1)), t(train[0], ...train.slice(1))]} />

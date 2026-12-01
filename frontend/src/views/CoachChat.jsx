@@ -44,6 +44,7 @@ import { BrandMark } from '../components/BrandLogo.jsx'
 import { useCoachGate } from '../lib/use-coach-gate.js'
 import { ptdMember } from '../lib/ptd-member.js'
 import { coachOf } from '../lib/ptd-coaches.js'
+import CoachFace from '../components/CoachFace.jsx'
 import { confirmSheet } from '../sheets.jsx'
 import { EXIDX, isCustomEx } from '../lib/exercises.js'
 // The Coach names exercises in English, title-cased by its CSS: your own keep the casing you typed.
@@ -492,7 +493,7 @@ export default function CoachChat() {
   return <div className="narrow chat">
     <div className="chat-hdr">
       <button className="iconbtn" data-back="/plan" onClick={() => nav('/plan')} aria-label={t('Back')}><Icon name="chevronLeft" /></button>
-      <div className="chat-av"><BrandMark height={24} /></div>
+      <div className="chat-av">{ptdMember(config, user) ? <CoachFace coach={coachOf(S.ptdCoach)} size={38} /> : <BrandMark height={24} />}</div>
       <div className="grow">
         {/* A member talks to the coach persona they picked (lib/ptd-coaches.js, S.ptdCoach), so the
             header carries that name; everyone else keeps the product's. */}

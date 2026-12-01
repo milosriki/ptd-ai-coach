@@ -37,6 +37,14 @@ const mount = (props = {}) => act(() => root.render(<MemoryRouter initialEntries
 const rings = () => [...host.querySelectorAll('.today-ring-col')].map(el => el.textContent)
 
 describe('TodayRoom', () => {
+  it('the brief card shows the chosen coach\'s face, not an orb', () => {
+    mocks.S = { workouts: [], ptdCoach: 'marcus' }
+    mount()
+    const face = host.querySelector('.today-coach-card img.coach-face')
+    expect(face?.getAttribute('src')).toMatch(/coach_marcus\.jpg$/)
+    expect(host.querySelector('.today-coach-card .ptd-orb')).toBeNull()
+  })
+
   it('greets by first name and shows a new member 0 days with 2 shields', () => {
     mount()
     expect(host.querySelector('h1').textContent).toMatch(/^Good (morning|afternoon|evening), Milos$/)

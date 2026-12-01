@@ -512,3 +512,6 @@ body:has(.composer) #toast{top:calc(var(--sat) + var(--conn) + 64px);bottom:auto
 /* v2 daylight: the member's own bubble and the send button are warm plum ink on the room canvas. */
 :root[data-theme="light"][data-accent="brand"] .msg.user .bub{background:#1E1A24;box-shadow:0 2px 10px rgba(30,26,36,.18)}
 :root[data-theme="light"][data-accent="brand"] .send{background:#1E1A24}
+
+/* The coach as a person (components/CoachFace.jsx): a round portrait wherever the coach speaks. */
+.coach-face{border-radius:50%;object-fit:cover;flex:none;display:block;background:var(--surface-2)}
