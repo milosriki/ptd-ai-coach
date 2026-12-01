@@ -385,6 +385,48 @@ consent screen), stored as `S.coach.share`:
 Reviews and chat questions read them; a new plan and a debrief do not. Consent version 3 asks
 everyone once more, because these are new.
 
+### The members' build (`VITE_PTD_COACH=1`)
+
+The members' app keeps a few answers beside the plan, and the Coach reads them as a `member`
+block (`memberOf` in `api/coach/core/payload.js`). Every value is one of a fixed set of ids or a
+small number; free text never travels in it, and `api/test/payload-member.test.js` pins the id
+lists. It is absent on every other profile.
+
+| Field | What it is |
+| --- | --- |
+| `coachTone` | the coach voice they picked (`alex`, `maya`, `marcus`, `elena`) |
+| `sessionMinutes`, `kit` | session length (20, 30, 45, 60) and kit (gym, dumbbells, bodyweight) |
+| `focus`, `obstacles` | muscles to focus on; what trips them up (schedule, eating out, travel, tracking) |
+| `diet`, `allergies`, `likedFoods` | how they eat, from the onboarding's food questions |
+| `today` | today's own adaptation (minutes, kit, sore muscles), for that day only |
+| `lastSessionFelt` | how the newest rated workout felt (easy, right, hard, max) |
+| `readiness` | recover, steady or primed; only with the Health switch on |
+
+**The Today brief.** Two short sentences at the top of the Today room, written by the Coach
+once per member per local day (`POST /api/coach/brief`, `api/coach/core/brief.js`,
+`api/coach/prompts/brief.md`). Only an instance with `PTD_COACH_MODE` on writes one; anywhere
+else the route answers with no lines. It reads today's planned routines, the `member`
+block, logged food against targets and the days since the last session; after five or more
+quiet days it welcomes the member back first. It is not a job: never queued, never in the chat
+history, never counted against the member's questions. One model call a day at most, with no
+repair round; a missed or refused answer leaves the app's own fixed sentences
+(`briefFor` in `frontend/src/lib/ptd-today.js`).
+
+**Hands-free talk.** A *Talk to your coach* chip in the Coach chat opens a spoken conversation
+through the phone's own speech recognition and text-to-speech (`frontend/src/lib/coach-voice.js`):
+1.5 s of silence after the member's last words sends the turn, the answer is read aloud and the
+next turn opens; *End talk*, or 8 s with nothing said, ends it. It is the same Coach and the same
+proposals as typed chat: a proposal is summarised aloud and waits on screen for a decision.
+Nothing is read aloud outside a talk.
+
+**Reminders the server sends members.** Fixed rules, not model calls:
+
+- a comeback note, one push after 3 full quiet days (no workout and no logged meal), sent
+  between 10:00 and 18:00 on the member's clock, once per quiet spell (`api/comeback.js`);
+- meal reminders at the times the member chose in onboarding, per meal or once a day, never at
+  a time the app filled in, plus one evening "streak save" on a day with nothing logged
+  (`api/meal-reminder.js`).
+
 ### What the Coach can do from the chat
 
 A chat answer may carry **actions** (`api/coach/core/ask-actions.js`). Nothing is written until
