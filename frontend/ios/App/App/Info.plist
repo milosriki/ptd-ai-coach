@@ -99,8 +99,6 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
-	<key>NSLocalNetworkUsageDescription</key>
-	<string>Used to reach your own PTD AI Coach server or AI model on your home network, when you connect one.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Used to scan your gym membership QR code, to take progress photos and photos or videos of exercises you add yourself, and to film a set so you can check your form.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>

@@ -153,7 +153,10 @@ export default function IntegrationsPage({ android = false, ios = false }) {
     const { action, status } = card.state
     switch (card.id) {
       case 'apple-health': case 'health-connect':
-        if (status === 'device') return infoSheet(card, t('This one lives in the openGym phone app: Apple Health on iPhone, Health Connect on Android.'))
+        // In the phone app, only this phone's store is named (App Store review: no Health Connect on iPhone).
+        if (status === 'device') return infoSheet(card, platform === 'ios' ? t('This one lives in the openGym phone app on iPhone, through Apple Health.')
+          : platform === 'android' ? t('This one lives in the openGym phone app on Android, through Health Connect.')
+          : t('This one lives in the openGym phone app: Apple Health on iPhone, Health Connect on Android.'))
         return nav('/settings/' + card.id)
       case 'hevy': return importFromHevy()
       case 'files': return fileRef.current?.click()
@@ -205,7 +208,9 @@ export default function IntegrationsPage({ android = false, ios = false }) {
       </Section>
       {cat.id === 'health' && <WorksWith platform={platform} nav={nav} />}
       {/* openRunning has no app yet (docs/dev/SISTER_APPS.md): said once, no fake Connect button. */}
-      {cat.id === 'sister' && <p className="sect-f intg-intro">{t('openRunning is on its way. Until it lands, runs and matches come in from Apple Health or Health Connect.')}</p>}
+      {cat.id === 'sister' && <p className="sect-f intg-intro">{healthStore(platform)
+        ? t('openRunning is on its way. Until it lands, runs and matches come in from {0}.', healthStore(platform))
+        : t('openRunning is on its way. Until it lands, runs and matches come in from Apple Health or Health Connect.')}</p>}
     </div>)}
     {tokens && <Section footer={t('For AI assistants over MCP, planners and scripts. Each sees only what you tick.')}>
       <Row icon="key" iconTint="var(--purple)" title={t('API tokens')} accessory="chevron" onClick={() => nav('/settings/api-tokens')} />
@@ -238,8 +243,11 @@ async function offAll(removeWritten, toast) {
 
 /* ---------------- "works with" ---------------- */
 
+// This phone's health store by name: Apple Health on iOS, Health Connect on Android, none on the web.
+const healthStore = platform => platform === 'ios' ? 'Apple Health' : platform === 'android' ? 'Health Connect' : null
+
 function WorksWith({ platform, nav }) {
-  const store = platform === 'ios' ? 'Apple Health' : platform === 'android' ? 'Health Connect' : null
+  const store = healthStore(platform)
   return <Section title={t('Works with')} footer={store
     ? t('No extra connection needed: they write to {0}, and openGym reads from there.', store)
     : t('No extra connection needed: they write to Apple Health or Health Connect, and the openGym phone app reads from there.')}>
@@ -265,7 +273,9 @@ function worksWithSheet(w, platform, nav) {
     {/* Three facts, not three settings: plain rows, no tinted tile on each (Integrations pass, I6). */}
     <Section className="intg-facts">
       <Row title={t('How it gets here')}
-        subtitle={t('{0} saves to Apple Health on iPhone or Health Connect on Android. openGym reads from there.', w.name)} />
+        subtitle={platform === 'ios' ? t('{0} saves to Apple Health. openGym reads from there.', w.name)
+          : platform === 'android' ? t('{0} saves to Health Connect. openGym reads from there.', w.name)
+          : t('{0} saves to Apple Health on iPhone or Health Connect on Android. openGym reads from there.', w.name)} />
       <Row title={t('What openGym reads')} subtitle={t(READS[w.reads])} />
       <Row title={t('What it does not do')} subtitle={t('Workouts logged in openGym go to the health store, not back into {0} itself.', w.name)} />
     </Section>

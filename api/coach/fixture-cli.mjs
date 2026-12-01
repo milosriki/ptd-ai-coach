@@ -135,6 +135,20 @@ if (kind === 'adapt') {
   out({ coach_contract: 1, summary: `For ${en.name || en.id}: ${changes.length} change(s).`, changes: changes.filter(c => (P.today.entries[c.entry]?.sets || []).some(s => !s.warmup && !s.done)) });
 }
 
+// brief: the Today brief, two short sentences built from the payload's own numbers so a test can
+// check what arrived (core/brief.js validates them like a real model's).
+if (kind === 'brief') {
+  const n = (P.plan?.today || []).reduce((k, r) => k + (r.ex || []).length, 0);
+  const day = (P.nutrition?.days || []).find(x => x.date === P.meta?.today);
+  out({
+    coach_contract: 1,
+    lines: [
+      n ? `{name}, ${n} exercises are on your plan today.` : '{name}, today is a rest day.',
+      day && day.protein != null ? `You are at ${day.protein} g of protein so far.` : 'A short walk keeps you moving.'
+    ]
+  });
+}
+
 // review
 const routine = (P.plan?.routines || [])[0];
 const first = routine?.ex?.[0];

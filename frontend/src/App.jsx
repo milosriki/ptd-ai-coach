@@ -10,6 +10,7 @@ import { useUI } from './store/useUI.js'
 import { bindUI } from './components/ui.jsx'
 import { setWeightDecimals } from './lib/format.js'
 import { accentValue, applyAccent } from './lib/accent.js'
+import { liveSession, roomOf, roomTheme, roomThemeColor } from './lib/rooms.js'
 import { seasonAccent } from './lib/seasonal.js'
 import { setLang, useLang, baseLang, t } from './lib/i18n.js'
 import { effectiveLang } from './lib/default-lang.js'
@@ -102,6 +103,8 @@ const CoachSetup = lazyView(() => import('./views/CoachSetup.jsx'))
 const Assistants = lazyView(() => import('./views/Assistants.jsx'))
 const StructuralBalance = lazyView(() => import('./views/StructuralBalance.jsx'))
 const Tools = lazyView(() => import('./views/Tools.jsx'))
+// Room 2 of the PTD v2 app (lib/rooms.js): the Food Studio, for members only.
+const FoodStudio = lazyView(() => import('./views/FoodStudio.jsx'))
 const Journal = lazyView(() => import('./views/Journal.jsx'))
 const ProgressPhotos = lazyView(() => import('./views/ProgressPhotos.jsx'))
 // The trainer dashboard (docs/TRAINERS.md): only for sessions that train someone or lead a gym.
@@ -141,12 +144,18 @@ const resolveTheme = theme => theme === 'light' || theme === 'dark'
   ? theme
   : (window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
 
-function applyPrefs(theme, accent) {
+// `room` is the PTD v2 atmosphere of the route (lib/rooms.js), only with the brand accent: it tints
+// the page and holds the theme at dark while a workout runs. Any other accent has no room.
+function applyPrefs(theme, accent, room, flavor) {
   const de = document.documentElement
-  de.dataset.theme = resolveTheme(theme)
+  const inRoom = accent === 'brand' ? room : undefined
+  de.dataset.theme = inRoom ? roomTheme(inRoom, resolveTheme(theme)) : resolveTheme(theme)
+  if (inRoom) de.dataset.room = inRoom; else delete de.dataset.room
+  // Today's daylight atmosphere, the member's pick (lib/ptd-today.js): only 'apricot' changes anything.
+  if (inRoom && flavor === 'apricot') de.dataset.flavor = 'apricot'; else delete de.dataset.flavor
   applyAccent(de, accent, de.dataset.theme)
   const meta = document.querySelector('meta[name="theme-color"]')
-  if (meta) meta.content = de.dataset.theme === 'light' ? '#f4f7fb' : '#0b1220'
+  if (meta) meta.content = roomThemeColor(inRoom, de.dataset.theme)
   if (MOBILE) { setSystemBarsLight(de.dataset.theme === 'light'); setSystemAccent(accent) }
 }
 
@@ -216,7 +225,8 @@ function Shell() {
   // seasonal theme's colours stand in for it while that theme shows, and only when chosen
   // (Settings → Look & Home → Seasonal themes); the saved accent itself is never touched.
   const accent = seasonAccent(S) || accentValue(S)
-  useEffect(() => { applyPrefs(S.theme, accent) }, [S.theme, accent])
+  const room = roomOf(loc.pathname, { live: liveSession(S.active) })
+  useEffect(() => { applyPrefs(S.theme, accent, room, S.ptdFlavor) }, [S.theme, accent, room, S.ptdFlavor])
   // Settings → Icons: openGym's own or the emoji (components/Glyph.jsx, index.css .glyph).
   useEffect(() => { document.documentElement.dataset.icons = S.icons === 'emoji' ? 'emoji' : 'opengym' }, [S.icons])
   // Settings → Icons → your own streak flame and freeze: the tints around them come from their
@@ -241,10 +251,10 @@ function Shell() {
   useEffect(() => {
     if (S.theme !== 'system' || !window.matchMedia) return
     const mql = window.matchMedia('(prefers-color-scheme: dark)')
-    const onChange = () => applyPrefs(S.theme, accent)
+    const onChange = () => applyPrefs(S.theme, accent, room, S.ptdFlavor)
     mql.addEventListener('change', onChange)
     return () => mql.removeEventListener('change', onChange)
-  }, [S.theme, accent])
+  }, [S.theme, accent, room, S.ptdFlavor])
   // A profile that never picked a language follows the instance default or the browser (#303) —
   // worked out here, on this device, and never written into the synced state (lib/default-lang.js).
   const config = useStore(s => s.config)
@@ -438,6 +448,7 @@ function Shell() {
       {isOn(S, 'community') && <Route path="/community" element={<Community />} />}
       <Route path="/structural-balance" element={<StructuralBalance />} />
       <Route path="/tools" element={<Tools />} />
+      {member && <Route path="/food" element={<FoodStudio />} />}
       <Route path="/journal" element={<Journal />} />
       {isOn(S, 'body') && <Route path="/progress-photos" element={<ProgressPhotos />} />}
       {isOn(S, 'body') && <Route path="/measurements" element={<Measurements />} />}

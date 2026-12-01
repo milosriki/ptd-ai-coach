@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { unlink as unlinkNutrition } from '../lib/sister-nutrition.js'
 import { api, setRemoteAuth } from '../lib/api.js'
 import { localTZ } from '../lib/format.js'
+import { zoneToStamp } from '../lib/reminder-zone.js'
 import { t } from '../lib/i18n.js'
 import { registerCustom, healCustomEx } from '../lib/exercises.js'
 import { syncGymInventory } from '../lib/gym-inventory.js'
@@ -2351,12 +2352,11 @@ export const useStore = create((set, get) => {
           return
         }
         // Re-stamp the reminder's timezone on every load — keeps it correct if you're travelling,
-        // without needing to revisit Settings.
+        // without needing to revisit Settings. Meal reminders count as much as the workout
+        // reminder (lib/reminder-zone.js).
         const restampTz = () => {
-          const tz = localTZ()
-          if (get().S.reminder?.on && get().S.reminder.tz !== tz) {
-            get().update(s => { s.reminder = { ...s.reminder, tz } })
-          }
+          const tz = zoneToStamp(get().S, localTZ())
+          if (tz) get().update(s => { s.reminder = { ...(s.reminder || DEF.reminder), tz } })
         }
         // Closed with the sign-in's question still open: asked again once the app is up (see the
         // phone's boot above); the adoption applies the stash, the timezone follows its copy.

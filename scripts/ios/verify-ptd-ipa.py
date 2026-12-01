@@ -17,6 +17,8 @@ BUNDLES = {
     "Watch/OpenGymWatch.app": APP + ".watchkitapp",
     "Watch/OpenGymWatch.app/PlugIns/OpenGymWatchWidgets.appex": APP + ".watchkitapp.widgets",
 }
+# The bundles whose code uses required-reason APIs (the asset pack downloader uses none).
+PRIVACY_MANIFESTS = {APP, APP + ".widgets", APP + ".watchkitapp", APP + ".watchkitapp.widgets"}
 
 
 def require(condition, message):
@@ -49,6 +51,10 @@ def main():
             require(info.get("CFBundleShortVersionString") == version, f"Marketing version mismatch: {name}")
             if bundle_id == APP + ".watchkitapp":
                 require(info.get("WKCompanionAppBundleIdentifier") == APP, "Incorrect watch companion identity")
+            if bundle_id in PRIVACY_MANIFESTS:
+                manifest = path / "PrivacyInfo.xcprivacy"
+                require(manifest.is_file(), f"Missing privacy manifest: {name}")
+                require(plistlib.loads(manifest.read_bytes()).get("NSPrivacyTracking") is False, f"Unreadable privacy manifest: {name}")
             subprocess.run(["codesign", "--verify", "--strict", str(path)], check=True)
             signed = subprocess.check_output(["codesign", "-d", "--entitlements", "-", "--der", str(path)], stderr=subprocess.DEVNULL)
             ent = plistlib.loads(subprocess.check_output(["derq", "query", "-x"], input=signed))

@@ -141,3 +141,16 @@ describe('the chat on a server with a Coach', () => {
     expect(mocks.refreshConfig).not.toHaveBeenCalled()
   })
 })
+
+describe('the chat while the config is still on its way', () => {
+  // A slow phone network: the store is ready but /api/config has not answered, so the gate is
+  // not settled. The screen says it is loading instead of staying blank.
+  it('shows a loading line, not a blank screen', async () => {
+    mocks.config = { allow_guest: true }           // no `coach` key yet
+    mocks.refreshConfig.mockImplementation(() => new Promise(() => {}))
+    await mount()
+    const status = document.querySelector('[role="status"]')
+    expect(status?.textContent).toBe('Loading…')
+    expect(status?.getAttribute('aria-busy')).toBe('true')
+  })
+})

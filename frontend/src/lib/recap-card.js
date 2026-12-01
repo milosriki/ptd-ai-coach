@@ -8,7 +8,7 @@ import { isoRun } from './bidi.js'
 
 /**
  * The words the card shows, already translated by the caller: { title, dates, tiles: [{ label,
- * value }] (four), top } so this file stays free of i18n and is drawn the same for every language.
+ * value }] (four), top, food? } so this file stays free of i18n and is drawn the same for every language.
  */
 export function drawRecapCard(ctx, words, { width, height, colors, family = CARD_FONT, rtl = false }) {
   // Every line an isolated run in Arabic and Persian (lib/bidi.js): "8,055 kg" stays in order.
@@ -58,6 +58,14 @@ export function drawRecapCard(ctx, words, { width, height, colors, family = CARD
     ctx.fillStyle = colors.label2
     font(words.top, 600, story ? 44 : 36, width - pad * 2)
     ctx.fillText(run(words.top), x0, y)
+    y += story ? 66 : 54
+  }
+  // A member's food week, one line (lib/recap.js foodLineOf); none for everyone else, and the
+  // picture is then the one it always was.
+  if (words.food) {
+    ctx.fillStyle = colors.label2
+    font(words.food, 600, story ? 44 : 36, width - pad * 2)
+    ctx.fillText(run(words.food), x0, y)
   }
   drawBrand(ctx, { x: pad, y: height - (story ? 140 : 80), width: width - pad * 2, colors, family })
 }

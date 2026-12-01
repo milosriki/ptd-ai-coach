@@ -134,6 +134,45 @@ describe('the cards', () => {
     expect(mocks.menu.items.map(i => i.label)).toEqual(['Stop, keep what it wrote', 'Stop and remove what it wrote'])
   })
 
+  // App Store review: the iPhone app named Health Connect (an Android store) in its text.
+  it('on iPhone, nothing on the page or in its sheets names Health Connect', async () => {
+    mocks.MOBILE = true
+    mocks.health = { status: 'available', platform: 'ios', on: false }
+    await mount({ ios: true })
+    expect(host.textContent).not.toContain('Health Connect')
+    expect(host.textContent).toContain('Until it lands, runs and matches come in from Apple Health.')
+    act(() => host.querySelector('.intg-chip').click())
+    await showSheet()
+    expect(sheetHost.textContent).toContain('Garmin saves to Apple Health. openGym reads from there.')
+    expect(sheetHost.textContent).not.toContain('Health Connect')
+  })
+
+  it('on an iPhone or iPad without Apple Health, its sheet speaks of Apple Health alone', async () => {
+    mocks.MOBILE = true
+    mocks.health = { status: 'unsupported', platform: 'ios' }
+    await mount({ ios: true })
+    expect(pill('apple-health')).toBe('Not available on this device')
+    act(() => card('apple-health').querySelector('.intg-open').click())
+    await showSheet()
+    expect(sheetHost.textContent).toContain('This one lives in the openGym phone app on iPhone, through Apple Health.')
+    expect(sheetHost.textContent).not.toContain('Health Connect')
+  })
+
+  it('on Android, the sheets name Health Connect and never Apple Health', async () => {
+    mocks.MOBILE = true
+    mocks.health = { status: 'unsupported', platform: 'android' }
+    await mount({ android: true })
+    // (An Apple Health export file can still be imported on Android: that card names the file.)
+    expect(host.textContent).toContain('Until it lands, runs and matches come in from Health Connect.')
+    act(() => card('health-connect').querySelector('.intg-open').click())
+    await showSheet()
+    expect(sheetHost.textContent).toContain('This one lives in the openGym phone app on Android, through Health Connect.')
+    act(() => host.querySelector('.intg-chip').click())
+    await showSheet()
+    expect(sheetHost.textContent).toContain('Garmin saves to Health Connect. openGym reads from there.')
+    expect(sheetHost.textContent).not.toContain('Apple Health')
+  })
+
   it('signed in on a server without webhooks: no card, unless you run the place', async () => {
     mocks.user = { id: 'u1' }
     await mount()

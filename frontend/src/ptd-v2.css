@@ -1,0 +1,132 @@
+/* ============================================================================
+   PTD AI Coach v2 — pieces every room shares (the rooms themselves are in index.css)
+   ----------------------------------------------------------------------------
+   The coach orb, the spark burst's canvas, the v2 pills and the glass card. No colour-mix here:
+   every tint is spelled out, so there is nothing to fall back from.
+   ========================================================================== */
+
+/* --- the coach orb (components/CoachOrb.jsx) --- */
+.ptd-orb{
+  --orb-a:#8ce0ff;--orb-b:#2b9ad8;--orb-size:68px;
+  position:relative;display:inline-flex;align-items:center;justify-content:center;flex:none;
+  width:var(--orb-size);height:var(--orb-size);border-radius:50%;
+}
+button.ptd-orb{cursor:pointer;min-width:44px;min-height:44px}
+.ptd-orb .orb-halo{
+  position:absolute;inset:-22%;border-radius:50%;
+  background:radial-gradient(circle,var(--orb-a) 0%,var(--orb-b) 38%,transparent 70%);
+  opacity:.34;animation:ptd-orb-halo 2.4s ease-in-out infinite;
+}
+.ptd-orb .orb-ball{
+  position:relative;width:100%;height:100%;border-radius:50%;overflow:hidden;
+  background:radial-gradient(circle at 32% 26%,#ffffff 0%,var(--orb-a) 34%,var(--orb-b) 100%);
+  box-shadow:inset 0 -6px 14px rgba(30,26,36,.22),inset 0 2px 3px rgba(255,255,255,.7),0 10px 22px -10px var(--orb-b);
+  animation:ptd-orb-breathe 2.4s ease-in-out infinite;
+}
+.ptd-orb .orb-shine{
+  position:absolute;left:14%;top:9%;width:44%;height:30%;border-radius:50%;
+  background:linear-gradient(180deg,rgba(255,255,255,.85),rgba(255,255,255,0));transform:rotate(-24deg);
+}
+.ptd-orb .orb-face{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:16%}
+.ptd-orb .orb-face i{
+  display:block;width:9%;height:24%;border-radius:99px;background:#1e1a24;
+  animation:ptd-orb-blink 4.2s ease-in-out infinite;transform-origin:center;
+}
+.ptd-orb .orb-ripple{
+  position:absolute;inset:0;border-radius:50%;border:2px solid var(--orb-a);
+  animation:ptd-orb-ripple .55s ease-out both;pointer-events:none;
+}
+.ptd-orb.tap:active .orb-ball{transform:scale(.94)}
+@keyframes ptd-orb-breathe{0%,100%{transform:translateY(3.5px) scale(.94)}50%{transform:translateY(-3.5px) scale(1.08)}}
+@keyframes ptd-orb-halo{0%,100%{opacity:.26;transform:scale(.96)}50%{opacity:.42;transform:scale(1.06)}}
+@keyframes ptd-orb-blink{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.12)}}
+@keyframes ptd-orb-ripple{from{transform:scale(1);opacity:.8}to{transform:scale(1.7);opacity:0}}
+
+/* --- the spark burst (components/ParticleBurst.jsx): laid over its parent, never in the way --- */
+.ptd-burst{position:absolute;inset:-60px;width:calc(100% + 120px);height:calc(100% + 120px);pointer-events:none;z-index:3}
+.ptd-burst-host{position:relative}
+
+/* --- v2 pills: a small label with a meaning colour. The ink is the readable shade of the tint. --- */
+.ptd-pill{
+  display:inline-flex;align-items:center;gap:5px;min-height:28px;padding:4px 10px;border-radius:99px;
+  font-size:var(--fs-footnote);font-weight:600;letter-spacing:-.004em;white-space:nowrap;
+  background:var(--surface-2);color:var(--label);font-variant-numeric:tabular-nums;
+}
+.ptd-pill.flame{background:rgba(236,152,56,.16);color:var(--ptd-flame-ink)}
+.ptd-pill.ice{background:rgba(43,154,216,.14);color:var(--teal-ink,#0e7490)}
+.ptd-pill.mint{background:rgba(36,170,106,.14);color:var(--ptd-mint-ink)}
+.ptd-pill.rose{background:rgba(200,30,58,.10);color:#a61b34}
+.ptd-pill.violet{background:rgba(109,74,255,.12);color:var(--acc-ink)}
+.ptd-pill.gold{background:rgba(245,176,66,.18);color:var(--ptd-gold-ink)}
+:root:not([data-theme="light"]) .ptd-pill.ice{color:#8ce0ff}
+:root:not([data-theme="light"]) .ptd-pill.rose{background:rgba(242,163,163,.16);color:#f2a3a3}
+
+/* --- the v2 card: a white (or stepped) sheet with a 24px corner and a soft room-tinted edge --- */
+.ptd-card{
+  background:var(--surface);border-radius:24px;padding:16px;
+  border:1px solid var(--sep-op);box-shadow:0 10px 30px -22px rgba(30,26,36,.35);
+}
+
+/* --- the members' dock (components/RoomDock.jsx): four rooms in a glass pill, and the quick-log button --- */
+#tabbar.roomdock{
+  inset-inline-start:0;inset-inline-end:0;bottom:0;padding:0 12px calc(10px + var(--sab));
+  display:flex;align-items:flex-end;justify-content:center;gap:10px;
+  background:none;border:0;-webkit-backdrop-filter:none;backdrop-filter:none;pointer-events:none;
+  /* on a computer the old bar is a 520px card centred with a transform; the dock centres itself */
+  transform:none;width:auto;box-shadow:none;border-radius:0;
+}
+#tabbar.roomdock>*{pointer-events:auto}
+#tabbar.roomdock .roomdock-pill{
+  flex:1;max-width:460px;display:flex;align-items:stretch;gap:2px;padding:5px;border-radius:99px;
+  background:rgba(255,255,255,.78);border:1px solid rgba(255,255,255,.8);
+  -webkit-backdrop-filter:saturate(180%) blur(16px);backdrop-filter:saturate(180%) blur(16px);
+  box-shadow:0 14px 34px -16px rgba(30,26,36,.45),0 2px 6px -2px rgba(30,26,36,.12);
+}
+:root:not([data-theme="light"]) #tabbar.roomdock .roomdock-pill{
+  background:rgba(16,47,66,.82);border-color:rgba(140,224,255,.18);box-shadow:0 14px 34px -16px rgba(0,0,0,.7);
+}
+:root[data-room="ladder"] #tabbar.roomdock .roomdock-pill{background:rgba(22,25,35,.9);border-color:rgba(245,176,66,.2)}
+#tabbar.roomdock .roomdock-tab{
+  flex:1;min-height:52px;border-radius:99px;padding:5px 2px 4px;gap:2px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  color:var(--label-2);font-size:var(--fs-caption2);font-weight:600;
+  transition:background var(--med) var(--ease),color var(--fast);
+}
+#tabbar.roomdock .roomdock-tab .icn{font-size:1.4375rem;color:inherit}
+#tabbar.roomdock .roomdock-tab.on{color:var(--acc-ink);background:var(--acc-soft)}
+#tabbar.roomdock .roomdock-tab .tab-time{font-variant-numeric:tabular-nums;color:var(--orange-ink,#ff9f0a)}
+#tabbar.roomdock .roomdock-tab:active{transform:scale(var(--press-scale))}
+#tabbar.roomdock .roomdock-fabwrap{position:relative;flex:none}
+#tabbar.roomdock .roomdock-fab{
+  flex:none;width:60px;height:60px;border-radius:50%;padding:0;
+  display:flex;align-items:center;justify-content:center;
+  background:#1e1a24;color:#ffffff;box-shadow:0 14px 28px -12px rgba(30,26,36,.7),inset 0 1px 0 rgba(255,255,255,.14);
+  transition:transform var(--fast) var(--ease),background var(--med);
+}
+:root:not([data-theme="light"]) #tabbar.roomdock .roomdock-fab{background:linear-gradient(145deg,#6d4aff,#5233db 55%,#3b2299);box-shadow:0 14px 28px -12px rgba(82,51,219,.8),inset 0 1px 0 rgba(255,255,255,.24)}
+#tabbar.roomdock .roomdock-fab .icn{font-size:1.75rem;--icon-stroke:2.2;color:inherit;transition:transform 360ms cubic-bezier(.34,1.56,.64,1)}
+#tabbar.roomdock.open .roomdock-fab .icn{transform:rotate(45deg)}
+#tabbar.roomdock .roomdock-fab:active{transform:scale(var(--press-scale-sm))}
+#tabbar.roomdock .roomdock-scrim{position:fixed;inset:0;flex:none;background:rgba(30,26,36,.28);border-radius:0;animation:ptd-fade var(--med) ease both}
+#tabbar.roomdock .roomdock-menu{position:absolute;bottom:72px;inset-inline-end:0;display:flex;flex-direction:column;align-items:flex-end;gap:10px}
+#tabbar.roomdock .roomdock-item{
+  flex:none;flex-direction:row;align-items:center;gap:10px;min-height:48px;padding:4px 4px 4px 16px;border-radius:99px;
+  background:var(--surface-raised);color:var(--label);font-size:var(--fs-callout);font-weight:600;white-space:nowrap;
+  border:1px solid var(--sep-op);box-shadow:0 12px 26px -14px rgba(30,26,36,.55);
+  animation:ptd-fan 320ms cubic-bezier(.34,1.56,.64,1) both;animation-delay:calc(var(--i) * 38ms);
+}
+#tabbar.roomdock .roomdock-item-i{width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--acc-soft);color:var(--acc-ink)}
+#tabbar.roomdock .roomdock-item .icn{font-size:1.25rem;color:inherit}
+@keyframes ptd-fan{from{opacity:0;transform:translateY(18px) scale(.86)}to{opacity:1;transform:none}}
+@keyframes ptd-fade{from{opacity:0}to{opacity:1}}
+/* the page ends above the floating dock, not under it */
+body:not(.no-tabbar):has(#tabbar.roomdock) #app{padding-bottom:calc(104px + var(--sab))}
+@media (prefers-reduced-transparency: reduce){
+  #tabbar.roomdock .roomdock-pill{-webkit-backdrop-filter:none;backdrop-filter:none;background:var(--bg-el)}
+}
+
+@media (prefers-reduced-motion: reduce){
+  .ptd-orb .orb-halo,.ptd-orb .orb-ball,.ptd-orb .orb-face i,.ptd-orb .orb-ripple{animation:none}
+  #tabbar.roomdock .roomdock-item,#tabbar.roomdock .roomdock-scrim{animation:none}
+  #tabbar.roomdock .roomdock-fab .icn{transition:none}
+}

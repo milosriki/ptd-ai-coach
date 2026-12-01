@@ -136,9 +136,11 @@ describe('CSS for the own colour', () => {
     expect(v['--on-acc']).toBe(inkOn(v['--acc']))
   })
   it('the button text reads on the pressed shade too, not only at rest', () => {
-    // #eb0037 in dark mode: black reads on it at rest but only 2.9:1 on its pressed shade
+    // #eb0037: black reads on it at rest but only 2.9:1 on its pressed shade, so the ink is white.
+    // Asked of the rule itself: on the v2 evening surfaces the colour is first lifted to #ff003c,
+    // where black holds on both shades.
+    expect(inkOnBoth('#eb0037', mix('#eb0037', '#000000', 0.25))).toBe('#ffffff')
     const red = customAccentVars('#eb0037', 'dark')
-    expect(red['--on-acc']).toBe('#ffffff')
     expect(contrast(red['--acc-2'], red['--on-acc'])).toBeGreaterThanOrEqual(3)
     let restMin = 99
     for (let r = 0; r < 256; r += 15) for (let g = 0; g < 256; g += 15) for (let b = 0; b < 256; b += 15) {

@@ -25,14 +25,14 @@ describe('the two defaults', () => {
   it('a new profile gets the brand cobalt, everything that never picked keeps the old one', () => {
     expect(NEW_ACCENT).toBe('brand')
     expect(DEFAULT_ACCENT).toBe('lime')
-    expect(ACCENTS.brand).toBe('#1d42d8')
+    expect(ACCENTS.brand).toBe('#5233db')
     expect(ACCENTS.lime).toBe('#30d158')
     expect(DEF.accent).toBe('lime')
   })
-  it('the brand cobalt comes first in the picker, the old one stays as Classic green', () => {
+  it('the brand accent comes first in the picker, the old one stays as Classic green', () => {
     expect(Object.keys(ACCENTS)[0]).toBe('brand')
     expect(Object.keys(ACCENTS)[1]).toBe('lime')
-    expect(ACCENT_NAMES.brand).toBe('PTD Cobalt')
+    expect(ACCENT_NAMES.brand).toBe('PTD Twilight')
     expect(ACCENT_NAMES.lime).toBe('Classic green')
     expect(Object.keys(ACCENT_NAMES)).toEqual(Object.keys(ACCENTS))
     expect(Object.keys(ACCENT_INK)).toEqual(Object.keys(ACCENTS))
@@ -146,13 +146,13 @@ describe('another account on this device', () => {
 
 describe('the brand cobalt everywhere it is drawn', () => {
   it('carries crisp white, readable past the 7:1 AAA text bar', () => {
-    expect(accentPair('brand')).toEqual({ accent: '#1d42d8', ink: '#ffffff' })
-    expect(contrast('#1d42d8', '#ffffff')).toBeGreaterThan(7)
+    expect(accentPair('brand')).toEqual({ accent: '#5233db', ink: '#ffffff' })
+    expect(contrast('#5233db', '#ffffff')).toBeGreaterThan(7)
   })
   it('goes to the watches as it is, with its ink', () => {
-    expect(watchAccent({ accent: 'brand' })).toEqual({ accent: '#1d42d8', onAccent: '#ffffff' })
+    expect(watchAccent({ accent: 'brand' })).toEqual({ accent: '#5233db', onAccent: '#ffffff' })
     expect(watchAccent({ accent: 'lime' })).toEqual({ accent: '#30d158', onAccent: '#000000' })
-    expect(garminLook(watchAccent({ accent: 'brand' }))).toMatchObject({ accent: '#1d42d8', onAccent: '#ffffff' })
+    expect(garminLook(watchAccent({ accent: 'brand' }))).toMatchObject({ accent: '#5233db', onAccent: '#ffffff' })
   })
   it('the ink of every preset reads at 3:1 (button text, large) or better on its swatch', () => {
     for (const [k, c] of Object.entries(ACCENTS)) expect(contrast(c, ACCENT_INK[k]), k).toBeGreaterThanOrEqual(3)

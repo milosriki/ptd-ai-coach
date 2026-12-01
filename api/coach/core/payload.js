@@ -122,6 +122,75 @@ function cleanProfile(profile) {
   };
 }
 
+/* ---------- what a member told the app outside the training log ----------
+   The members' build keeps a handful of answers beside the plan: the tone of coach they picked,
+   the session length and kit they chose, what they want to focus on, what trips them up, how
+   they eat, today's shortened session, how the last session felt, and how ready they feel. The
+   Coach read none of it, so it could not use any of it.
+
+   Every value here is one of a fixed set of ids or a small number: the state document is the
+   client's, and free text from it never travels in this block. The id lists are copies of the
+   app's own (the api image is built without the frontend); api/test/payload-member.test.js
+   pins them, so a list that moves in the app fails a test here.
+
+   Consent: these are intake answers ('profile'), the plan ('plan') and the log ('training'),
+   which the consent screen already names. Readiness is how the member feels, so it follows the
+   health switch, off until asked for. Calorie targets are not repeated here: the linked food
+   service sends them with nutrition.days. */
+export const MEMBER_IDS = Object.freeze({
+  coachTone: Object.freeze(['alex', 'maya', 'marcus', 'elena']),
+  sessionMinutes: Object.freeze([20, 30, 45, 60]),
+  kit: Object.freeze(['gym', 'dumbbells', 'bodyweight']),
+  focus: Object.freeze(['chest', 'back', 'shoulders', 'arms', 'core', 'glutes', 'legs']),
+  obstacles: Object.freeze(['schedule', 'eatingOut', 'travel', 'tracking']),
+  diet: Object.freeze(['vegetarian', 'vegan', 'pescatarian', 'keto', 'halal']),
+  allergies: Object.freeze(['gluten', 'dairy', 'nuts', 'eggs', 'shellfish', 'soy']),
+  likedFoods: Object.freeze(['chicken', 'beef', 'lamb', 'fish', 'eggs', 'rice', 'bread', 'pasta', 'potatoes', 'oats', 'hummus', 'lentils', 'yoghurt', 'cheese', 'salad', 'fruit', 'nuts', 'dates']),
+  felt: Object.freeze(['easy', 'right', 'hard', 'max']),
+  readiness: Object.freeze(['recover', 'steady', 'primed'])
+});
+const oneOf = (v, list) => (list.includes(v) ? v : null);
+const someOf = (v, list) => list.filter(id => Array.isArray(v) && v.includes(id));
+const MUSCLE_SLUG = /^[a-z][a-z-]{1,24}$/;
+/** The readiness slider (0 to 2) as one of three words, at the app's own thresholds. */
+export function readinessId(value) {
+  const v = Math.min(2, Math.max(0, Number(value) || 0));
+  return MEMBER_IDS.readiness[v < 0.65 ? 0 : v < 1.35 ? 1 : 2];
+}
+function memberOf(S, today, share) {
+  const m = {};
+  const put = (key, value) => { if (value !== null && value !== undefined && !(Array.isArray(value) && !value.length)) m[key] = value; };
+  put('coachTone', oneOf(S.ptdCoach, MEMBER_IDS.coachTone));
+  put('sessionMinutes', oneOf(S.ptdTier, MEMBER_IDS.sessionMinutes));
+  put('kit', oneOf(S.ptdEquip, MEMBER_IDS.kit));
+  put('focus', someOf(S.ptdFocus, MEMBER_IDS.focus));
+  put('obstacles', someOf(S.ptdObstacles, MEMBER_IDS.obstacles));
+  put('diet', oneOf(S.ptdDiet, MEMBER_IDS.diet));
+  put('allergies', someOf(S.ptdAllergies, MEMBER_IDS.allergies));
+  put('likedFoods', someOf(S.ptdLikedFoods, MEMBER_IDS.likedFoods));
+  // Today's adaptation ("20 minutes, bodyweight, left biceps out"): for its own day only.
+  const a = S.ptdAdapt && typeof S.ptdAdapt === 'object' ? S.ptdAdapt : null;
+  if (a && a.day === today && a.opts && typeof a.opts === 'object') {
+    const sore = (Array.isArray(a.opts.excludedMuscles) ? a.opts.excludedMuscles : [])
+      .filter(x => typeof x === 'string' && MUSCLE_SLUG.test(x)).slice(0, 12);
+    const t = { day: today };
+    const minutes = oneOf(a.opts.tierMinutes, MEMBER_IDS.sessionMinutes);
+    const kit = oneOf(a.opts.equipment, MEMBER_IDS.kit);
+    if (minutes) t.minutes = minutes;
+    if (kit) t.kit = kit;
+    if (sore.length) t.soreMuscles = sore;
+    if (Object.keys(t).length > 1) m.today = t;
+  }
+  // "How did that session feel?", from the newest workout that carries an answer.
+  const felt = (Array.isArray(S.workouts) ? S.workouts : [])
+    .filter(w => w && day(w.d) && oneOf(w.ptdEffort, MEMBER_IDS.felt))
+    .sort((x, y) => (x.d < y.d ? 1 : x.d > y.d ? -1 : 0))[0];
+  if (felt) m.lastSessionFelt = { day: day(felt.d), felt: felt.ptdEffort };
+  const r = S.ptdReadiness && typeof S.ptdReadiness === 'object' ? S.ptdReadiness : null;
+  if (share.health && r && r.d === today && Number.isFinite(Number(r.v))) m.readiness = readinessId(r.v);
+  return Object.keys(m).length ? m : null;
+}
+
 /* ---------- the data categories the consent screen names (FR-09/10) ----------
    Kept here, next to the code that acts on it, and rendered by the consent UI from the same
    list — a screen that drifts from the payload is worse than no screen. */
@@ -609,7 +678,7 @@ export function workoutMeta(S, workoutId) {
  * an HMAC on its instance secret (api/coach/handle.js), the phone draws a random one once and
  * keeps it. Either way it is 16 characters and never the uid.
  */
-export const TASKS = ['create', 'review', 'debrief', 'ask', 'adapt'];
+export const TASKS = ['create', 'review', 'debrief', 'ask', 'adapt', 'brief'];
 // Why someone asks the Coach about an exercise in the middle of a workout (the `adapt` job).
 export const ADAPT_REASONS = ['pain', 'busy', 'short', 'great', 'tired', 'other'];
 export const ADAPT_RECENT = 3;
@@ -765,6 +834,9 @@ export function build(S, opts = {}) {
     p.library = swapSlice(S, p.coachProfile?.equipment?.length ? p.coachProfile.equipment : (p.gym?.equipment || []), entry?.id, {
       keep: (today?.entries || []).map(en => en.id), max: 36
     });
+  } else if (opts.kind === 'brief') {
+    // The Today brief (core/brief.js) reads the plan for today, the member block and the food
+    // totals; briefOnly() below keeps those and drops the rest. Nothing to build here.
   } else if (opts.kind === 'review') {
     const workouts = reviewWindow(S, coach.lastReview?.at);
     const detailFrom = Math.max(0, workouts.length - FULL_DETAIL_SESSIONS);
@@ -828,11 +900,47 @@ export function build(S, opts = {}) {
       };
     }
   }
-  if (opts.kind !== 'debrief' && opts.kind !== 'adapt') {
+  if (opts.kind !== 'debrief' && opts.kind !== 'adapt' && opts.kind !== 'brief') {
     const said = conversation(coach, [opts.note, opts.refine]);
     if (said.length) p.conversation = said;
   }
-  return p;
+  // What a member told the app outside the log (memberOf, above). Absent on any other profile.
+  const mine = memberOf(S, p.meta.today, share);
+  if (mine) p.member = mine;
+  return opts.kind === 'brief' ? briefOnly(S, p) : p;
+}
+
+/* The Today brief's payload: ids and numbers only. Routine names and exercise notes are typed by
+   the member, as are the intake's limitations and the chat, so none of them go: today's routines
+   travel as ids with library names and targets, beside the member block and the daily food
+   totals (without the check-in's note). Today is meta.today's weekday in the plan's week, or the
+   next routine of a plan that runs as a loop. */
+function briefOnly(S, p) {
+  const weekday = new Date(p.meta.today + 'T12:00:00Z').getUTCDay();
+  const rot = rotationOf(S);
+  const ids = p.plan.week[weekday] || (rot && rot.next !== 'rest' ? [rot.next] : []);
+  const today = ids.map(id => p.plan.routines.find(r => r.id === id)).filter(Boolean).map(r => ({
+    id: r.id,
+    ex: r.ex.map(e => {
+      const o = { id: e.id, name: e.name, sets: e.sets, mode: e.mode };
+      for (const k of ['reps', 'sec', 'min', 'weight']) if (e[k] !== undefined) o[k] = e[k];
+      return o;
+    })
+  }));
+  // The newest session before today, so a member back after a break is welcomed back rather than
+  // briefed as if nothing happened. A date and a count only; nothing about what was in it.
+  const last = (Array.isArray(S.workouts) ? S.workouts : []).map(w => w && day(w.d))
+    .filter(x => x && x < p.meta.today).sort().pop();
+  const gap = last ? Math.round((Date.parse(p.meta.today + 'T12:00:00Z') - Date.parse(last + 'T12:00:00Z')) / 86400000) : null;
+  return {
+    coach_contract: p.coach_contract,
+    task: 'brief',
+    meta: p.meta,
+    plan: { today },
+    ...(Number.isFinite(gap) ? { recent: { lastSessionDay: last, daysSinceLastSession: gap } } : {}),
+    ...(p.nutrition ? { nutrition: { days: p.nutrition.days } } : {}),
+    ...(p.member ? { member: p.member } : {})
+  };
 }
 
 // The last few lines of the chat, so "shorter, like last time" has something to point at.

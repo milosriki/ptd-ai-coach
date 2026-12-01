@@ -36,6 +36,8 @@ import { groupRoutines, folderOpen, setFolderOpen, folderOf } from '../lib/routi
 import { isFavRoutine } from '../lib/routine-favs.js'
 import { routineFromWorkoutSheet } from '../components/RoutineFromWorkout.jsx'
 import { routineSources } from '../lib/session-routines.js'
+import { ptdMember } from '../lib/ptd-member.js'
+import TrainHub from '../components/train/TrainHub.jsx'
 
 // Plan has two views (v1.3.11): Schedule (how you train, and when) and Routines (what you
 // train). The last one you looked at comes back: a per-device convenience, never synced, so it
@@ -190,6 +192,8 @@ export default function Plan() {
       </div>
     </div>
     <input ref={fileRef} type="file" accept="application/json,.json" onChange={pickFile} hidden />
+    {/* PTD v2, Room 3: today's session, one tap to start it and one to adapt it (members only). */}
+    {ptdMember(config, user) && <TrainHub />}
     <Segmented className="plan-views" tour="plan-views" value={view} onChange={setView}
       options={[{ value: 'schedule', label: t('Schedule') }, { value: 'routines', label: t('Routines') }]} />
     {progChip && <button type="button" className="prog-strip" onClick={() => nav('/plan/programmes')}>
@@ -198,6 +202,11 @@ export default function Plan() {
     {view === 'routines'
       ? <Routines S={S} update={update} nav={nav} />
       : <Schedule S={S} update={update} nav={nav} mode={mode} />}
+    {/* The members' dock has four rooms and no Exercises tab: the library is reached from here,
+        under the same tour anchor the tab carried. */}
+    {ptdMember(config, user) && <Section className="plan-link" tour="tab-library">
+      <Row icon="dumbbell" iconTint="var(--acc)" title={t('Exercises')} accessory="chevron" onClick={() => nav('/library')} />
+    </Section>}
   </div>
 }
 
