@@ -239,17 +239,25 @@ describe('the root', () => {
     expect(host.querySelector('.sp-empty').textContent).toBe('No setting matches “zzzz”.')
   })
 
-  it('hides DIY openGym settings pages for PTD members while keeping core member settings', () => {
+  it('hides DIY openGym settings pages for PTD members while keeping accessibility, equipment, and core member settings', () => {
     mocks.config = { ptdMode: true, coach: { enabled: true } }
     mocks.user = { id: 'u_ptd', name: 'Alex' }
     mount()
     const shown = titles()
-    for (const hidden of ['Plan & schedule', 'Equipment', 'Look & Home', 'Modules', 'Integrations', 'Zepp OS watch']) {
+    for (const hidden of ['Plan & schedule', 'Modules', 'Integrations', 'Zepp OS watch']) {
       expect(shown, hidden).not.toContain(hidden)
     }
-    for (const kept of ['Workout', 'Timer alerts', 'Reminders', 'Units & language', 'AI Coach', 'Data & backup', 'About & updates']) {
+    for (const kept of ['Workout', 'Timer alerts', 'Reminders', 'Units & language', 'Equipment', 'Look & Home', 'AI Coach', 'Data & backup', 'About & updates']) {
       expect(shown, kept).toContain(kept)
     }
+    mount('units')
+    expect(titles()).toContain('Week starts on')
+    mount('look')
+    expect(titles()).toContain('Theme')
+    expect(titles()).toContain('Text size')
+    expect(titles()).toContain('Body diagram')
+    expect(titles()).not.toContain('Accent color')
+    expect(titles()).not.toContain('Icons')
   })
 })
 

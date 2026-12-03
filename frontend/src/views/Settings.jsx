@@ -983,6 +983,11 @@ export default function Settings({ page = null, find = null, via = null, entryKe
               onChange={v => update(s => { s.enOnly = { ...(s.enOnly || {}), [baseLang(lang)]: v } })} />
           </Row>
         </>}
+        {ctx.member && <Row icon="calendar" iconTint="var(--orange)" title={t('Week starts on')}>
+          <Segmented className="seg-inline"
+            options={[{ value: MONDAY, label: t('Monday') }, { value: SUNDAY, label: t('Sunday') }]}
+            value={weekStartOf(S)} onChange={v => update(s => { s.weekStart = v })} />
+        </Row>}
       </Section>
       <Section footer={t('Switching the unit offers to convert every stored weight.')}>
         <Row icon="scale" iconTint="var(--teal)" title={t('Weight unit')}>
@@ -1091,38 +1096,40 @@ export default function Settings({ page = null, find = null, via = null, entryKe
             onChange={v => update(s => { s.theme = v })}
           />
         </Row>
-        <div className="lrow" style={{ flexWrap: 'wrap', rowGap: 12, paddingBottom: 14 }}>
-          <span className="lrow-i" style={{ '--tint': 'var(--purple)' }}><Icon name="palette" /></span>
-          <span className="lrow-m"><span className="lrow-t">{t('Accent color')}</span></span>
-          <span className="lrow-v">{accentLabel(S)}</span>
-          <AccentSwatches S={S} update={update} />
-        </div>
-        {/* The little pictures in the app (the streak flame, medals, freezes, the advent calendar):
-            openGym's own icons by default, which follow the accent and the theme, or the phone's
-            emoji for those who like them (components/Glyph.jsx). Synced like the theme. */}
-        <Row icon="sparkles" iconTint="var(--orange)" title={t('Icons')} subtitle={t('The flame, the medals and friends.')}>
-          <Segmented className="seg-inline"
-            options={[{ value: 'opengym', label: 'PTD AI' }, { value: 'emoji', label: t('Emoji') }]}
-            value={S.icons === 'emoji' ? 'emoji' : 'opengym'}
-            onChange={v => update(s => { if (v === 'emoji') s.icons = 'emoji'; else delete s.icons })} />
-        </Row>
-        {/* Your own streak flame and freeze, over either choice above (components/StreakIconPicker.jsx). */}
-        {on('motivation') && <StreakIconRows />}
-        {/* How forgiving the streak is (components/StreakRule.jsx), from the moment it is saved. */}
-        {on('motivation') && <StreakRuleRow />}
-        {on('motivation') && <StreakExcuseRow />}
-        {/* Sauna, ice bath, massage (lib/recovery-sessions.js): off, they leave the streak alone. */}
-        {on('motivation') && <Row icon="sparkles" iconTint="var(--teal)" title={t('Recovery counts for the streak')}
-          subtitle={t('A week with only a sauna or an ice bath keeps the streak going.')}>
-          <Switch aria-label={t('Recovery counts for the streak')} checked={S.recoveryStreak === true}
-            onChange={v => update(s => { if (v) s.recoveryStreak = true; else delete s.recoveryStreak })} />
-        </Row>}
-        {/* Runs, rides, matches (lib/activities.js): off, they leave the streak alone. */}
-        {on('motivation') && <Row icon="figureRun" iconTint="var(--blue)" title={t('Sport counts for the streak')}
-          subtitle={t('A week with only a run or a padel match keeps the streak going.')}>
-          <Switch aria-label={t('Sport counts for the streak')} checked={S.activityStreak === true}
-            onChange={v => update(s => { if (v) s.activityStreak = true; else delete s.activityStreak })} />
-        </Row>}
+        {!ctx.member && <>
+          <div className="lrow" style={{ flexWrap: 'wrap', rowGap: 12, paddingBottom: 14 }}>
+            <span className="lrow-i" style={{ '--tint': 'var(--purple)' }}><Icon name="palette" /></span>
+            <span className="lrow-m"><span className="lrow-t">{t('Accent color')}</span></span>
+            <span className="lrow-v">{accentLabel(S)}</span>
+            <AccentSwatches S={S} update={update} />
+          </div>
+          {/* The little pictures in the app (the streak flame, medals, freezes, the advent calendar):
+              openGym's own icons by default, which follow the accent and the theme, or the phone's
+              emoji for those who like them (components/Glyph.jsx). Synced like the theme. */}
+          <Row icon="sparkles" iconTint="var(--orange)" title={t('Icons')} subtitle={t('The flame, the medals and friends.')}>
+            <Segmented className="seg-inline"
+              options={[{ value: 'opengym', label: 'PTD AI' }, { value: 'emoji', label: t('Emoji') }]}
+              value={S.icons === 'emoji' ? 'emoji' : 'opengym'}
+              onChange={v => update(s => { if (v === 'emoji') s.icons = 'emoji'; else delete s.icons })} />
+          </Row>
+          {/* Your own streak flame and freeze, over either choice above (components/StreakIconPicker.jsx). */}
+          {on('motivation') && <StreakIconRows />}
+          {/* How forgiving the streak is (components/StreakRule.jsx), from the moment it is saved. */}
+          {on('motivation') && <StreakRuleRow />}
+          {on('motivation') && <StreakExcuseRow />}
+          {/* Sauna, ice bath, massage (lib/recovery-sessions.js): off, they leave the streak alone. */}
+          {on('motivation') && <Row icon="sparkles" iconTint="var(--teal)" title={t('Recovery counts for the streak')}
+            subtitle={t('A week with only a sauna or an ice bath keeps the streak going.')}>
+            <Switch aria-label={t('Recovery counts for the streak')} checked={S.recoveryStreak === true}
+              onChange={v => update(s => { if (v) s.recoveryStreak = true; else delete s.recoveryStreak })} />
+          </Row>}
+          {/* Runs, rides, matches (lib/activities.js): off, they leave the streak alone. */}
+          {on('motivation') && <Row icon="figureRun" iconTint="var(--blue)" title={t('Sport counts for the streak')}
+            subtitle={t('A week with only a run or a padel match keeps the streak going.')}>
+            <Switch aria-label={t('Sport counts for the streak')} checked={S.activityStreak === true}
+              onChange={v => update(s => { if (v) s.activityStreak = true; else delete s.activityStreak })} />
+          </Row>}
+        </>}
         {/* Motion and text size (lib/display-prefs.js): this device only, like the app icon. */}
         <DisplayRows />
         {/* The home-screen icon: the phone's own, not synced; in the phone app only. */}
@@ -1150,11 +1157,11 @@ export default function Settings({ page = null, find = null, via = null, entryKe
         </Row>
       </Section>
       {/* Halloween and whatever comes after it (lib/seasonal.js), on a page of their own. */}
-      {on('seasonal') && <Section>
+      {!ctx.member && on('seasonal') && <Section>
         <Row icon="pumpkin" iconTint="var(--orange)" title={t('Seasonal themes')} subtitle={t('Little extras for the time of year.')}
           value={activeSeasonTitle(S)} accessory="chevron" onClick={() => open('themes')} />
       </Section>}
-      <Section title={t('On Home')}>
+      {!ctx.member && <Section title={t('On Home')}>
         {/* The gym check-in's own switch moved to Settings → Modules (1.4.4, lib/modules.js). */}
         {/* NFC stickers (components/Nfc.jsx): only where the phone or the browser can write one. */}
         {nfcOK && on('checkin') && <Row icon="nfc" iconTint="var(--blue)" title={t('Set up an NFC sticker')}
@@ -1196,7 +1203,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
           subtitle={t('Off: the bar at the top is hidden. A dot on Home still warns when syncing is stuck.')}>
           <Switch checked={S.connStatus !== false} onChange={v => update(s => { s.connStatus = v; if (v) s.connLocal = true })} />
         </Row>}
-      </Section>
+      </Section>}
     </>,
 
     // One section per seasonal theme (lib/seasonal.js). Auto shows it in its weeks; On keeps it

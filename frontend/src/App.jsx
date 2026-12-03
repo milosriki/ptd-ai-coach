@@ -384,15 +384,15 @@ function Shell() {
   // bottom edge in its place. Its header's ⌄ goes back to the app, where the tab bar's Resume
   // brings it back. Finishing stays in the workout's own header and list, not in a bottom button
   // (owner, 2026-10-14: the bottom Complete / Finish button of #563 is gone again).
-  const inWorkout = loc.pathname === '/workout' && !!S.active
-  useEffect(() => {
-    document.body.classList.toggle('no-tabbar', inWorkout)
-    return () => document.body.classList.remove('no-tabbar')
-  }, [inWorkout])
-  // The chat owns the bottom of the screen as well: its composer sits where the tabs would be.
-  // The first-launch card has no tabs either: they changed the route behind it.
   const member = ptdMember(config, user)
   const inMemberSettings = member && (loc.pathname === '/settings' || loc.pathname.startsWith('/settings/'))
+  const inWorkout = loc.pathname === '/workout' && !!S.active
+  useEffect(() => {
+    document.body.classList.toggle('no-tabbar', inWorkout || inMemberSettings)
+    return () => document.body.classList.remove('no-tabbar')
+  }, [inWorkout, inMemberSettings])
+  // The chat owns the bottom of the screen as well: its composer sits where the tabs would be.
+  // The first-launch card has no tabs either: they changed the route behind it.
   const noTabs = inWorkout || loc.pathname === '/coach' || (member && loc.pathname === '/coach/intake') || inMemberSettings || needsMobileOnboarding || permSteps
 
   const authed = user || isGuest

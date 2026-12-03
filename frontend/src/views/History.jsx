@@ -37,7 +37,8 @@ let grownTo = HISTORY_PAGE
 export default function History() {
   const nav = useNavigate()
   const loc = useSafeLocation()
-  const backPath = resolveBackPath({ loc, fallback: '/stats' })
+  const resolvedBack = resolveBackPath({ loc, fallback: '/stats' })
+  const backPath = resolvedBack === '/workout' ? '/stats' : resolvedBack
   const S = useStore(s => s.S)
   const rows = historyRows(S)
   const [shown, setShown] = useState(() => Math.max(HISTORY_PAGE, grownTo))
@@ -54,7 +55,7 @@ export default function History() {
     return () => io.disconnect()
   }, [more, shown])
   return <>
-    <div className="hdr"><button className="iconbtn" data-back={backPath} data-tour="history-back" onClick={() => goBack(nav, { loc, fallback: '/stats' })} aria-label={backLabelFor(backPath, t)}><Icon name="chevronLeft" /></button>
+    <div className="hdr"><button className="iconbtn" data-back={backPath} data-tour="history-back" onClick={() => (backPath === resolvedBack ? goBack(nav, { loc, fallback: '/stats' }) : nav('/stats'))} aria-label={backLabelFor(backPath, t)}><Icon name="chevronLeft" /></button>
       <div style={{ flex: 1, marginInlineStart: 12 }}><h1>{t('History')}</h1><div className="sub">{tn('{0} workout', '{0} workouts', S.workouts.length)}</div></div>
       {/* A sauna, an ice bath (components/RecoverySheet.jsx): logged from here, listed below with the workouts. */}
       {rows.length > 0 && <button className="iconbtn" onClick={() => recoverySheet()} aria-label={t('Log recovery')} title={t('Log recovery')} style={{ marginInlineEnd: 8 }}><Icon name="sparkles" /></button>}

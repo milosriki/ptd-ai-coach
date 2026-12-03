@@ -73,7 +73,7 @@ export const ROOT_GROUPS = [
 
 export const WATCH_PAGES = ['watch', 'wear', 'garmin', 'zepp']
 
-const MEMBER_HIDDEN_PAGES = new Set(['plan', 'equipment', 'look', 'modules', 'integrations', 'api-tokens', 'network', 'garmin', 'zepp', 'themes', 'trainer'])
+const MEMBER_HIDDEN_PAGES = new Set(['plan', 'modules', 'integrations', 'api-tokens', 'network', 'garmin', 'zepp', 'themes', 'trainer'])
 
 /** Whether a page has its own row on the root: Zepp sits inside Watches wherever Watches is;
  *  Apple Health / Health Connect sit inside Integrations unless Integrations is hidden for PTD members. */
