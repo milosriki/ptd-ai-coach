@@ -23,7 +23,6 @@ import { effectiveRoutineIds, exLine, nextTrainingDay } from '../lib/history.js'
 import { speedUnitOf } from '../lib/speed.js'
 import { DEMO } from '../lib/demo.js'
 import { MOBILE } from '../lib/mobile.js'
-import { api } from '../lib/api.js'
 import { scheduleModeOf } from '../lib/rotation.js'
 import { previewSheet, startOrPreview } from '../components/StartSheets.jsx'
 import ChatInput from '../components/ChatInput.jsx'
@@ -41,6 +40,7 @@ import { AiConsentSection } from '../components/CoachConsentSheet.jsx'
 import { ActionCards, Sources } from '../components/CoachActions.jsx'
 import { CoachSeesSection } from '../components/CoachSees.jsx'
 import { BrandMark } from '../components/BrandLogo.jsx'
+import { OutputMeta, openCoachOverflow } from '../components/CoachOutputMeta.jsx'
 import { useCoachGate } from '../lib/use-coach-gate.js'
 import { ptdMember } from '../lib/ptd-member.js'
 import { coachOf } from '../lib/ptd-coaches.js'
@@ -63,13 +63,6 @@ import { isoRun } from '../lib/bidi.js'
 const TALK_WAIT_MS = 8000
 const TALK_PAUSE_MS = 1500
 
-const REPORT_REASONS = [
-  { value: 'unsafe', label: 'Unsafe advice' },
-  { value: 'wrong_exercise', label: 'Wrong exercise' },
-  { value: 'off_topic', label: 'Off-topic' },
-  { value: 'other', label: 'Other' },
-]
-
 function summarizePending(p) {
   if (!p) return ''
   if (p.kind === 'create') {
@@ -87,15 +80,6 @@ function summarizePending(p) {
     return [p.summary || 'Workout adaptation', ...titles].filter(Boolean).join('. ')
   }
   return String(p.summary || p.answer || '')
-}
-
-function copyTextToClipboard(text) {
-  try {
-    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      return navigator.clipboard.writeText(text).then(() => true, () => false)
-    }
-  } catch { /* fallback below */ }
-  return Promise.resolve(false)
 }
 
 export default function CoachChat() {
@@ -439,46 +423,20 @@ export default function CoachChat() {
     }
   }
 
-  const openOutputOverflow = ({ id, snippet, messageId = '', isChatMessage = false }) => {
-    const invoker = typeof document !== 'undefined' ? document.activeElement : null
-    openSheet(close => <div className="chat-menu">
-      <h3>{t('Coach reply')}</h3>
-      <div className="sect-b">
-        {!!snippet && (
-          <Row icon="copy" iconTint="var(--acc)" title={t('Copy reply')} onClick={async () => {
-            const copied = await copyTextToClipboard(snippet)
-            close()
-            toast(copied ? t('Copied') : t('Could not copy'))
-          }} />
-        )}
-        <Row icon="flag" iconTint="var(--red)" title={t('Report AI response')} onClick={() => {
-          close()
-          openSheet(closeReport => (
-            <ReportCoachSheet
-              chatId={user?.id || 'local'}
-              messageId={messageId || id}
-              snippet={snippet}
-              invoker={invoker}
-              close={closeReport}
-              onFlagged={() => {
-                if (isChatMessage && messageId) {
-                  update(s => {
-                    const list = s.coach?.chat || []
-                    const target = list.find(item => item.id === messageId)
-                    if (target) target.flagged = true
-                  })
-                } else if (id) {
-                  setFlaggedIds(prev => { const next = new Set(prev); next.add(id); return next })
-                }
-                toast(t('Flagged for review'))
-              }}
-            />
-          ))
-        }} />
-      </div>
-      <div style={{ height: 10 }} />
-    </div>)
-  }
+  const openOutputOverflow = ({ id, snippet, messageId = '', isChatMessage = false }) => openCoachOverflow({
+    openSheet, toast, chatId: user?.id || 'local', id, snippet, messageId,
+    onFlagged: () => {
+      if (isChatMessage && messageId) {
+        update(s => {
+          const list = s.coach?.chat || []
+          const target = list.find(item => item.id === messageId)
+          if (target) target.flagged = true
+        })
+      } else if (id) {
+        setFlaggedIds(prev => { const next = new Set(prev); next.add(id); return next })
+      }
+    }
+  })
 
   const outputActions = {
     canListen,
@@ -605,135 +563,6 @@ export default function CoachChat() {
 }
 
 /* ---------------------------------- bubbles & output meta ---------------------------------- */
-
-function OutputMeta({ outputId, at, speakable, snippet, messageId = '', isChatMessage = false, flagged = false, actions }) {
-  if (!actions) return at ? <div className="msg-t">{fmtChatTimestamp(at)}</div> : null
-  const isSpeaking = actions.speakingId === outputId
-  return (
-    <div className="coach-meta">
-      <div className="coach-meta-left">
-        {at && <span className="msg-t">{fmtChatTimestamp(at)}</span>}
-        {flagged && <span className="coach-flagged">{t('Flagged')}</span>}
-      </div>
-      <div className="coach-meta-right">
-        {actions.canListen && !!speakable && (
-          <button
-            type="button"
-            className={'coach-meta-btn' + (isSpeaking ? ' on' : '')}
-            aria-label={isSpeaking ? t('Stop reading aloud') : t('Listen to reply')}
-            aria-pressed={isSpeaking}
-            onClick={() => actions.toggleSpeak(outputId, speakable)}
-          >
-            <Icon name={isSpeaking ? 'stop' : 'speaker'} />
-          </button>
-        )}
-        <button
-          type="button"
-          className="coach-meta-btn"
-          aria-label={t('More reply actions')}
-          onClick={() => actions.openOverflow({ id: outputId, snippet: snippet || speakable || '', messageId, isChatMessage })}
-        >
-          <Icon name="more" />
-        </button>
-      </div>
-    </div>
-  )
-}
-
-function ReportCoachSheet({ chatId, messageId, snippet, invoker, close, onFlagged }) {
-  const [reason, setReason] = useState('')
-  const [note, setNote] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-
-  const closeAndRestore = () => {
-    close()
-    try { invoker?.focus?.({ preventScroll: true }) } catch { /* detached */ }
-  }
-
-  useEffect(() => {
-    const onKey = e => {
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        closeAndRestore()
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => {
-      window.removeEventListener('keydown', onKey)
-      // Also restore focus on backdrop tap / swipe-down dismissal when activeElement falls back to body
-      requestAnimationFrame(() => {
-        if (!document.activeElement || document.activeElement === document.body) {
-          try { invoker?.focus?.({ preventScroll: true }) } catch { /* detached */ }
-        }
-      })
-    }
-  }, [])
-
-  const submit = async e => {
-    e?.preventDefault?.()
-    if (!reason || busy) return
-    setBusy(true)
-    setError('')
-    try {
-      if (!DEMO) {
-        await api('/api/coach/report', {
-          method: 'POST',
-          body: JSON.stringify({ chatId, messageId, reason, note: note.trim(), snippet: String(snippet || '').slice(0, 1000) }),
-        })
-      }
-      onFlagged?.()
-      closeAndRestore()
-    } catch (err) {
-      setError(err?.message || t('Could not submit report. Check your connection and try again.'))
-      setBusy(false)
-    }
-  }
-
-  return (
-    <form className="chat-menu report-sheet" onSubmit={submit}>
-      <h3>{t('Report AI response')}</h3>
-      <p className="muted" style={{ fontSize: '1rem', margin: '0 0 12px', lineHeight: 1.45 }}>
-        {t('Select what was wrong with this response so our coaching team can review it.')}
-      </p>
-      <div className="report-reasons" role="radiogroup" aria-label={t('Reason for report')}>
-        {REPORT_REASONS.map(opt => (
-          <button
-            key={opt.value}
-            type="button"
-            role="radio"
-            aria-checked={reason === opt.value}
-            className={'report-reason' + (reason === opt.value ? ' on' : '')}
-            onClick={() => setReason(opt.value)}
-            disabled={busy}
-          >
-            <span>{opt.label}</span>
-            {reason === opt.value && <Icon name="check" />}
-          </button>
-        ))}
-      </div>
-      <label htmlFor="report-coach-note" className="report-label">{t('Additional details (optional)')}</label>
-      <textarea
-        id="report-coach-note"
-        className="input report-note"
-        rows={3}
-        maxLength={1000}
-        value={note}
-        onChange={e => setNote(e.target.value)}
-        disabled={busy}
-      />
-      {error && <div role="alert" className="report-err">{error}</div>}
-      <div className="report-actions">
-        <Button type="submit" variant="primary" disabled={!reason || busy} style={{ minHeight: 48 }}>
-          {busy ? t('Submitting…') : t('Submit report')}
-        </Button>
-        <Button type="button" onClick={closeAndRestore} disabled={busy} style={{ minHeight: 44 }}>
-          {t('Cancel')}
-        </Button>
-      </div>
-    </form>
-  )
-}
 
 function Bubble({ role, kind, at, outputId, speakText: speakable, messageId = '', isChatMessage = false, flagged = false, actions, children }) {
   const cls = kind === 'error' ? ' err' : ''

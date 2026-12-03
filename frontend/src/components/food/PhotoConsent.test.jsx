@@ -186,6 +186,16 @@ describe('AI photo reading: what the server says about it', () => {
     expect(mocks.logged).toHaveLength(1)
   })
 
+  it('the refusal as api() really throws it (code in e.data): pushed and asked again (PR #9 review)', async () => {
+    mocks.S = { ptdPhotoConsent: { at: Date.now(), v: 1 } }
+    mocks.answers = [Object.assign(new Error('Allow AI photo reading first.'), { status: 403, data: { code: 'photo-consent' } })]
+    const r = await readMealPhoto({ imageBase64: 'QUJD', save: false })
+    expect(r.analyzed.title).toBe('Salmon plate')
+    expect(mocks.pushes).toBe(1)
+    expect(mocks.logged).toHaveLength(2)
+    expect(foodError({ status: 403, data: { code: 'photo-consent' } })).toBe('Allow AI photo reading first.')
+  })
+
   it('other failures are not retried', async () => {
     mocks.S = { ptdPhotoConsent: { at: Date.now(), v: 1 } }
     mocks.answers = [Object.assign(new Error('limit'), { status: 429, code: 'limit' })]

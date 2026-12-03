@@ -30,6 +30,7 @@ import { handleFor } from './handle.js';
 import { fetchFor } from './node-fetch.js';
 import { privilegeRefusal, unprivilegedIds } from './adapters/spawn.js';
 import { cohortForPayload, invalidate as invalidateCohort } from './cohort.js';
+import { effectiveRoutineIds } from '../queue.js';
 
 // The prompt assembly, the plan fingerprint and the invoke→parse→validate→repair loop all
 // live in ./core now, where the phone can import them too. Re-exported so nothing that
@@ -590,7 +591,9 @@ async function writeBrief(uid, d, lang) {
     handle: handleFor(uid), kind: 'brief', nutrition,
     lang: payloadLib.langTag(lang) || (S.langAuto === true ? payloadLib.langTag(process.env.DEFAULT_LANG) : null),
     // The member's day, not the server's: memberOf matches readiness and today's change by it.
-    now: Date.parse(d + 'T12:00:00Z')
+    now: Date.parse(d + 'T12:00:00Z'),
+    // Today's routines by the same queue-aware rule as Home and the reminders (api/queue.js).
+    todayIds: effectiveRoutineIds(S, d)
   });
   const jobDir = adapter.spawns === false ? null : fs.mkdtempSync(path.join(os.tmpdir(), 'coach-'));
   let attempt;

@@ -134,6 +134,35 @@ test('brief payload: a rest day has an empty plan for today', () => {
   assert.deepEqual(p.plan.today, []);
 });
 
+test('brief payload: a rotation names the session its live pass is on, as Home does (PR #9 review)', async () => {
+  const { effectiveRoutineIds } = await import('../queue.js');
+  const d = today();
+  const ex = [{ id: '0001', sets: 3, reps: 10 }];
+  const since = Date.parse(shift(d, -2) + 'T08:00:00Z');
+  const S = member({
+    routines: [{ id: 'rA', name: 'A', ex }, { id: 'rB', name: 'B', ex }, { id: 'rC', name: 'C', ex }],
+    // An empty weekday list is still an array: it must not hide the rotation.
+    week: Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map(n => [n, []])),
+    scheduleMode: 'rotation',
+    rotation: { id: 'rot1', sequence: ['rA', 'rB', 'rC'] },   // simple loop: no rotation.at
+    queue: { ids: ['rA', 'rB', 'rC'], since, startsOn: shift(d, -2), rotationId: 'rot1' },
+    workouts: [{ id: 'w1', d: shift(d, -1), start: since + 3600000, routineIds: ['rA'], name: 'A', entries: [] }]
+  });
+  const opts = { handle: 'h'.repeat(16), kind: 'brief', now: Date.parse(d + 'T12:00:00Z') };
+  // A was logged, so the pass is on B; the loop's first entry (A) is no longer today's session.
+  assert.deepEqual(effectiveRoutineIds(S, d), ['rB']);
+  assert.deepEqual(payloadLib.build(S, { ...opts, todayIds: effectiveRoutineIds(S, d) }).plan.today.map(r => r.id), ['rB']);
+  // Without todayIds an empty weekday list no longer suppresses the rotation fallback.
+  assert.deepEqual(payloadLib.build(S, opts).plan.today.map(r => r.id), ['rA']);
+});
+
+test('brief payload: todayIds of a rest day or an override are taken as given', () => {
+  const d = today();
+  const opts = { handle: 'h'.repeat(16), kind: 'brief', now: Date.parse(d + 'T12:00:00Z') };
+  assert.deepEqual(payloadLib.build(member(), { ...opts, todayIds: [] }).plan.today, []);
+  assert.deepEqual(payloadLib.build(member(), { ...opts, todayIds: ['r1'] }).plan.today.map(r => r.id), ['r1']);
+});
+
 /* ------------------------------ the prompt ------------------------------ */
 
 test('brief prompt: its own task, the rules it must carry, under the prompt budget with 2,000 chars of voice rules', () => {

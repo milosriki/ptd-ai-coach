@@ -35,12 +35,14 @@ export function provenanceLabel(source) {
 
 /** Why a reading or a save did not happen, in words a member can act on. */
 export function foodError(e) {
+  // api() puts the server's error code in e.data.code (lib/api.js); e.code is a network one.
+  const code = e?.data?.code ?? e?.code
   // The server's own refusal of a photo sent before the member allowed AI photo reading.
-  if (e?.code === 'photo-consent') return t('Allow AI photo reading first.')
-  if (e?.code === 'limit' || e?.status === 429) return t('You have used today\'s photo readings. Type the meal instead, or try again tomorrow.')
-  if (e?.code === 'membership' || e?.status === 403) return t('An active membership is needed to log meals.')
-  if (e?.code === 'not-image') return t('That file is not a picture.')
-  if (e?.code === 'unreadable') return t('That picture could not be opened. Try another one.')
+  if (code === 'photo-consent') return t('Allow AI photo reading first.')
+  if (code === 'limit' || e?.status === 429) return t('You have used today\'s photo readings. Type the meal instead, or try again tomorrow.')
+  if (code === 'membership' || e?.status === 403) return t('An active membership is needed to log meals.')
+  if (code === 'not-image') return t('That file is not a picture.')
+  if (code === 'unreadable') return t('That picture could not be opened. Try another one.')
   if (e?.status === 503) return t('Your meal totals are unavailable right now')
   if (e?.code === 'timeout' || !e?.status) return t('No connection. Check your signal and try again.')
   return t('That did not work. Try again.')

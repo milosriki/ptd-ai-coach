@@ -28,7 +28,8 @@ export async function readMealPhoto(body) {
   try {
     return await logMemberMeal(body)
   } catch (e) {
-    if (e?.code !== 'photo-consent' || !hasPhotoConsent(useStore.getState()?.S)) throw e
+    // api() puts the server's error code in e.data.code (lib/api.js); e.code is a network one.
+    if ((e?.data?.code ?? e?.code) !== 'photo-consent' || !hasPhotoConsent(useStore.getState()?.S)) throw e
     await useStore.getState().pushState?.()
     return logMemberMeal(body)
   }

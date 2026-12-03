@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
 const mocks = vi.hoisted(() => {
-  const state = { S: {}, user: null, config: null, api: null, consent: true }
+  const state = { S: {}, user: null, config: null, api: null, consent: true, sheets: [], toasts: [] }
   state.snapshot = () => ({ S: state.S, user: state.user, config: state.config })
   return state
 })
@@ -15,11 +15,14 @@ vi.mock('../../store/useStore.js', () => {
   useStore.getState = mocks.snapshot
   return { useStore }
 })
+vi.mock('../../store/useUI.js', () => ({
+  useUI: selector => selector({ openSheet: fn => mocks.sheets.push(fn), toast: m => mocks.toasts.push(m) })
+}))
 vi.mock('../../lib/format.js', async orig => ({ ...(await orig()), todayISO: () => '2026-12-01' }))
 vi.mock('../../lib/api.js', () => ({ api: (...a) => mocks.api(...a) }))
 vi.mock('../../lib/coach-consent.js', async orig => ({ ...(await orig()), hasAiConsent: async () => mocks.consent }))
 
-import CoachBrief, { _resetCoachBrief } from './CoachBrief.jsx'
+import CoachBrief, { _resetCoachBrief, BRIEF_REQUEST_MS } from './CoachBrief.jsx'
 
 const FALLBACK = ['No meals logged yet today. A photo takes a few seconds.', 'Upper power is up next when you are ready.']
 const ANSWER = { d: '2026-12-01', lines: ['{name}, bench press leads today.', 'You are 40 g short on protein.'] }
@@ -33,6 +36,7 @@ beforeEach(() => {
   mocks.user = { id: 'u1', name: 'Milos Vukovic' }
   mocks.config = { ptdMode: true, coach: { enabled: true } }
   mocks.consent = true
+  mocks.sheets = []; mocks.toasts = []
   calls = []
   mocks.api = async (path, opts) => {
     calls.push([path, opts])
@@ -109,5 +113,65 @@ describe('CoachBrief', () => {
       expect(briefCalls()).toHaveLength(0)
       expect(host.querySelector('p').textContent).toBe(FALLBACK.join(' '))
     }
+  })
+  it('waits out the server\'s 90 s model budget, and a failed request is asked again on the next open (PR #9 review)', async () => {
+    mount()
+    await flush()
+    expect(briefCalls()[0][1].timeout).toBe(BRIEF_REQUEST_MS)
+    expect(BRIEF_REQUEST_MS).toBeGreaterThan(90000)
+    _resetCoachBrief()
+    let fail = true
+    mocks.api = async (path, opts) => {
+      calls.push([path, opts])
+      if (path === '/api/coach/disclosure') return { provider: 'openai', host: 'api.openai.com' }
+      if (fail) throw Object.assign(new Error('The server did not answer in time.'), { code: 'timeout' })
+      return ANSWER
+    }
+    calls = []
+    act(() => root.unmount()); root = createRoot(host)
+    mount()
+    await flush()
+    expect(host.querySelector('p').textContent).toBe(FALLBACK.join(' '))
+    fail = false
+    act(() => root.unmount()); root = createRoot(host)
+    mount()
+    await flush()
+    expect(briefCalls()).toHaveLength(2)
+    expect(host.querySelector('p').textContent).toContain('Milos, bench press leads today.')
+  })
+
+  it('a written brief carries the Copy / Report row, and a report goes to /api/coach/report (PR #9 review)', async () => {
+    mount()
+    await flush()
+    const more = host.querySelector('.coach-meta button[aria-label="More reply actions"]')
+    expect(more).not.toBeNull()
+    act(() => more.click())
+    expect(mocks.sheets).toHaveLength(1)
+    const sheetHost = document.createElement('div'); document.body.appendChild(sheetHost)
+    const sheetRoot = createRoot(sheetHost)
+    act(() => sheetRoot.render(mocks.sheets[0](() => {})))
+    expect(sheetHost.textContent).toContain('Copy reply')
+    const report = [...sheetHost.querySelectorAll('button, [role="button"]')].find(b => b.textContent.includes('Report AI response'))
+    act(() => report.click())
+    expect(mocks.sheets).toHaveLength(2)
+    act(() => sheetRoot.render(mocks.sheets[1](() => {})))
+    act(() => [...sheetHost.querySelectorAll('[role="radio"]')][0].click())
+    await act(async () => { sheetHost.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })) })
+    await flush()
+    const sent = calls.find(([p]) => p === '/api/coach/report')
+    expect(sent).toBeTruthy()
+    const body = JSON.parse(sent[1].body)
+    expect(body.messageId).toBe('brief-2026-12-01')
+    expect(body.snippet).toContain('bench press leads today')
+    expect(mocks.toasts).toContain('Flagged for review')
+    expect(host.querySelector('.coach-flagged')).not.toBeNull()
+    act(() => sheetRoot.unmount()); sheetHost.remove()
+  })
+
+  it('the fixed sentences are the app\'s own and carry no Coach row', async () => {
+    mocks.api = async path => path === '/api/coach/disclosure' ? { provider: 'openai', host: 'api.openai.com' } : { d: '2026-12-01', lines: null }
+    mount()
+    await flush()
+    expect(host.querySelector('.coach-meta')).toBeNull()
   })
 })

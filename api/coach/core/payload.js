@@ -907,18 +907,22 @@ export function build(S, opts = {}) {
   // What a member told the app outside the log (memberOf, above). Absent on any other profile.
   const mine = memberOf(S, p.meta.today, share);
   if (mine) p.member = mine;
-  return opts.kind === 'brief' ? briefOnly(S, p) : p;
+  return opts.kind === 'brief' ? briefOnly(S, p, opts.todayIds) : p;
 }
 
 /* The Today brief's payload: ids and numbers only. Routine names and exercise notes are typed by
    the member, as are the intake's limitations and the chat, so none of them go: today's routines
    travel as ids with library names and targets, beside the member block and the daily food
-   totals (without the check-in's note). Today is meta.today's weekday in the plan's week, or the
-   next routine of a plan that runs as a loop. */
-function briefOnly(S, p) {
+   totals (without the check-in's note). Today's routines are `todayIds` when the caller has them
+   (jobs.js asks api/queue.js effectiveRoutineIds, the rule Home and the reminders use, so a live
+   rotation pass names the session it is on, not the loop's first). Without them: meta.today's
+   weekday in the plan's week when it holds a routine, else the next routine of a loop. */
+function briefOnly(S, p, todayIds) {
   const weekday = new Date(p.meta.today + 'T12:00:00Z').getUTCDay();
   const rot = rotationOf(S);
-  const ids = p.plan.week[weekday] || (rot && rot.next !== 'rest' ? [rot.next] : []);
+  const planned = [].concat(p.plan.week[weekday] || []);
+  const ids = Array.isArray(todayIds) ? todayIds
+    : planned.length ? planned : (rot && rot.next !== 'rest' ? [rot.next] : []);
   const today = ids.map(id => p.plan.routines.find(r => r.id === id)).filter(Boolean).map(r => ({
     id: r.id,
     ex: r.ex.map(e => {
