@@ -50,8 +50,9 @@ export default function TodayRoom({ fuel, tally, session, restDay, done, onStart
     return [habitWalk({ activeDays, flexWeekday: Number.isInteger(S.ptdFlexDay) ? S.ptdFlexDay : null, restoredDays: restoredDaysOf(S), today }), Object.values(days).filter(d => d.meal).length, activeDays]
   }, [S.workouts, S.ptdFoodDays, S.ptdFlexDay, S.ptdRestores, fuel, today]) // eslint-disable-line react-hooks/exhaustive-deps
   // The service answers for two weeks only; remember the meal days it named for the 12-week grid.
+  // Check live store state before calling update() so unchanged fuel loads never trigger a spurious PUT /api/data.
   useEffect(() => {
-    if (!fuel?.days) return
+    if (!fuel?.days || !foodDaysToRemember(useStore.getState().S, fuel.days).fresh.length) return
     update(s => {
       const { fresh, next } = foodDaysToRemember(s, fuel.days)
       if (fresh.length) s.ptdFoodDays = next

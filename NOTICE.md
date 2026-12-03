@@ -176,9 +176,22 @@ Video frames are decoded in memory and never uploaded or stored.
 In the Android/iOS app, reading a code — from the camera or from an imported photo — uses the
 [**@capacitor-mlkit/barcode-scanning**](https://github.com/capawesome-team/capacitor-mlkit) plugin
 by the Capawesome Team (Robin Genz), a Capacitor wrapper around Google's ML Kit, used under the
-**Apache License 2.0**. openGym pins the `7.x` line to stay on Capacitor 7. The full license text is
+**Apache License 2.0** (`^8.2.1` on Capacitor 8). The full license text is
 available at <https://www.apache.org/licenses/LICENSE-2.0> and in the package's own `LICENSE` file.
 The decoded string is what openGym keeps; the photo itself is never stored.
+
+### Additional mobile plugins in the PTD AI Coach iOS/Android builds
+
+- **Speech recognition — `@capgo/capacitor-speech-recognition` (`^8.6.0`):** licensed under the
+  **Mozilla Public License 2.0 (MPL-2.0)** (<https://www.mozilla.org/en-US/MPL/2.0/>). Source code
+  for the unmodified upstream plugin is available at
+  <https://github.com/Cap-go/capacitor-speech-recognition> and in `node_modules/@capgo/capacitor-speech-recognition`.
+- **In-app subscriptions — `@revenuecat/purchases-capacitor` (`^14.2.0`) & `PurchasesHybridCommon` (`20.14.0`):**
+  by RevenueCat, Inc., licensed under the **MIT License** (<https://github.com/RevenueCat/purchases-capacitor>).
+- **Text-to-speech — `@capacitor-community/text-to-speech` (`^8.0.2`):** licensed under the
+  **MIT License** (<https://github.com/capacitor-community/text-to-speech>).
+- **Keychain / secure token storage — `@aparajita/capacitor-secure-storage` (`^8.0.1`):** licensed
+  under the **MIT License** (<https://github.com/aparajita/capacitor-secure-storage>).
 
 ## Garmin watches: the Connect IQ Mobile SDK
 

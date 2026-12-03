@@ -2854,7 +2854,8 @@ const routes = {
   'DELETE /api/me/push-token': async (req, res) => {
     const user = readSession(req);
     if (!user) return json(res, 401, { error: 'not signed in' });
-    if (pushThrottled(res, NUTRITION_BURST, user)) return;
+    // Exempt authenticated push-token revocation from NUTRITION_BURST so nutrition traffic
+    // can never strand a signed-out member's device token.
     const b = await readBody(req);
     const token = typeof b?.token === 'string' ? b.token.trim() : '';
     if (!PUSH_TOKEN_RE.test(token)) return json(res, 400, { error: 'invalid push token', code: 'invalid' });

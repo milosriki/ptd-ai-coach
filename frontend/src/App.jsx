@@ -549,7 +549,8 @@ export default function App() {
   // Android system back — sheet, then page, then press-again-to-exit (see lib/back.js)
   useEffect(() => {
     let stop = null, gone = false
-    initBackButton().then(fn => { if (gone) fn(); else stop = fn })
+    initBackButton({ isMember: () => { const st = useStore.getState(); return ptdMember(st.config, st.user) } })
+      .then(fn => { if (gone) fn(); else stop = fn })
     return () => { gone = true; stop?.() }
   }, [])
   // iOS: swipe from the left edge for the page's own back button (lib/edge-swipe-back.js)

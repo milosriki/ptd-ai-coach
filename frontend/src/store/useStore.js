@@ -2161,14 +2161,27 @@ export const useStore = create((set, get) => {
       const left = get().unsyncedChanges()
       if (left.owed && !force) return owedResult(left)
       await stopTimers()
-      // Before the sessions end: a token relayed through this server is removed with this session.
-      // Keep the Zone B session intact until /api/logout/all succeeds so a failed request leaves the user signed in cleanly.
+      // Before the sessions end: a token relayed through this server is removed while the session
+      // is still valid; if /api/logout/all fails, preserve listeners and restore registration so
+      // the still-signed-in user keeps notifications cleanly.
+      let savedPushToken = ''
       if (MOBILE) {
-        await import('../lib/native-push-client.js')
-          .then(m => m.deregisterNativePushToken({ config: get().config, clearSession: false }))
-          .catch(() => {})
+        const pushMod = await import('../lib/native-push-client.js').catch(() => null)
+        savedPushToken = pushMod?.readStoredPushToken?.() || ''
+        if (pushMod) {
+          await pushMod.deregisterNativePushToken({ config: get().config, clearSession: false, preserveOnFail: true }).catch(() => {})
+        }
       }
-      await api('/api/logout/all', { method: 'POST', body: '{}' })
+      try {
+        await api('/api/logout/all', { method: 'POST', body: '{}' })
+      } catch (e) {
+        if (MOBILE && savedPushToken) {
+          await import('../lib/native-push-client.js')
+            .then(m => m.registerNativePushToken(savedPushToken, { config: get().config }))
+            .catch(() => {})
+        }
+        throw e
+      }
       if (MOBILE && import.meta.env?.VITE_PTD_COACH === '1') {
         await import('../lib/ptd-mobile-auth.js').then(m => m.clearBrainSession()).catch(() => {})
       }
@@ -2187,12 +2200,14 @@ export const useStore = create((set, get) => {
     // proof, the last admin) or not answered, nothing here changes and the caller says why.
     async deleteAccount(name, proof = {}) {
       const uid = get().user?.id
+      const result = await api('/api/account/delete', { method: 'POST', body: JSON.stringify({ name, ...proof }) })
+      // Only tear down native push and Brain session after /api/account/delete succeeds, so a
+      // refused password/last-admin attempt leaves the signed-in account's notifications untouched.
       if (MOBILE) {
         await import('../lib/native-push-client.js')
-          .then(m => m.deregisterNativePushToken({ config: get().config, clearSession: false }))
+          .then(m => m.deregisterNativePushToken({ config: get().config, clearSession: import.meta.env?.VITE_PTD_COACH === '1' }))
           .catch(() => {})
       }
-      const result = await api('/api/account/delete', { method: 'POST', body: JSON.stringify({ name, ...proof }) })
       if (MOBILE && import.meta.env?.VITE_PTD_COACH === '1') {
         await import('../lib/ptd-mobile-auth.js').then(m => m.clearBrainSession())
       }

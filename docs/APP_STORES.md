@@ -1,4 +1,14 @@
-# openGym in Google Play and the App Store
+# PTD AI Coach & openGym in Google Play and the App Store
+
+> **PTD AI Coach standalone iOS release (`ai.ptdcoach.app`) — governs this branch:**
+> - **Build & verify locally on macOS:** `ruby scripts/ios/archive-ptd.rb <BUILD> <OUTPUT>` (injects `CURRENT_PROJECT_VERSION=<BUILD>`, builds the `VITE_PTD_COACH=1` mobile bundle with 280px MIT WebP clips from `APP_MEDIA_DIR`, adds Widgets, Watch, WatchWidgets, and `AnimationPacksDownloader`, signs with team `3R23253XDP` App Store profiles, exports `App.ipa`, and runs `scripts/ios/verify-ptd-ipa.py`).
+> - **App Privacy & Sign-in:** `frontend/ios/App/App/PrivacyInfo.xcprivacy` declares `NSPrivacyTracking = false` and 9 linked `AppFunctionality` collected data types (Name, EmailAddress, UserID, Health, Fitness, PhotosorVideos, PurchaseHistory, ProductInteraction, OtherUserContent). `ITSAppUsesNonExemptEncryption = false`.
+> - **Subscription & Review:** Mandatory PTD member sign-in (`my.ptdcoach.ai` OIDC + RevenueCat `ptd_coach_monthly` auto-renewing iOS in-app subscription; Android v1 sign-in only). Non-member in-app account deletion (Guideline 5.1.1(v)) lives on the iOS membership screen; active member account deletion lives in `Settings -> Account -> Delete my account`.
+> - **Exercise media:** MIT-licensed `fud-ai` / ExerciseDB WebP clips (see `NOTICE.md`). The upstream openGym sections below remain for upstream parity reference only.
+
+---
+
+# openGym in Google Play and the App Store (upstream reference)
 
 openGym ships to phones three ways, and to watches two more, all from the same code and the same version number:
 

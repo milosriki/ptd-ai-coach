@@ -11,8 +11,6 @@
 // an explicit press-again-to-exit rather than a silent no-op.
 import { MOBILE } from './mobile.js'
 import { useUI } from '../store/useUI.js'
-import { useStore } from '../store/useStore.js'
-import { ptdMember } from './ptd-member.js'
 import { t } from './i18n.js'
 import { tourBack } from './tour.js'
 
@@ -63,7 +61,7 @@ export function overlayTakesBack() {
 
 // Registers the listener for the native shell. No-op in web builds, where the browser
 // (or the PWA shell) walks history on its own and there is no plugin to talk to.
-export async function initBackButton() {
+export async function initBackButton({ isMember = () => false } = {}) {
   if (!MOBILE) return () => {}
   try {
     const { App } = await import('@capacitor/app')
@@ -73,10 +71,7 @@ export async function initBackButton() {
         pathname: window.location.hash.slice(1).split('?')[0] || '/',
         key: window.history.state?.key ?? window.location.hash,
       }),
-      isMember: () => {
-        const st = useStore.getState()
-        return ptdMember(st.config, st.user)
-      },
+      isMember,
       closeSheet: id => useUI.getState().closeSheet(id),
       toast: msg => useUI.getState().toast(msg),
       goBack: () => window.history.back(),

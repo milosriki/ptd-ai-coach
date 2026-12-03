@@ -126,9 +126,11 @@ export async function registerNativePushToken(token, { config = null, brainUrl =
 }
 
 /** Deregister this device's push token from Zone B on logout (`DELETE /api/push/register`). */
-export async function deregisterNativePushToken({ config = null, brainUrl = '', sessionToken = '', token = '', fetchFn = defaultFetch, relayFn = defaultRelay, clearSession = true } = {}) {
-  listenerSession++
-  useLocalMissedWorkout()
+export async function deregisterNativePushToken({ config = null, brainUrl = '', sessionToken = '', token = '', fetchFn = defaultFetch, relayFn = defaultRelay, clearSession = true, preserveOnFail = false } = {}) {
+  if (!preserveOnFail) {
+    listenerSession++
+    useLocalMissedWorkout()
+  }
   const cleanToken = String(token || readStoredPushToken()).trim()
   const stored = await loadBrainSession()
   const auth = String(sessionToken || stored?.sessionToken || '').trim()
@@ -162,8 +164,10 @@ export async function deregisterNativePushToken({ config = null, brainUrl = '', 
     } catch { ok = false }
   }
   note(ok ? 'deregistered' : 'deregister_failed', { hadToken: !!cleanToken })
-  saveRoute('')
-  saveStoredPushToken('')
+  if (!preserveOnFail || ok) {
+    saveRoute('')
+    saveStoredPushToken('')
+  }
   if (clearSession) await clearBrainSession()
   return { ok, hadToken: !!cleanToken }
 }
