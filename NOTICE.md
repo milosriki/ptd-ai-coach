@@ -193,6 +193,14 @@ The decoded string is what openGym keeps; the photo itself is never stored.
 - **Keychain / secure token storage — `@aparajita/capacitor-secure-storage` (`^8.0.1`):** licensed
   under the **MIT License** (<https://github.com/aparajita/capacitor-secure-storage>).
 
+### PTD AI Coach brand imagery (`frontend/public/brand/*`)
+
+The 15 brand, coach-portrait, meal, and gym photographs under `frontend/public/brand/` are owned or
+commercially licensed by PTD Fitness / Yin Young Sports Services for use in PTD AI Coach (`ptdcoach.ai`,
+`ai.ptdcoach.app`). Metadata/EXIF headers are stripped before distribution. These PTD brand assets and
+trademarks are **not** licensed for third-party commercial reuse under AGPL-3.0; forks of the open-source
+application code must replace `frontend/public/brand/*` and PTD AI Coach branding with their own assets.
+
 ## Garmin watches: the Connect IQ Mobile SDK
 
 The phone's link to the openGym Garmin watch app (docs/GARMIN.md) uses Garmin's **Connect IQ
