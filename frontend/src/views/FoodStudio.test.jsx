@@ -236,10 +236,55 @@ describe('Food Studio: meals', () => {
     expect(mocks.restored).toEqual(['m1'])
   })
 
+  it('clears the remembered food day when its last meal is deleted and restores it on Undo', async () => {
+    const yesterday = shiftDate(TODAY, -1)
+    mocks.S = { ...mocks.S, ptdFoodDays: [yesterday, TODAY] }
+    const origDelete = api.deleteMemberMeal.getMockImplementation()
+    const origRestore = api.restoreMemberMeal.getMockImplementation()
+    const mealSnapshot = structuredClone(mocks.day.meals[0])
+    api.deleteMemberMeal.mockImplementationOnce(async id => {
+      mocks.removed.push(id)
+      mocks.day.meals = []
+      mocks.day.totals = { kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, fibre_g: 0 }
+      return { ok: true }
+    })
+    api.restoreMemberMeal.mockImplementationOnce(async id => {
+      mocks.restored.push(id)
+      mocks.day.meals = [mealSnapshot]
+      return { ok: true }
+    })
+    try {
+      await mount(<FoodStudio />)
+      await click(host.querySelector('.fs-del'))
+      expect(mocks.S.ptdFoodDays).toEqual([yesterday])
+      const toast = mocks.toasts.at(-1)
+      await act(async () => { await toast.onAction() })
+      expect(mocks.S.ptdFoodDays).toEqual([yesterday, TODAY])
+    } finally {
+      api.deleteMemberMeal.mockImplementation(origDelete)
+      api.restoreMemberMeal.mockImplementation(origRestore)
+    }
+  })
+
+  it('keeps the remembered food day when another meal still remains on that day', async () => {
+    mocks.S = { ...mocks.S, ptdFoodDays: [TODAY] }
+    mocks.day.meals.push({ ...structuredClone(mocks.day.meals[0]), id: 'm2', title: 'Greek yogurt' })
+    api.deleteMemberMeal.mockImplementationOnce(async id => {
+      mocks.removed.push(id)
+      mocks.day.meals = mocks.day.meals.filter(m => m.id !== id)
+      return { ok: true }
+    })
+    await mount(<FoodStudio />)
+    await click(host.querySelector('.fs-del'))
+    expect(mocks.S.ptdFoodDays).toEqual([TODAY])
+  })
+
   it('a spoon of oil on a logged meal goes in as its own line', async () => {
+    mocks.S = { ...mocks.S, ptdFoodDays: [] }
     await mount(<FoodStudio />)
     await click(byText(host, '+Oil +119'))
     expect(mocks.logged.at(-1)).toMatchObject({ save: true, title: 'Cooking olive oil', kcal: 119, fat_g: 13.5, logged_date: TODAY })
+    expect(mocks.S.ptdFoodDays).toEqual([TODAY])
   })
 
   it('opens the way in the dock asked for, once, and clears the request', async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BADGES, GRID_DAYS, SHIELD_MAX, SHIELD_START, automaticity, badgesFor, daysBetween, foodDaysToRemember, gridActiveDays, habitDays, habitWalk, heatGrid, newBadges } from './ptd-habit.js'
+import { BADGES, FOOD_DAYS_LIMIT, GRID_DAYS, SHIELD_MAX, SHIELD_START, automaticity, badgesFor, daysBetween, foodDaysToRemember, forgetFoodDay, gridActiveDays, habitDays, habitWalk, heatGrid, newBadges } from './ptd-habit.js'
 
 const run = (from, n) => daysBetween(from, new Date(Date.parse(from + 'T12:00:00Z') + (n - 1) * 86400000).toISOString().slice(0, 10))
 
@@ -191,11 +191,25 @@ describe('habitDays: what is known of each day', () => {
     expect(days['2026-11-29']).toBeUndefined()
     expect(days['2026-11-30']).toBeUndefined()
   })
-  it('remembers new meal days once, newest 180', () => {
+  it('remembers new meal days once and retains enough history for a 365-day meal streak (400 cap)', () => {
     const r = foodDaysToRemember(S, fuel)
     expect(r.fresh).toEqual(['2026-11-28'])
     expect(r.next).toEqual(['2026-10-01', '2026-11-28'])
     expect(foodDaysToRemember({ ptdFoodDays: ['2026-11-28'] }, fuel).fresh).toEqual([])
+    expect(FOOD_DAYS_LIMIT).toBeGreaterThanOrEqual(365)
+    const many = run('2025-11-01', FOOD_DAYS_LIMIT + 5)
+    const kept = foodDaysToRemember({ ptdFoodDays: many.slice(0, -1) }, { [many.at(-1)]: { kcal: 1800, logged: true } }).next
+    expect(kept).toHaveLength(FOOD_DAYS_LIMIT)
+    expect(kept[0]).toBe(many[5])
+    expect(kept.at(-1)).toBe(many.at(-1))
+    const walk = habitWalk({ activeDays: kept, today: kept.at(-1) })
+    expect(walk.streak).toBe(FOOD_DAYS_LIMIT)
+    expect(walk.streak).toBeGreaterThanOrEqual(365)
+  })
+  it('forgets a deleted food day cleanly without touching other days', () => {
+    expect(forgetFoodDay({ ptdFoodDays: ['2026-11-28', '2026-11-29'] }, '2026-11-29')).toEqual({ changed: true, next: ['2026-11-28'] })
+    expect(forgetFoodDay({ ptdFoodDays: ['2026-11-28'] }, '2026-11-29')).toEqual({ changed: false, next: ['2026-11-28'] })
+    expect(forgetFoodDay(null, 'bad-date')).toEqual({ changed: false, next: [] })
   })
   it('survives a profile with nothing in it', () => {
     expect(habitDays(undefined)).toEqual({ days: {}, activeDays: [] })

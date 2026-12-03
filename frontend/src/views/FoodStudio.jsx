@@ -16,7 +16,7 @@ import {
   hoursMinutes, macroView, makeRow, mealHealth, mealPayload, provenanceOf, waterOn, weekStrip, weeklyBank, yesterdayUnused,
 } from '../lib/nutrition-studio.js'
 import { countEndedFast, countSavedMeal } from '../lib/ptd-badge-counts.js'
-import { foodDaysToRemember } from '../lib/ptd-habit.js'
+import { foodDaysToRemember, forgetFoodDay } from '../lib/ptd-habit.js'
 import { restoreAfterMeal } from '../lib/ptd-restore.js'
 import Icon from '../components/Icon.jsx'
 import { Button } from '../components/ui.jsx'
@@ -175,10 +175,31 @@ export default function FoodStudio() {
   const setFast = next => update(s => { const counted = countEndedFast(s, next, Date.now()); if (counted) Object.assign(s, counted); s.ptdFast = next })
 
   const remove = async meal => {
+    const mealDay = typeof meal?.logged_date === 'string' ? meal.logged_date : date
     try {
       await deleteMemberMeal(meal.id)
-      await load()
-      toast(t('Meal removed'), { action: t('Undo'), onAction: async () => { try { await restoreMemberMeal(meal.id); await load() } catch (e) { toast(foodError(e)) } } })
+      const next = await load()
+      if (next && next.linked !== false && next.date === mealDay && Array.isArray(next.meals) && next.meals.length === 0) {
+        update(s => {
+          const { changed, next: kept } = forgetFoodDay(s, mealDay)
+          if (changed) s.ptdFoodDays = kept
+        })
+      }
+      toast(t('Meal removed'), {
+        action: t('Undo'),
+        onAction: async () => {
+          try {
+            await restoreMemberMeal(meal.id)
+            const restored = await load()
+            if (!restored || (restored.date === mealDay && Array.isArray(restored.meals) && restored.meals.length > 0)) {
+              update(s => {
+                const { fresh, next: kept } = foodDaysToRemember(s, { [mealDay]: { logged: true, kcal: Number(meal?.kcal) || 0 } })
+                if (fresh.length) s.ptdFoodDays = kept
+              })
+            }
+          } catch (e) { toast(foodError(e)) }
+        },
+      })
     } catch (e) { toast(foodError(e)) }
   }
   // A spoon of oil on a meal that is already logged goes in as a line of its own: the day's total
@@ -187,6 +208,10 @@ export default function FoodStudio() {
     try {
       const row = makeRow(chip.row)
       await logMemberMeal(mealPayload({ title: row.name, source: 'manual', rows: [row] }, { date, slot: 'snack' }))
+      update(s => {
+        const { fresh, next } = foodDaysToRemember(s, { [date]: { logged: true, kcal: Number(row.kcal) || 0 } })
+        if (fresh.length) s.ptdFoodDays = next
+      })
       await load()
       toast(t('Added to today'))
     } catch (e) { toast(foodError(e)) }

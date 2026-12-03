@@ -160,9 +160,19 @@ export function habitDays(S, fuelDays = {}) {
   return { days, activeDays: Object.keys(days).filter(d => days[d].workout || days[d].meal) }
 }
 
-/** The meal days in `fuelDays` that `S.ptdFoodDays` does not hold yet, and the list once they are added (newest 180 kept). */
+/** Enough remembered meal days to cover a full 365-day streak milestone with margin. */
+export const FOOD_DAYS_LIMIT = 400
+
+/** The meal days in `fuelDays` that `S.ptdFoodDays` does not hold yet, and the list once they are added (newest 400 kept). */
 export function foodDaysToRemember(S, fuelDays = {}) {
   const had = new Set(Array.isArray(S?.ptdFoodDays) ? S.ptdFoodDays : [])
   const fresh = Object.entries(fuelDays || {}).filter(([d, f]) => ISO.test(d) && f && f.logged !== false && (f.kcal != null || f.protein != null) && !had.has(d)).map(([d]) => d)
-  return { fresh, next: [...had, ...fresh].filter(d => typeof d === 'string' && ISO.test(d)).sort().slice(-180) }
+  return { fresh, next: [...had, ...fresh].filter(d => typeof d === 'string' && ISO.test(d)).sort().slice(-FOOD_DAYS_LIMIT) }
+}
+
+/** Drop a remembered meal day (for example after the member deletes that day's last meal). */
+export function forgetFoodDay(S, day) {
+  const prev = Array.isArray(S?.ptdFoodDays) ? S.ptdFoodDays.filter(d => typeof d === 'string' && ISO.test(d)) : []
+  if (typeof day !== 'string' || !ISO.test(day) || !prev.includes(day)) return { changed: false, next: prev }
+  return { changed: true, next: prev.filter(d => d !== day) }
 }
