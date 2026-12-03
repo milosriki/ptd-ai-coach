@@ -36,8 +36,10 @@ async function deviceAllows() {
   return !target || target.local || await hasAiConsent(target)
 }
 
+const BRIEF_SKIPPED = Symbol('brief-skipped')
+
 async function fetchBrief(d) {
-  if (!await deviceAllows()) return null
+  if (!await deviceAllows()) return BRIEF_SKIPPED
   return api('/api/coach/brief', { method: 'POST', body: JSON.stringify({ d, lang: getLang() }), timeout: BRIEF_REQUEST_MS })
 }
 
@@ -69,9 +71,12 @@ export default function CoachBrief({ fallback = [] }) {
       let failed = false
       const promise = fetchBrief(d).catch(() => { failed = true; return null })
       asking = { key, promise }
-      promise.then(a => { if (!failed) held = { key, answer: a }; if (asking?.key === key) asking = null })
+      promise.then(a => {
+        if (!failed && a !== BRIEF_SKIPPED) held = { key, answer: a }
+        if (asking?.key === key) asking = null
+      })
     }
-    asking.promise.then(a => { if (!gone) setAnswer(a) })
+    asking.promise.then(a => { if (!gone) setAnswer(a === BRIEF_SKIPPED ? null : a) })
     return () => { gone = true }
   }, [eligible, key]) // eslint-disable-line react-hooks/exhaustive-deps
 

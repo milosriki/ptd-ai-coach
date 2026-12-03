@@ -173,20 +173,39 @@ export function sortActions(data, payload, answer, ctx = {}) {
         else out.push({ type: 'import', libraryId: a.libraryId, title: (payload.routineLibrary.find(e => e.id === a.libraryId) || {}).title || '' });
         break;
       case 'meal_log': {
-        const desc = cut(a.text || a.name, 300);
-        if (!desc) errors.push(`${where}.text is required for meal_log`);
+        if (!payload?.nutrition && !payload?.member) break;
+        const raw = isStr(a.text) ? a.text : isStr(a.name) ? a.name : '';
+        const clean = raw.replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g, '').trim();
+        const desc = cut(clean, 300);
+        if (!desc || /https?:\/\//i.test(desc)) errors.push(`${where}.text is required for meal_log (plain food description, no URLs)`);
         else out.push({ type: 'meal_log', text: desc, slot: MEAL_SLOTS.includes(a.slot) ? a.slot : 'meal' });
         break;
       }
       case 'nutrition_targets': {
-        const kcal = Math.round(Number(a.kcal));
-        const proteinG = Math.round(Number(a.proteinG));
-        const carbsG = Math.round(Number(a.carbsG));
-        const fatG = Math.round(Number(a.fatG));
+        if (!payload?.nutrition && !payload?.member) break;
+        const okNum = v => typeof v === 'number' && Number.isFinite(v);
+        if (!okNum(a.kcal) || !okNum(a.proteinG) || !okNum(a.carbsG) || !okNum(a.fatG)) {
+          errors.push(`${where} (nutrition_targets) needs numeric kcal, proteinG, carbsG, fatG`);
+          break;
+        }
+        const kcal = Math.round(a.kcal);
+        const proteinG = Math.round(a.proteinG);
+        const carbsG = Math.round(a.carbsG);
+        const fatG = Math.round(a.fatG);
+        const macroKcal = 4 * proteinG + 4 * carbsG + 9 * fatG;
+        const tol = Math.max(250, Math.round(kcal * 0.25));
         if (!isInt(kcal, 1000, 6000) || !isInt(proteinG, 50, 350) || !isInt(carbsG, 0, 800) || !isInt(fatG, 20, 250)) {
           errors.push(`${where} (nutrition_targets) needs valid integer kcal (1000-6000), proteinG (50-350), carbsG (0-800), fatG (20-250)`);
+        } else if (Math.abs(kcal - macroKcal) > tol) {
+          errors.push(`${where} (nutrition_targets) kcal (${kcal}) does not match macros (${macroKcal} kcal)`);
         } else {
-          out.push({ type: 'nutrition_targets', kcal, proteinG, carbsG, fatG, ...(isStr(a.why) ? { why: cut(a.why, 240) } : {}) });
+          const cleanWhy = isStr(a.why)
+            ? cut(a.why.replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g, '').trim(), 240)
+            : '';
+          out.push({
+            type: 'nutrition_targets', kcal, proteinG, carbsG, fatG,
+            ...(cleanWhy && !/https?:\/\//i.test(cleanWhy) ? { why: cleanWhy } : {}),
+          });
         }
         break;
       }

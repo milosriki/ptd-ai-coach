@@ -121,7 +121,7 @@ export function useStages(running, count = 3, ms = 1400) {
  * being stored; what comes back is a list of ingredients the member corrects. The meal's totals
  * are always the sum of that list. Nothing is written until Confirm.
  */
-export default function ConfirmMeal({ file, draft: given, date, onSaved, close }) {
+export default function ConfirmMeal({ file, draft: given, date, slot = '', onSaved, close }) {
   const toast = useUI(s => s.toast)
   const [phase, setPhase] = useState(given ? 'edit' : 'reading')
   const [draft, setDraft] = useState(given || null)
@@ -183,7 +183,8 @@ export default function ConfirmMeal({ file, draft: given, date, onSaved, close }
     if (busy || !rows.some(r => r.qty > 0)) return
     setBusy(true); setError('')
     try {
-      const r = await logMemberMeal(mealPayload({ ...draft, title: draft.title.trim() || t('Meal') }, { date, slot: slotAt(new Date().getHours()) }))
+      const chosenSlot = ['breakfast', 'lunch', 'dinner', 'snack', 'meal'].includes(slot) ? slot : slotAt(new Date().getHours())
+      const r = await logMemberMeal(mealPayload({ ...draft, title: draft.title.trim() || t('Meal') }, { date, slot: chosenSlot }))
       if (!r?.meal) throw Object.assign(new Error('not saved'), { status: 502 })
       if (photo?.thumb) saveThumb(r.meal.id, photo.thumb)
       onSaved?.(r.meal)

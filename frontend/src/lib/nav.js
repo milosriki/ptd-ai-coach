@@ -1,9 +1,19 @@
 // Lets non-component modules (sheet flows) navigate. App registers the router's navigate.
+import * as RR from 'react-router-dom'
 let _nav = () => {}
 let _loc = null
 export const setNav = fn => { _nav = fn }
 export const setLoc = loc => { _loc = loc || null }
 export const currentLoc = () => _loc
+/** Reads React Router's location inside a Router (so iOS swipe-back preview pages see their own
+ *  location), falling back to `currentLoc()` in unit tests that partially mock `react-router-dom`. */
+export function useSafeLocation() {
+  try {
+    const inRouter = typeof RR.useInRouterContext === 'function' ? RR.useInRouterContext() : false
+    if (inRouter && typeof RR.useLocation === 'function') return RR.useLocation()
+  } catch { /* partial react-router-dom test mock or outside Router */ }
+  return _loc
+}
 // `opts` goes to the router as is ({ replace: true }).
 export const nav = (to, opts) => (opts ? _nav(to, opts) : _nav(to))
 

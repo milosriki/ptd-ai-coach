@@ -2162,12 +2162,16 @@ export const useStore = create((set, get) => {
       if (left.owed && !force) return owedResult(left)
       await stopTimers()
       // Before the sessions end: a token relayed through this server is removed with this session.
+      // Keep the Zone B session intact until /api/logout/all succeeds so a failed request leaves the user signed in cleanly.
       if (MOBILE) {
         await import('../lib/native-push-client.js')
-          .then(m => m.deregisterNativePushToken({ config: get().config }))
+          .then(m => m.deregisterNativePushToken({ config: get().config, clearSession: false }))
           .catch(() => {})
       }
       await api('/api/logout/all', { method: 'POST', body: '{}' })
+      if (MOBILE && import.meta.env?.VITE_PTD_COACH === '1') {
+        await import('../lib/ptd-mobile-auth.js').then(m => m.clearBrainSession()).catch(() => {})
+      }
       if (left.owed && !(await stashOwed())) return owedResult(left, { stashed: false })
       if (!left.owed && !(await stashActive())) return { owed: true, count: 0, stashed: false }
       await clearLocalSession()
@@ -2183,6 +2187,11 @@ export const useStore = create((set, get) => {
     // proof, the last admin) or not answered, nothing here changes and the caller says why.
     async deleteAccount(name, proof = {}) {
       const uid = get().user?.id
+      if (MOBILE) {
+        await import('../lib/native-push-client.js')
+          .then(m => m.deregisterNativePushToken({ config: get().config, clearSession: false }))
+          .catch(() => {})
+      }
       const result = await api('/api/account/delete', { method: 'POST', body: JSON.stringify({ name, ...proof }) })
       if (MOBILE && import.meta.env?.VITE_PTD_COACH === '1') {
         await import('../lib/ptd-mobile-auth.js').then(m => m.clearBrainSession())

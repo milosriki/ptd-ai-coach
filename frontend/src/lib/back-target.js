@@ -4,7 +4,7 @@
 // previews and lands on the exact same route) and its click handler.
 import { currentLoc, pathBefore } from './nav.js'
 
-const VALID_ROUTE = /^\/[a-z0-9/_-]*$/i
+const VALID_ROUTE = /^\/(?!\/)[a-z0-9/_-]*$/i
 const ROOT_OF = {
   '/home': 'Today',
   '/food': 'Food',
@@ -62,7 +62,7 @@ export function backLabelFor(path, t = s => s) {
 export function goBack(nav, { loc, fallback = '/home' } = {}) {
   const target = resolveBackPath({ loc, fallback })
   const idx = (() => { try { return Number(globalThis.history?.state?.idx) || 0 } catch { return 0 } })()
-  if (idx > 0 && cleanRoute(pathBefore()) === target && !loc?.state?.from) {
+  if (idx > 0 && cleanRoute(pathBefore()) === target) {
     nav(-1)
     return target
   }

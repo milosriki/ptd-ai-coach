@@ -13,7 +13,7 @@ import { FIXED_MEAL, prescribeNextMeal } from '../lib/ptd-meal-pick.js'
 import CoachFace from '../components/CoachFace.jsx'
 import {
   FAT_CHIPS, WATER_GOAL_ML, WATER_STEP_ML, addWater, calorieBudget, caloriesView, dailyScore, draftFromMeal, draftFromProduct, fastingState, goalOf,
-  hoursMinutes, macroView, makeRow, mealHealth, mealPayload, waterOn, weekStrip, weeklyBank, yesterdayUnused,
+  hoursMinutes, macroView, makeRow, mealHealth, mealPayload, provenanceOf, waterOn, weekStrip, weeklyBank, yesterdayUnused,
 } from '../lib/nutrition-studio.js'
 import { countEndedFast, countSavedMeal } from '../lib/ptd-badge-counts.js'
 import { foodDaysToRemember } from '../lib/ptd-habit.js'
@@ -64,7 +64,7 @@ export default function FoodStudio() {
       if (id === request.current) { setDay(null); setStatus('unavailable') }
     }
   }, [date, user?.id])
-  useEffect(() => { setStatus('loading'); load(date); return () => { request.current++ } }, [date]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setStatus('loading'); load(date); return () => { request.current++ } }, [load, date])
   useEffect(() => {
     const onVisible = () => { if (document.visibilityState === 'visible') load() }
     document.addEventListener('visibilitychange', onVisible)
@@ -95,7 +95,7 @@ export default function FoodStudio() {
   }
   const confirm = (props) => openSheet(close => <ConfirmMeal {...props} date={date} close={close} onSaved={mealSaved} />)
   const fridge = file => openSheet(close => <FridgeSheet close={close} file={file} onDraft={(draft, again) => (draft ? confirm({ draft }) : fridge(again))} />)
-  const words = (initialText = '') => openSheet(close => <WordsSheet close={close} initialText={typeof initialText === 'string' ? initialText : ''} onDraft={draft => confirm({ draft })} />)
+  const words = (initialText = '', slot = '') => openSheet(close => <WordsSheet close={close} initialText={typeof initialText === 'string' ? initialText : ''} onDraft={draft => confirm({ draft, slot })} />)
   const manual = (barcode) => openSheet(close => <ManualSheet close={close} barcode={barcode} onDraft={draft => confirm({ draft })} />)
   // A scanned code of 8 to 14 digits is looked up first: a known product opens on the confirm sheet
   // to check and edit, anything else falls back to typing the numbers from the pack, as before.
@@ -130,18 +130,20 @@ export default function FoodStudio() {
   // The dock's + button or Coach's meal_log action lands here with ?log=photo | voice | barcode | fridge.
   const asked = params.get('log')
   const askedText = params.get('q') || ''
+  const rawSlot = params.get('slot') || ''
+  const askedSlot = ['breakfast', 'lunch', 'dinner', 'snack', 'meal'].includes(rawSlot) ? rawSlot : ''
   const handled = useRef(null)
   useEffect(() => {
     if (!asked) { handled.current = null; return }
-    const sig = asked + ':' + askedText
+    const sig = asked + ':' + askedText + ':' + askedSlot
     if (handled.current === sig) return
     handled.current = sig
     setParams({}, { replace: true })
     if (!FLOWS.includes(asked)) return
-    if (asked === 'voice') words(askedText)
+    if (asked === 'voice') words(askedText, askedSlot)
     else if (asked === 'barcode') barcode()
     else quickLog(asked)
-  }, [asked, askedText]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [asked, askedText, askedSlot]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- the day in numbers ----
   const targets = day?.targets || {}
@@ -350,7 +352,7 @@ export default function FoodStudio() {
               </span>
             </button>
             <button type="button" className="fs-round fs-del" aria-label={t('Remove {0}', m.title)} onClick={() => remove(m)}><Icon name="trash" /></button>
-            {m.source === 'photo_ai' && <div className="fs-chips">
+            {provenanceOf(m.source) === 'photo' && <div className="fs-chips">
               <span className="lbl2">{t('Cooking fat?')}</span>
               {FAT_CHIPS.map(c => <button type="button" key={c.id} className="fs-chip" onClick={() => addFat(c)}>{chipLabel(c.id)}</button>)}
             </div>}

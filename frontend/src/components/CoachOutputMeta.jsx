@@ -161,7 +161,7 @@ export function ReportCoachSheet({ chatId, messageId, snippet, invoker, close, o
             onClick={() => setReason(opt.value)}
             disabled={busy}
           >
-            <span>{opt.label}</span>
+            <span>{t(opt.label)}</span>
             {reason === opt.value && <Icon name="check" />}
           </button>
         ))}

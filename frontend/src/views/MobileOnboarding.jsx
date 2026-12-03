@@ -216,13 +216,18 @@ export function PtdMobileOnboarding({ platformOverride = null, authDeps = {} } =
   const connectWithIdToken = useStore(s => s.connectWithIdToken)
   // The coach chosen in the quiz before sign-in (lib/ptd-coaches.js), named on the trial screens.
   const coachName = useStore(s => coachOf(s.S?.ptdCoach).name)
-  const [platform, setPlatform] = useState(() => platformOverride || 'ios')
+  const initialPlatform = (() => {
+    if (platformOverride) return platformOverride
+    const p = globalThis.Capacitor?.getPlatform?.()
+    return p === 'ios' || p === 'android' ? p : 'ios'
+  })()
+  const [platform, setPlatform] = useState(initialPlatform)
   // iPhone, best flow (2 Dec 2026): a new install starts with the quiz, before any account
   // ('welcome', then 'quiz': views/CoachIntake.jsx guest mode), and signs up to save the plan.
   // Android keeps sign-in first: it has no purchase path in the app. A returning member taps
   // "I already have an account". A quiz already answered on this phone goes straight to saving it.
   const quizDone = useStore(s => !!s.S?.coach?.intakeDraft?.guestDone)
-  const [step, setStep] = useState(() => platformOverride === 'android' ? 'auth' : quizDone ? 'auth' : 'welcome')
+  const [step, setStep] = useState(() => initialPlatform !== 'ios' ? 'auth' : quizDone ? 'auth' : 'welcome')
   // 'welcome' | 'quiz' | 'auth' | 'checking' | 'ios_offer' | 'ios_syncing' | 'android_inactive'
   const [authMode, setAuthMode] = useState(() => quizDone ? 'signup' : 'signin') // 'signin' | 'signup' (iOS only)
   const [email, setEmail] = useState('')

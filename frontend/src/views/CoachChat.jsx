@@ -14,7 +14,7 @@
 // on this screen.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { closeThenNav, currentLoc } from '../lib/nav.js'
+import { closeThenNav, useSafeLocation } from '../lib/nav.js'
 import { resolveBackPath, backLabelFor, goBack } from '../lib/back-target.js'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
@@ -85,7 +85,7 @@ function summarizePending(p) {
 
 export default function CoachChat() {
   const nav = useNavigate()
-  const loc = currentLoc()
+  const loc = useSafeLocation()
   const S = useStore(s => s.S)
   const user = useStore(s => s.user)
   const config = useStore(s => s.config)

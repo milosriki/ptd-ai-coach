@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { ALLERGIES, DIETS, LIKED_FOODS } from './onboarding-v2.js'
-import { FIXED_MEAL, PTD_MEALS, mealPick, mealsFitting } from './ptd-meal-pick.js'
+import { FIXED_MEAL, PTD_MEALS, mealPick, mealsFitting, prescribeNextMeal } from './ptd-meal-pick.js'
 
 const MEAT = ['chicken', 'beef', 'lamb']
 const ANIMAL = [...MEAT, 'fish', 'eggs', 'yoghurt', 'cheese']
@@ -105,5 +105,18 @@ describe('the PTD pick', () => {
 
   it('reads a broken diet or allergy list as none given', () => {
     expect(mealPick({ liked: ['lamb'], diet: 'rocket', allergies: 'nuts', today: '2026-11-30' }).foods).toContain('lamb')
+  })
+
+  it('prescribeNextMeal respects meal window hours, allergies, diet, and remaining protein', () => {
+    const morning = prescribeNextMeal({ diet: 'none', allergies: ['dairy'], liked: ['eggs'], today: '2026-12-03', hour: 8, remainingProtein: 45, remainingKcal: 650 })
+    expect(morning.slot).toBe('breakfast')
+    expect(morning.meal.allergens).not.toContain('dairy')
+    expect(morning.needProtein).toBe(true)
+
+    const evening = prescribeNextMeal({ diet: 'vegan', allergies: ['nuts'], liked: ['lentils'], today: '2026-12-03', hour: 19, remainingProtein: 10, remainingKcal: 400 })
+    expect(evening.slot).toBe('dinner')
+    expect(evening.meal.diets).toContain('vegan')
+    expect(evening.meal.allergens).not.toContain('nuts')
+    expect(evening.needProtein).toBe(false)
   })
 })

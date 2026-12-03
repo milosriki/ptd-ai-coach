@@ -288,7 +288,7 @@ body:has(.composer) #toast{top:calc(var(--sat) + var(--conn) + 64px);bottom:auto
 .voice-banner{
   max-width:560px;margin:0 auto 8px;display:flex;align-items:center;gap:8px;
   padding:8px 8px 8px 12px;border-radius:14px;background:var(--surface-2);color:var(--label);
-  font-size:var(--fs-footnote);line-height:1.4;border:1px solid var(--sep-op)
+  font-size:var(--fs-callout);line-height:1.4;border:1px solid var(--sep-op)
 }
 .voice-banner span{flex:1;min-width:0}
 .voice-banner-x{width:44px;height:44px;border-radius:99px;flex:none;display:flex;align-items:center;justify-content:center;background:transparent;color:var(--label-2)}

@@ -11,6 +11,8 @@
 // an explicit press-again-to-exit rather than a silent no-op.
 import { MOBILE } from './mobile.js'
 import { useUI } from '../store/useUI.js'
+import { useStore } from '../store/useStore.js'
+import { ptdMember } from './ptd-member.js'
 import { t } from './i18n.js'
 import { tourBack } from './tour.js'
 
@@ -18,15 +20,17 @@ import { tourBack } from './tour.js'
 export const EXIT_WINDOW = 2000
 
 // What a back press means, given what is on screen. Pure, so the table below is testable.
-export function decideBack({ top, pathname, canGoBack, exitArmed }) {
+export function decideBack({ top, pathname, canGoBack, exitArmed, member = false }) {
   if (top) return top.locked ? 'ignore' : 'sheet'   // a locked sheet swallows back on purpose
   // A root tab must not replay older tabs or abandoned detail pages before it can exit.
-  const atRoot = pathname === '/' || /^\/(home|plan|stats|library)\/?$/i.test(pathname)
+  // For PTD members, /food is a root room and /library is a pushed sub-screen under Train (/plan).
+  const rootRe = member ? /^\/(home|plan|food|stats)\/?$/i : /^\/(home|plan|food|stats|library)\/?$/i
+  const atRoot = pathname === '/' || rootRe.test(pathname)
   if (canGoBack && !atRoot) return 'history'
   return exitArmed ? 'exit' : 'arm-exit'
 }
 
-export function makeBackHandler({ getSheets, getLocation = () => ({}), closeSheet, toast, goBack, exit, now = Date.now }) {
+export function makeBackHandler({ getSheets, getLocation = () => ({}), isMember = () => false, closeSheet, toast, goBack, exit, now = Date.now }) {
   let armedAt = -Infinity, armedKey
   return (ev = {}) => {
     const sheets = getSheets()
@@ -35,6 +39,7 @@ export function makeBackHandler({ getSheets, getLocation = () => ({}), closeShee
       top: sheets[sheets.length - 1],
       pathname,
       canGoBack: !!ev.canGoBack,
+      member: !!isMember(),
       // A tab switch, even away and back, cancels the warning from the previous entry.
       exitArmed: key === armedKey && now() - armedAt < EXIT_WINDOW,
     })
@@ -68,6 +73,10 @@ export async function initBackButton() {
         pathname: window.location.hash.slice(1).split('?')[0] || '/',
         key: window.history.state?.key ?? window.location.hash,
       }),
+      isMember: () => {
+        const st = useStore.getState()
+        return ptdMember(st.config, st.user)
+      },
       closeSheet: id => useUI.getState().closeSheet(id),
       toast: msg => useUI.getState().toast(msg),
       goBack: () => window.history.back(),

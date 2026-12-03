@@ -121,7 +121,7 @@ export default function StudioHeader() {
   const A = S.active
   const today = todayISO()
   const coach = coachOf(S.ptdCoach)
-  const streak = useMemo(() => streakInfo(S, today).current, [S.workouts, S.weekStart, S.streakRule, today]) // eslint-disable-line react-hooks/exhaustive-deps
+  const streak = useMemo(() => streakInfo(S, today).current, [S, today])
   const done = A ? setsDoneActive(A) : 0
   const total = A ? setUnitsTotal(A.entries) : 0
   // Embers rise when the header arrives on a streak, and again on every fifth set ticked.

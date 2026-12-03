@@ -1,5 +1,5 @@
-// Findings of the 1 Dec 2026 iOS design review (WebKit at 440x956, an elementFromPoint tap probe and
-// alpha-blended contrast; report in ~/.gstack/projects/milosriki-ptd-ai-coach/). Painted heights there:
+// Findings of the 1 Dec 2026 iOS design review (WebKit at 440x956, elementFromPoint tap probe and
+// alpha-blended contrast audit). Painted heights there:
 // .qchip 35, .pcard-tab 34, .ob-wd 38, the inline segmented control 28. Each keeps its painted size
 // and gets an invisible ::before that brings the tap to 44 or more, the way .iconbtn and .chip do
 // (tap-targets.test.js). The Coach's small grey text measured 2.49:1 and 3.02:1 at 11 px; it moves to

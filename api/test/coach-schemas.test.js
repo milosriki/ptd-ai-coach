@@ -14,7 +14,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CREATE_SCHEMA, REVIEW_SCHEMA } from '../coach/core/schemas.js';
+import { ASK_SCHEMA, CREATE_SCHEMA, REVIEW_SCHEMA } from '../coach/core/schemas.js';
 import { strictSchema } from '../coach/core/adapters/openai.js';
 import { geminiSchema, geminiSpec } from '../coach/core/adapters/gemini.js';
 import { validatePlan } from '../coach/core/validate.js';
@@ -104,4 +104,15 @@ test('the Gemini request carries responseSchema only when the schema fits its su
 
   const none = geminiSpec.body({ prompt: 'P', system: null, maxTokens: 100 }).generationConfig;
   assert.equal('responseSchema' in none, false);
+});
+
+test('ASK_SCHEMA compiles cleanly through strictSchema with nutrition action fields and handles geminiSchema safely', () => {
+  const s = strictSchema(ASK_SCHEMA);
+  const props = s.properties.actions.items.properties;
+  for (const field of ['slot', 'kcal', 'proteinG', 'carbsG', 'fatG']) {
+    assert.ok(field in props, `ASK_SCHEMA action property ${field} present`);
+  }
+  // ASK_SCHEMA uses union types for review-like fields, so geminiSchema cleanly returns null (json-mime path).
+  const g = geminiSchema(ASK_SCHEMA);
+  assert.ok(g === null || !JSON.stringify(g).includes('additionalProperties'));
 });

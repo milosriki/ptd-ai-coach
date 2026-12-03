@@ -52,9 +52,11 @@ export default function TodayRoom({ fuel, tally, session, restDay, done, onStart
   // The service answers for two weeks only; remember the meal days it named for the 12-week grid.
   useEffect(() => {
     if (!fuel?.days) return
-    const { fresh, next } = foodDaysToRemember(S, fuel.days)
-    if (fresh.length) update(s => { s.ptdFoodDays = next })
-  }, [fuel]) // eslint-disable-line react-hooks/exhaustive-deps
+    update(s => {
+      const { fresh, next } = foodDaysToRemember(s, fuel.days)
+      if (fresh.length) s.ptdFoodDays = next
+    })
+  }, [fuel, update])
 
   const ready = S.ptdReadiness?.d === today ? S.ptdReadiness.v : null
   const [slide, setSlide] = useState(ready ?? 1)

@@ -69,12 +69,13 @@ export async function registerNativePushToken(token, { config = null, brainUrl =
   const stored = await loadBrainSession()
   const auth = String(sessionToken || stored?.sessionToken || '').trim()
   const plat = platform || (await nativePlatform().catch(() => 'ios')) || 'ios'
-  if (!auth) {
-    // No Zone B session on this phone (signed in on an older build, or it expired): the app's own
-    // server relays the token for the signed-in member. Only linked:true counts as registered.
+  const runRelay = async () => {
     if (attempt !== registrationAttempt) return { ok: false, skipped: 'superseded' }
+    let relayReq
     try {
-      const r = await relayFn('POST', { token: cleanToken, platform: plat })
+      relayReq = Promise.resolve().then(() => relayFn('POST', { token: cleanToken, platform: plat }))
+      registrations.add(relayReq)
+      const r = await relayReq
       const ok = r?.ok === true && r?.linked === true
       if (ok) saveRoute('relay')
       note(ok ? 'relay_registered' : 'relay_not_linked', { platform: plat })
@@ -84,7 +85,12 @@ export async function registerNativePushToken(token, { config = null, brainUrl =
       note('relay_failed', { status: e?.status ?? 0 })
       confirmed(false)
       return { ok: false, via: 'relay', status: e?.status ?? 0 }
-    }
+    } finally { registrations.delete(relayReq) }
+  }
+  if (!auth) {
+    // No Zone B session on this phone (signed in on an older build, or it expired): the app's own
+    // server relays the token for the signed-in member. Only linked:true counts as registered.
+    return runRelay()
   }
   const base = String(brainUrl || stored?.brainUrl || resolveBrainUrl(config)).replace(/\/+$/, '')
   if (attempt !== registrationAttempt) return { ok: false, skipped: 'superseded' }
@@ -102,6 +108,10 @@ export async function registerNativePushToken(token, { config = null, brainUrl =
     })
     registrations.add(request)
     const res = await request
+    if (res?.status === 401) {
+      registrations.delete(request)
+      return runRelay()
+    }
     const receipt = res?.ok && config?.remoteMissedWorkout === true && typeof res.json === 'function'
       ? await res.json().catch(() => null) : null
     confirmed(receipt?.registered === true && receipt?.ok === true && receipt?.platform === plat)
@@ -142,10 +152,9 @@ export async function deregisterNativePushToken({ config = null, brainUrl = '', 
       ok = !!res?.ok
     } catch { ok = false }
   }
-  // A token that reached Zone B through the relay (or a phone without a Zone B session) is
-  // removed the same way, while the member's session here is still good: a shared phone must
-  // not keep showing the last member's check-ins on its lock screen.
-  if (cleanToken && !ok && (!auth || readRoute() === 'relay')) {
+  // If direct deregistration was skipped or refused (e.g., expired local Zone B session), always
+  // fall back to the authenticated Zone A relay while the member's session here is still valid.
+  if (cleanToken && !ok) {
     try {
       await Promise.allSettled([...registrations])
       const r = await relayFn('DELETE', { token: cleanToken })

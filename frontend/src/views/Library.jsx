@@ -4,7 +4,7 @@ import { useUI } from '../store/useUI.js'
 import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store/useStore.js'
 import { ptdMember } from '../lib/ptd-member.js'
-import { currentLoc } from '../lib/nav.js'
+import { useSafeLocation } from '../lib/nav.js'
 import { resolveBackPath, backLabelFor, goBack } from '../lib/back-target.js'
 import { EXDB, BODYPARTS, allExercises, equipmentOf, byCategory, searchExercises, similarExercises } from '../lib/exercises.js'
 import { MUSCLE_NAME } from '../lib/muscles.js'
@@ -29,7 +29,7 @@ import { isOn } from '../lib/modules.js'
 
 export default function Library() {
   const nav = useNavigate()
-  const loc = currentLoc()
+  const loc = useSafeLocation()
   const S = useStore(s => s.S)
   const member = useStore(s => ptdMember(s.config, s.user))
   const backPath = member ? resolveBackPath({ loc, fallback: '/plan' }) : null

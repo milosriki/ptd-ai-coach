@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { currentLoc } from '../../lib/nav.js'
+import { useSafeLocation } from '../../lib/nav.js'
 import { useStore } from '../../store/useStore.js'
 import { t, tn, exerciseNameClass, exerciseNameFor } from '../../lib/i18n.js'
 import { DAYS, fmtNum, isoOf, todayISO, weekDayOffset, weekStartOf } from '../../lib/format.js'
@@ -84,7 +84,7 @@ function DayStrip({ S, today }) {
  */
 export default function TrainHub() {
   const nav = useNavigate()
-  const loc = currentLoc()
+  const loc = useSafeLocation()
   const S = useStore(s => s.S)
   const user = useStore(s => s.user)
   const update = useStore(s => s.update)
@@ -110,7 +110,7 @@ export default function TrainHub() {
   const kit = opts ? opts.equipment : cleanEquipment(S.ptdEquip)
   const sore = opts ? opts.excludedMuscles : []
   // What the adaptation changed, read back from the plan as it was before it.
-  const diff = useMemo(() => (adapted ? adaptPlannedSession(S, S.ptdAdapt.opts, today).diff : null), [adapted, S.ptdAdapt, today]) // eslint-disable-line react-hooks/exhaustive-deps
+  const diff = useMemo(() => (adapted ? adaptPlannedSession(S, S.ptdAdapt.opts, today).diff : null), [adapted, S, today])
 
   const choose = change => {
     if (live || !routines.length) return
@@ -146,7 +146,7 @@ export default function TrainHub() {
   }, [asked, today, update])
 
   const shownMinutes = useCountUp(minutesNow)
-  const streak = useMemo(() => streakInfo(S, today).current, [S.workouts, S.weekStart, S.streakRule, today]) // eslint-disable-line react-hooks/exhaustive-deps
+  const streak = useMemo(() => streakInfo(S, today).current, [S, today])
   const slots = routines.flatMap(r => r.ex || [])
   const first = slots.find(s => EXIDX[s.id]) || null
   const thumbs = [...new Set(slots.map(s => s.id))].filter(id => EXIDX[id]).slice(0, 4)
@@ -160,7 +160,7 @@ export default function TrainHub() {
   }
 
   const now = useMemo(() => Date.now(), [S.workouts]) // eslint-disable-line react-hooks/exhaustive-deps
-  const fatigue = useMemo(() => fatigueOf(S.workouts, now, { unit: S.unit, activities: activityStimuli(S, now) }), [S.workouts, S.unit, S.activities, now]) // eslint-disable-line react-hooks/exhaustive-deps
+  const fatigue = useMemo(() => fatigueOf(S.workouts, now, { unit: S.unit, activities: activityStimuli(S, now) }), [S, now])
   const fuelDay = fuel?.status === 'ready' ? fuel.days?.[today] : null
   const hasFuel = !!fuelDay && fuelDay.kcal != null
   const onPace = hasFuel && fuelDay.target?.kcal > 0 && fuelDay.kcal <= fuelDay.target.kcal * 1.05

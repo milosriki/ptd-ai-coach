@@ -6,7 +6,8 @@ import { knownTrial } from '../../lib/ptd-trial.js'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { t } from '../../lib/i18n.js'
 import { vibrate } from '../../lib/sound.js'
-import { setMemberTargets } from '../../lib/api.js'
+import { IS_APPLE, setMemberTargets } from '../../lib/api.js'
+import { MOBILE } from '../../lib/mobile.js'
 import { CELEBRATION_SPARKS } from '../../lib/particles.js'
 import { COACHES, coachOf, coachPortrait } from '../../lib/ptd-coaches.js'
 import {
@@ -319,11 +320,12 @@ function Commitment({ name, committed, onCommit, burst }) {
 // paywall from RevenueCat, lib/ptd-trial.js), never from a server setting; the reminder they
 // promise is scheduled from the subscription's own end date when the trial starts.
 function Reassurance({ coach, trial }) {
+  const isIosApp = MOBILE && (IS_APPLE || globalThis.Capacitor?.getPlatform?.() === 'ios')
   const access = [t('Today'), t('Full access to your coach, food and training.'), 'bolt']
   const shields = [t('2 streak shields included'), t('A missed day uses a shield, not your streak.'), 'shield']
   const rows = trial
     ? [access, [t('Day {0}', String(trial.reminderDay)), t('A reminder 24 hours before your trial ends.'), 'bell'], shields]
-    : [access, [t('Cancel any time'), t('In Apple Subscriptions or your web billing portal.'), 'calendar'], shields]
+    : [access, [t('Cancel any time'), isIosApp ? t('In Apple ID Account Settings.') : t('In Apple Subscriptions or your web billing portal.'), 'calendar'], shields]
   return <>
     <div className="ob2-orb-row"><CoachOrb colors={coach.orb} size={72} /></div>
     <div className="ob-eyebrow ob2-center">{trial ? t('No payment due now') : t('You are in')}</div>

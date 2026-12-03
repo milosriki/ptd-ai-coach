@@ -2292,7 +2292,8 @@ setInterval(() => {
 // person taps "send test" a few times and starts a rest after each set; a loop does neither.
 const PUSH_TESTS = createWindow({ max: 10, windowMs: 600000 });
 const REST_TIMER_SETS = createWindow({ max: 60, windowMs: 60000 });
-setInterval(() => { PUSH_TESTS.sweep(); REST_TIMER_SETS.sweep(); }, 600000).unref();
+const NUTRITION_BURST = createWindow({ max: 120, windowMs: 60000 });
+setInterval(() => { PUSH_TESTS.sweep(); REST_TIMER_SETS.sweep(); NUTRITION_BURST.sweep(); }, 600000).unref();
 function pushThrottled(res, win, user) {
   const wait = win.take(user.id);
   if (!wait) return false;
@@ -2809,6 +2810,7 @@ const routes = {
   'GET /api/me/nutrition/day': async (req, res) => {
     const user = readSession(req);
     if (!user) return json(res, 401, { error: 'not signed in' });
+    if (pushThrottled(res, NUTRITION_BURST, user)) return;
     const date = new URL(req.url, 'http://localhost').searchParams.get('date') || new Date().toISOString().slice(0, 10);
     if (!memberFoodDate(date)) return json(res, 400, { error: 'invalid local date' });
     const day = await NUTRITION.getDay(user.id, { date });
@@ -2821,6 +2823,7 @@ const routes = {
   'POST /api/me/nutrition/log': async (req, res) => {
     const user = readSession(req);
     if (!user) return json(res, 401, { error: 'not signed in' });
+    if (pushThrottled(res, NUTRITION_BURST, user)) return;
     const meal = cleanMealLog(await readBody(req));
     if (meal.error) return json(res, 400, { error: meal.error, code: 'invalid' });
     if (meal.body.logged_date && !memberFoodDate(meal.body.logged_date)) return json(res, 400, { error: 'invalid local date', code: 'invalid' });
@@ -2836,6 +2839,7 @@ const routes = {
   'POST /api/me/push-token': async (req, res) => {
     const user = readSession(req);
     if (!user) return json(res, 401, { error: 'not signed in' });
+    if (pushThrottled(res, NUTRITION_BURST, user)) return;
     const b = await readBody(req);
     const token = typeof b?.token === 'string' ? b.token.trim() : '';
     const platform = b?.platform === 'android' ? 'android' : b?.platform === 'ios' ? 'ios' : '';
@@ -2850,6 +2854,7 @@ const routes = {
   'DELETE /api/me/push-token': async (req, res) => {
     const user = readSession(req);
     if (!user) return json(res, 401, { error: 'not signed in' });
+    if (pushThrottled(res, NUTRITION_BURST, user)) return;
     const b = await readBody(req);
     const token = typeof b?.token === 'string' ? b.token.trim() : '';
     if (!PUSH_TOKEN_RE.test(token)) return json(res, 400, { error: 'invalid push token', code: 'invalid' });
@@ -2862,6 +2867,7 @@ const routes = {
   'DELETE /api/me/nutrition/log': async (req, res) => {
     const user = readSession(req);
     if (!user) return json(res, 401, { error: 'not signed in' });
+    if (pushThrottled(res, NUTRITION_BURST, user)) return;
     const id = new URL(req.url, 'http://localhost').searchParams.get('id') || '';
     if (!MEAL_ID.test(id)) return json(res, 400, { error: 'invalid meal', code: 'invalid' });
     memberFoodAnswer(res, await NUTRITION.deleteMeal(user.id, id));
@@ -2871,6 +2877,7 @@ const routes = {
   'PATCH /api/me/nutrition/log': async (req, res) => {
     const user = readSession(req);
     if (!user) return json(res, 401, { error: 'not signed in' });
+    if (pushThrottled(res, NUTRITION_BURST, user)) return;
     const id = text((await readBody(req)).restoreId);
     if (!MEAL_ID.test(id)) return json(res, 400, { error: 'invalid meal', code: 'invalid' });
     memberFoodAnswer(res, await NUTRITION.restoreMeal(user.id, id));
@@ -2879,6 +2886,7 @@ const routes = {
   'POST /api/me/nutrition/targets': async (req, res) => {
     const user = readSession(req);
     if (!user) return json(res, 401, { error: 'not signed in' });
+    if (pushThrottled(res, NUTRITION_BURST, user)) return;
     const targets = cleanTargets(await readBody(req));
     if (!targets) return json(res, 400, { error: 'invalid targets', code: 'invalid' });
     memberFoodAnswer(res, await NUTRITION.setTargets(user.id, targets));
@@ -2889,6 +2897,7 @@ const routes = {
   'GET /api/me/nutrition/barcode': async (req, res) => {
     const user = readSession(req);
     if (!user) return json(res, 401, { error: 'not signed in' });
+    if (pushThrottled(res, NUTRITION_BURST, user)) return;
     const code = new URL(req.url, 'http://localhost').searchParams.get('code') || '';
     if (!BARCODE.test(code)) return json(res, 400, { error: 'invalid barcode', code: 'invalid' });
     memberFoodAnswer(res, await NUTRITION.lookupBarcode(user.id, code));
