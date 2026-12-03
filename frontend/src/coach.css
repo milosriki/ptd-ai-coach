@@ -75,7 +75,7 @@
 /* ---------- chat ---------- */
 .chat{padding-bottom:calc(40px + var(--composer-extra,0px))}
 .chat-hdr{
-  display:flex;align-items:center;gap:10px;
+  display:flex;align-items:center;gap:6px;
   /* Pinned like a messenger's title bar: it eats the app shell's top padding so the blur
      reaches the status bar, and gives it back as its own padding — below the connection
      indicator (--conn) when there is one. */
@@ -85,10 +85,34 @@
   background:var(--bg);background:color-mix(in srgb,var(--bg) 88%,transparent);
   -webkit-backdrop-filter:saturate(180%) blur(12px);backdrop-filter:saturate(180%) blur(12px)
 }
+.chat-hdr .chat-back{
+  display:inline-flex;align-items:center;gap:1px;min-width:44px;min-height:44px;padding:0 8px 0 2px;
+  border-radius:99px;background:var(--surface);border:1px solid var(--sep-op);
+  color:var(--acc-ink);font-size:var(--fs-footnote);font-weight:600;flex:none;
+  transition:transform var(--fast) var(--ease);
+}
+.chat-hdr .chat-back .icn{font-size:1.125rem;--icon-stroke:2.2}
+.chat-hdr .chat-back:active{transform:scale(var(--press-scale-sm))}
+.chat-hdr .chat-more{min-width:44px;min-height:44px;width:44px;height:44px}
+.chat-hdr .chat-name h1{font-size:1.0625rem;line-height:1.15;white-space:nowrap}
 .chat-hdr .chat-av{
-  width:38px;height:38px;border-radius:12px;background:transparent;color:var(--on-acc);
+  width:34px;height:34px;border-radius:12px;background:transparent;color:var(--on-acc);
   display:flex;align-items:center;justify-content:center;font-size:var(--fs-title3);flex:none
 }
+.coach-cmd{display:flex;flex-direction:column;gap:10px;margin-bottom:4px}
+.coach-cmd-k{font-size:var(--fs-caption);font-weight:700;letter-spacing:.08em;color:var(--acc-ink)}
+.coach-cmd-stats{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-radius:14px;background:var(--surface-2)}
+.coach-cmd-row{display:flex;align-items:center;gap:8px;font-size:var(--fs-subhead);font-weight:500;color:var(--label)}
+.coach-cmd-row .icn{color:var(--acc-ink);flex:none}
+.coach-cmd-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.coach-cmd-btn{
+  display:flex;align-items:center;gap:8px;min-height:48px;padding:10px 12px;border-radius:16px;
+  background:var(--surface-2);border:1px solid var(--sep-op);color:var(--label);
+  font-size:var(--fs-footnote);font-weight:600;text-align:start;line-height:1.25;
+  transition:transform var(--fast) var(--ease),background var(--fast);
+}
+.coach-cmd-btn .icn{color:var(--acc-ink);font-size:1.05rem;flex:none}
+.coach-cmd-btn:active{transform:scale(var(--press-scale))}
 :root[data-accent="brand"] .chat-hdr .chat-av{
   background:transparent;
   box-shadow:none;
@@ -311,7 +335,7 @@ body:has(.composer) #toast{top:calc(var(--sat) + var(--conn) + 64px);bottom:auto
 .chips-row::-webkit-scrollbar{display:none}
 .qchip{
   position:relative;
-  flex:none;display:inline-flex;align-items:center;gap:6px;padding:8px 13px;border-radius:99px;
+  flex:none;display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:10px 14px;border-radius:99px;
   background:var(--surface);color:var(--label);font-size:var(--fs-footnote);font-weight:500;letter-spacing:-.006em;
   border:1px solid var(--sep-op);transition:transform var(--fast),background var(--fast)
 }

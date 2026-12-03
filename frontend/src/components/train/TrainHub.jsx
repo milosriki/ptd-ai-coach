@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { currentLoc } from '../../lib/nav.js'
 import { useStore } from '../../store/useStore.js'
 import { t, tn, exerciseNameClass, exerciseNameFor } from '../../lib/i18n.js'
 import { DAYS, fmtNum, isoOf, todayISO, weekDayOffset, weekStartOf } from '../../lib/format.js'
@@ -83,12 +84,18 @@ function DayStrip({ S, today }) {
  */
 export default function TrainHub() {
   const nav = useNavigate()
+  const loc = currentLoc()
   const S = useStore(s => s.S)
   const user = useStore(s => s.user)
   const update = useStore(s => s.update)
   const today = todayISO()
   const [fuel] = useMemberFuel(user?.id ?? null)
   const [mapOpen, setMapOpen] = useState(false)
+  const search = loc?.search || (typeof window !== 'undefined' ? (window.location.hash.split('?')[1] || '') : '')
+  const wantAdapt = new URLSearchParams(search).get('adapt') === '1'
+  const adapted = adaptedToday(S, today)
+  const [adaptOpen, setAdaptOpen] = useState(() => wantAdapt || adapted)
+  useEffect(() => { if (wantAdapt || adapted) setAdaptOpen(true) }, [wantAdapt, adapted])
 
   // Yesterday's adaptation was for yesterday.
   useEffect(() => {
@@ -97,7 +104,6 @@ export default function TrainHub() {
 
   const routines = effectiveRoutines(S, today)
   const live = !!S.active
-  const adapted = adaptedToday(S, today)
   const opts = adapted ? S.ptdAdapt.opts : null
   const minutesNow = plannedMinutes(S, today)
   const tier = opts ? opts.tierMinutes : S.ptdTier ? tierOf(S.ptdTier).minutes : null
@@ -183,7 +189,7 @@ export default function TrainHub() {
           <span className="th-ready">{name ? t('Get ready, {0}', name) : t('Get ready')}</span>
           {adapted && kit !== DEFAULT_EQUIPMENT && <span className="th-hpill ice">{t('Hotel ready')}</span>}
         </div>
-        <div className="th-live">{t('Adaptive engine live')}</div>
+        <div className="th-live">{t('Coach’s session for today')}</div>
         <h2>{title}</h2>
         <div className="th-glass">
           <div className="th-pills">
@@ -221,61 +227,68 @@ export default function TrainHub() {
         <button type="button" className="th-cta" data-testid="th-start" onClick={start}>
           <Icon name="play" />{live ? t('Resume workout') : routines.length ? t('Start workout now') : t('Choose a workout')}
         </button>
-        <button type="button" className="th-custom" onClick={startPickerSheet} disabled={live}>
-          <Icon name="slider" /><span className="grow">{t('Custom workout')}</span><Icon name="chevronRight" />
+        <button type="button" className="th-custom" disabled={live}
+          onClick={() => nav('/coach', { state: { from: '/plan', prompt: t('Change today’s workout for me — ') } })}>
+          <Icon name="sparkles" /><span className="grow">{t('Ask Coach to change today')}</span><Icon name="chevronRight" />
         </button>
       </div>
     </div>
 
     {routines.length > 0 && <div className="ptd-card th-adapt">
-      <h3>{t('Adapt today in one tap')}</h3>
-      <p className="th-hint">{live ? t('A workout is running. Finish it to adapt the next one.') : t('Short on time, in a hotel gym, or something sore? Today’s plan changes, your routine comes back tomorrow.')}</p>
-      <div className="th-tiers" role="group" aria-label={t('Session length')}>
-        {TIERS.map(x => <button key={x.minutes} type="button" disabled={live} aria-pressed={tier === x.minutes}
-          className={'th-tier' + (tier === x.minutes ? ' on' : '')} onClick={() => choose({ tierMinutes: x.minutes })}>
-          <span>{tierLabel[x.minutes]}</span><b>{t('{0} min', fmtNum(x.minutes))}</b>
-        </button>)}
-      </div>
-      <div className="th-chips" role="group" aria-label={t('Equipment')}>
-        {EQUIPMENT.map(k => <button key={k} type="button" disabled={live} aria-pressed={kit === k}
-          className={'th-chip' + (kit === k ? ' on' : '')} onClick={() => choose({ equipment: k })}>{kitLabel[k]}</button>)}
-      </div>
-      <div className={'th-diff-wrap' + (adapted ? ' open' : '')} aria-live="polite">
-        <div className="th-diff-in">
-          {adapted && <div className="th-diff" data-testid="th-diff">
-            <div className="th-diff-head">
-              <strong>{t('Adapted for today: about {0} min, was {1}', fmtNum(diff.minutes.after), fmtNum(diff.minutes.before))}</strong>
-              <button type="button" className="th-undo" onClick={undo}><Icon name="undo" /> {t('Undo')}</button>
-            </div>
-            {changes.length > 0 ? <ul>{changes.map((line, i) => <li key={i}>{line}</li>)}</ul>
-              : <ul><li>{t('Nothing in today’s plan trains it first, so the plan stays as it is.')}</li></ul>}
+      <button type="button" className="th-adapt-toggle" aria-expanded={adaptOpen} onClick={() => setAdaptOpen(v => !v)}>
+        <span className="th-adapt-toggle-t">
+          <strong>{t('Adjust today (time, hotel gym, sore muscles)')}</strong>
+          <small>{adapted ? t('Adjusted for today · tap to edit or undo') : t('Only for today — your plan comes back tomorrow')}</small>
+        </span>
+        <Icon name={adaptOpen ? 'chevronUp' : 'chevronDown'} className="chev" />
+      </button>
+      {adaptOpen && <div className="th-adapt-body">
+        <div className="th-tiers" role="group" aria-label={t('Session length')}>
+          {TIERS.map(x => <button key={x.minutes} type="button" disabled={live} aria-pressed={tier === x.minutes}
+            className={'th-tier' + (tier === x.minutes ? ' on' : '')} onClick={() => choose({ tierMinutes: x.minutes })}>
+            <span>{tierLabel[x.minutes]}</span><b>{t('{0} min', fmtNum(x.minutes))}</b>
+          </button>)}
+        </div>
+        <div className="th-chips" role="group" aria-label={t('Equipment')}>
+          {EQUIPMENT.map(k => <button key={k} type="button" disabled={live} aria-pressed={kit === k}
+            className={'th-chip' + (kit === k ? ' on' : '')} onClick={() => choose({ equipment: k })}>{kitLabel[k]}</button>)}
+        </div>
+        <div className={'th-diff-wrap' + (adapted ? ' open' : '')} aria-live="polite">
+          <div className="th-diff-in">
+            {adapted && <div className="th-diff" data-testid="th-diff">
+              <div className="th-diff-head">
+                <strong>{t('Adapted for today: about {0} min, was {1}', fmtNum(diff.minutes.after), fmtNum(diff.minutes.before))}</strong>
+                <button type="button" className="th-undo" onClick={undo}><Icon name="undo" /> {t('Undo')}</button>
+              </div>
+              {changes.length > 0 ? <ul>{changes.map((line, i) => <li key={i}>{line}</li>)}</ul>
+                : <ul><li>{t('Nothing in today’s plan trains it first, so the plan stays as it is.')}</li></ul>}
+            </div>}
+          </div>
+        </div>
+        <div className="th-ready-inline">
+          <div className="th-kicker">{t('Muscle readiness')}</div>
+          <h3>{t('Tap a sore muscle to adapt around it')}</h3>
+          <div className="th-regions">
+            {REGIONS.map(r => {
+              const pct = readinessOf(fatigue, r.id)
+              const on = r.muscles.every(m => sore.includes(m))
+              return <button key={r.id} type="button" disabled={live} aria-pressed={on}
+                className={'th-region' + (on ? ' sore' : pct < 75 ? ' low' : '')} onClick={() => toggleSore(r.muscles)}>
+                <span>{regionLabel[r.id]}</span><b>{on ? t('Sore') : fmtNum(pct) + '%'}</b>
+              </button>
+            })}
+          </div>
+          <button type="button" className="th-maptoggle" aria-expanded={mapOpen} onClick={() => setMapOpen(v => !v)}>
+            <Icon name="person" />{mapOpen ? t('Hide the body map') : t('Pick on the body map, front and back')}
+          </button>
+          {mapOpen && <BodyMap className="tappable" load={fatigue} thresholds={FATIGUE_BANDS} body={S.body}
+            selected={sore} onMuscle={live ? undefined : slug => toggleSore(slug)} />}
+          {sore.length > 0 && <div className="th-sore">
+            {sore.map(m => <button key={m} type="button" disabled={live} onClick={() => toggleSore(m)} aria-label={t('{0}: no longer sore', t(MUSCLE_NAME[m] || m))}>
+              {t(MUSCLE_NAME[m] || m)}<Icon name="xmark" />
+            </button>)}
           </div>}
         </div>
-      </div>
-    </div>}
-
-    {routines.length > 0 && <div className="ptd-card th-ready-card">
-      <div className="th-kicker">{t('Muscle readiness')}</div>
-      <h3>{t('Tap a sore muscle to adapt around it')}</h3>
-      <div className="th-regions">
-        {REGIONS.map(r => {
-          const pct = readinessOf(fatigue, r.id)
-          const on = r.muscles.every(m => sore.includes(m))
-          return <button key={r.id} type="button" disabled={live} aria-pressed={on}
-            className={'th-region' + (on ? ' sore' : pct < 75 ? ' low' : '')} onClick={() => toggleSore(r.muscles)}>
-            <span>{regionLabel[r.id]}</span><b>{on ? t('Sore') : fmtNum(pct) + '%'}</b>
-          </button>
-        })}
-      </div>
-      <button type="button" className="th-maptoggle" aria-expanded={mapOpen} onClick={() => setMapOpen(v => !v)}>
-        <Icon name="person" />{mapOpen ? t('Hide the body map') : t('Pick on the body map, front and back')}
-      </button>
-      {mapOpen && <BodyMap className="tappable" load={fatigue} thresholds={FATIGUE_BANDS} body={S.body}
-        selected={sore} onMuscle={live ? undefined : slug => toggleSore(slug)} />}
-      {sore.length > 0 && <div className="th-sore">
-        {sore.map(m => <button key={m} type="button" disabled={live} onClick={() => toggleSore(m)} aria-label={t('{0}: no longer sore', t(MUSCLE_NAME[m] || m))}>
-          {t(MUSCLE_NAME[m] || m)}<Icon name="xmark" />
-        </button>)}
       </div>}
     </div>}
   </section>

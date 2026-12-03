@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { nav } from '../lib/nav.js'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import { t } from '../lib/i18n.js'
@@ -7,6 +8,9 @@ import { fmtNum, todayISO, DAYS } from '../lib/format.js'
 import { MOBILE } from '../lib/mobile.js'
 import { memberFoodDay, logMemberMeal, deleteMemberMeal, restoreMemberMeal } from '../lib/api.js'
 import { thumbOf } from '../lib/meal-image.js'
+import { coachOf } from '../lib/ptd-coaches.js'
+import { FIXED_MEAL, prescribeNextMeal } from '../lib/ptd-meal-pick.js'
+import CoachFace from '../components/CoachFace.jsx'
 import {
   FAT_CHIPS, WATER_GOAL_ML, WATER_STEP_ML, addWater, calorieBudget, caloriesView, dailyScore, draftFromMeal, draftFromProduct, fastingState, goalOf,
   hoursMinutes, macroView, makeRow, mealHealth, mealPayload, waterOn, weekStrip, weeklyBank, yesterdayUnused,
@@ -35,6 +39,7 @@ const Leaf = () => <svg className="fs-glyph" viewBox="0 0 24 24" aria-hidden="tr
 export default function FoodStudio() {
   const S = useStore(s => s.S)
   const user = useStore(s => s.user)
+  const coach = coachOf(S.ptdCoach)
   const { openSheet, toast } = useUI.getState()
   const [params, setParams] = useSearchParams()
   const today = todayISO()
@@ -90,7 +95,7 @@ export default function FoodStudio() {
   }
   const confirm = (props) => openSheet(close => <ConfirmMeal {...props} date={date} close={close} onSaved={mealSaved} />)
   const fridge = file => openSheet(close => <FridgeSheet close={close} file={file} onDraft={(draft, again) => (draft ? confirm({ draft }) : fridge(again))} />)
-  const words = () => openSheet(close => <WordsSheet close={close} onDraft={draft => confirm({ draft })} />)
+  const words = (initialText = '') => openSheet(close => <WordsSheet close={close} initialText={typeof initialText === 'string' ? initialText : ''} onDraft={draft => confirm({ draft })} />)
   const manual = (barcode) => openSheet(close => <ManualSheet close={close} barcode={barcode} onDraft={draft => confirm({ draft })} />)
   // A scanned code of 8 to 14 digits is looked up first: a known product opens on the confirm sheet
   // to check and edit, anything else falls back to typing the numbers from the pack, as before.
@@ -122,19 +127,21 @@ export default function FoodStudio() {
   const quickLog = only => openSheet(close => <QuickLogSheet close={close} only={only}
     onPhoto={file => confirm({ file })} onWords={words} onBarcode={barcode} onFridge={fridge} />)
 
-  // The dock's + button lands here with ?log=photo | voice | barcode | fridge: open that way in, once.
+  // The dock's + button or Coach's meal_log action lands here with ?log=photo | voice | barcode | fridge.
   const asked = params.get('log')
+  const askedText = params.get('q') || ''
   const handled = useRef(null)
   useEffect(() => {
     if (!asked) { handled.current = null; return }
-    if (handled.current === asked) return
-    handled.current = asked
+    const sig = asked + ':' + askedText
+    if (handled.current === sig) return
+    handled.current = sig
     setParams({}, { replace: true })
     if (!FLOWS.includes(asked)) return
-    if (asked === 'voice') words()
+    if (asked === 'voice') words(askedText)
     else if (asked === 'barcode') barcode()
     else quickLog(asked)
-  }, [asked]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [asked, askedText]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- the day in numbers ----
   const targets = day?.targets || {}
@@ -151,6 +158,12 @@ export default function FoodStudio() {
   }), [day, S.ptdSex]) // eslint-disable-line react-hooks/exhaustive-deps
   const bank = useMemo(() => weeklyBank({ dailyTarget: targets.kcal, week: day?.week, rolloverBonus: rolled }), [day, rolled]) // eslint-disable-line react-hooks/exhaustive-deps
   const strip = useMemo(() => weekStrip(today, day?.week), [today, day])
+  const remainingKcal = cal.known ? Math.max(0, Math.round(cal.left)) : null
+  const remainingProtein = targets.protein_g != null && totals.protein_g != null ? Math.max(0, Math.round(targets.protein_g - totals.protein_g)) : null
+  const nextMeal = useMemo(() => prescribeNextMeal({
+    liked: S.ptdLikedFoods, diet: S.ptdDiet, allergies: S.ptdAllergies,
+    remainingKcal, remainingProtein, hour: new Date().getHours(), today: date,
+  }), [S.ptdLikedFoods, S.ptdDiet, S.ptdAllergies, remainingKcal, remainingProtein, date])
   const water = waterOn(S.ptdWater, date)
   const fast = fastingState(S.ptdFast, now)
   const update = fn => useStore.getState().update(fn)
@@ -214,6 +227,30 @@ export default function FoodStudio() {
     </div>}
 
     {status === 'ready' && <>
+      <section className="ptd-card fs-coach" aria-label={t('AI Nutritionist')}>
+        <div className="fs-coach-top">
+          <CoachFace coach={coach} size={44} />
+          <div className="fs-coach-copy">
+            <div className="fs-eyebrow">{t('{0} · AI NUTRITIONIST', coach.name.toUpperCase())}</div>
+            <div className="ttl">{t('Next meal: {0}', t((nextMeal?.meal || FIXED_MEAL).title))}</div>
+            <p className="muted">
+              {remainingKcal != null && remainingProtein != null
+                ? t('{0} kcal and {1} g protein left today. {2}', fmtNum(remainingKcal), fmtNum(remainingProtein), t((nextMeal?.meal || FIXED_MEAL).line))
+                : t((nextMeal?.meal || FIXED_MEAL).line)}
+            </p>
+          </div>
+        </div>
+        <div className="fs-coach-actions">
+          <Button size="sm" variant="primary" icon="chat" style={{ minHeight: 44 }}
+            onClick={() => nav('/coach', { state: { from: '/food', prompt: t('What should I eat next to hit my remaining calories and protein today?') } })}>
+            {t('Ask AI Nutritionist')}
+          </Button>
+          <Button size="sm" icon="camera" style={{ minHeight: 44 }} onClick={() => quickLog('photo')}>
+            {t('Snap meal')}
+          </Button>
+        </div>
+      </section>
+
       <div className="ptd-card fs-hero">
         <button type="button" className="fs-hero-main" onClick={() => setMode(m => (m === 'left' ? 'eaten' : 'left'))}
           aria-label={t('Switch between calories left and calories eaten')}>

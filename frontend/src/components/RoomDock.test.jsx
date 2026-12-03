@@ -23,8 +23,8 @@ import RoomDock, { QUICK_LOG } from './RoomDock.jsx'
 import TabBar from './TabBar.jsx'
 import { retapTab } from '../lib/scroll-top.js'
 
-let host, root, where
-const Where = () => { const l = useLocation(); where = l.pathname + l.search; return null }
+let host, root, where, whereState
+const Where = () => { const l = useLocation(); where = l.pathname + l.search; whereState = l.state; return null }
 beforeEach(() => { host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host); mocks.S = { active: null } })
 afterEach(() => { act(() => root.unmount()); host.remove(); vi.clearAllMocks() })
 const mount = (at = '/home', el = <RoomDock />) => act(() => root.render(<MemoryRouter initialEntries={[at]}>{el}<Where /></MemoryRouter>))
@@ -33,11 +33,19 @@ const tab = name => tabs().find(b => b.textContent === name)
 const click = el => act(() => el.click())
 
 describe('RoomDock', () => {
-  it('is the four rooms, the current one marked', () => {
+  it('shows the four rooms around the center Coach button, current one marked', () => {
     mount('/stats')
-    expect(tabs().map(b => b.textContent)).toEqual(['Today', 'Food', 'Train', 'Progress'])
+    expect(tabs().map(b => b.textContent)).toEqual(['Today', 'Train', 'Food', 'Progress'])
     expect(tab('Progress').getAttribute('aria-current')).toBe('page')
     expect(tab('Today').getAttribute('aria-current')).toBeNull()
+    expect(host.querySelector('.roomdock-coach')).not.toBeNull()
+  })
+
+  it('tapping the center Coach button opens /coach carrying state.from so Back returns here', () => {
+    mount('/food')
+    click(host.querySelector('.roomdock-coach'))
+    expect(where).toBe('/coach')
+    expect(whereState).toEqual({ from: '/food' })
   })
 
   it('lights the room a deeper screen belongs to', () => {
@@ -53,32 +61,24 @@ describe('RoomDock', () => {
     expect(retapTab).toHaveBeenCalledWith('/food')
   })
 
-  it('the plus opens four ways to log a meal and each lands in the Food room', () => {
+  it('opens the four meal-log items when Today asks via ptd:quicklog, and closes on Escape', () => {
     mount('/home')
-    const fab = host.querySelector('.roomdock-fab')
-    expect(fab.getAttribute('aria-expanded')).toBe('false')
-    click(fab)
-    expect(fab.getAttribute('aria-expanded')).toBe('true')
+    act(() => { window.dispatchEvent(new CustomEvent('ptd:quicklog')) })
     const items = [...host.querySelectorAll('[role="menuitem"]')]
     expect(items.map(b => b.textContent)).toEqual(['Photo scan', 'Voice meal', 'Barcode', 'Fridge ideas'])
     expect(QUICK_LOG.map(q => q.id)).toEqual(['photo', 'voice', 'barcode', 'fridge'])
-    click(items[2])
-    expect(where).toBe('/food?log=barcode')
-    expect(host.querySelector('[role="menu"]')).toBeNull()
-  })
-
-  it('opens the same menu when Today asks for it, and closes on Escape', () => {
-    mount('/home')
-    act(() => { window.dispatchEvent(new CustomEvent('ptd:quicklog')) })
-    expect(host.querySelector('[role="menu"]')).not.toBeNull()
     act(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })) })
+    expect(host.querySelector('[role="menu"]')).toBeNull()
+    act(() => { window.dispatchEvent(new CustomEvent('ptd:quicklog')) })
+    click([...host.querySelectorAll('[role="menuitem"]')][2])
+    expect(where).toBe('/food?log=barcode')
     expect(host.querySelector('[role="menu"]')).toBeNull()
   })
 
   it('a running session shows its clock on Train and leads back to it', () => {
     mocks.S = { active: { start: Date.now() - 65000, name: 'Upper' } }
     mount('/home')
-    const train = tabs()[2]
+    const train = tab('Train') || tabs()[1]
     expect(train.getAttribute('aria-label')).toBe('Resume')
     expect(train.querySelector('.tab-time')).not.toBeNull()
     click(train)
@@ -88,7 +88,7 @@ describe('RoomDock', () => {
   it('a saved workout open in the editor is not a running session', () => {
     mocks.S = { active: { start: Date.now(), editingWorkoutId: 'w1' } }
     mount('/home')
-    expect(tabs()[2].textContent).toBe('Train')
+    expect(tabs()[1].textContent).toBe('Train')
   })
 })
 

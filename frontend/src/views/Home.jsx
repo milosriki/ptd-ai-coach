@@ -162,23 +162,27 @@ export default function Home() {
   // The member's one way into the Coach: intake first, then the chat. In the Today room it sits
   // on the coach's card, beside Scan meal.
   const coachButton = member && <Button variant="primary" icon="chat" disabled={!config?.coach?.enabled}
-    onClick={() => nav(S.coach?.intakeDraft || !returningToCoach ? '/coach/intake' : '/coach')}>
+    onClick={() => nav(S.coach?.intakeDraft || !returningToCoach ? '/coach/intake' : '/coach', { state: { from: '/home' } })}>
     {/* No config yet (a slow network on a cold start) is not "no coach": say it is loading. */}
     {config?.coach?.enabled ? S.coach?.intakeDraft ? t('Continue intake') : returningToCoach ? t('Open Coach') : t('Build my plan') : config ? t('Coach unavailable') : t('Loading…')}
   </Button>
 
+  if (member) {
+    return <div className="narrow">
+      <TodayRoom fuel={memberFuel} tally={weekTally(S, todayISO())} session={todayName || null} restDay={!todayRoutines.length}
+        done={!!doneToday} onStart={() => { if (S.active) nav('/workout'); else if (todayRoutines.length) startOrPreview(effectiveRoutineIds(S, todayISO())); else startPickerSheet() }}
+        coachAction={coachButton} trouble={trouble} />
+      <TrainerNotice />
+      {S.homeMuscleSets === true && <div className="card wsets-solo"><WeeklySetsHomeLine S={S} onOpen={() => nav('/stats?section=lifts')} /></div>}
+    </div>
+  }
+
   return <div className="narrow">
-    {/* PTD v2: a member's Home opens with the Today room (components/today/TodayRoom.jsx): the
-        streak and shields, the three rings, the coach's brief, readiness and the two cards that
-        lead into Food and Train. Everyone else keeps the plain header. */}
-    {member ? <TodayRoom fuel={memberFuel} tally={weekTally(S, todayISO())} session={todayName || null} restDay={!todayRoutines.length}
-      done={!!doneToday} onStart={() => { if (S.active) nav('/workout'); else if (todayRoutines.length) startOrPreview(effectiveRoutineIds(S, todayISO())); else startPickerSheet() }}
-      coachAction={coachButton} trouble={trouble} />
-    : <div className="hdr">
+    <div className="hdr">
       <SeasonDeco spot="header-bats" />
       <div><h1>{user ? t('Hi {0}', user.name) : 'PTD AI Coach'}</h1><div className="sub">{today.toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long' })}</div></div>
       <button className="iconbtn" data-tour="settings-gear" onClick={() => nav('/settings')} aria-label={trouble ? t('Settings') + ', ' + t('Connection problem') : t('Settings')}><Icon name="gear" />{trouble && <span className="tab-dot" aria-hidden="true" />}</button>
-    </div>}
+    </div>
     <TrainerNotice />
 
     <div className="card">

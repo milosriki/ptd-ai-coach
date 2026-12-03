@@ -1,6 +1,12 @@
 /* Room 4, Progress (components/progress/ProgressRoom.jsx). The canvas comes from index.css. */
 .progress-room{display:flex;flex-direction:column;gap:12px;margin-bottom:14px}
-.progress-eye{font-size:var(--fs-caption2);font-weight:700;letter-spacing:.14em;color:var(--acc-ink)}
+.progress-eye{font-size:var(--fs-caption);font-weight:700;letter-spacing:.08em;color:var(--acc-ink)}
+.progress-deep-toggle{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;margin:0 0 14px;text-align:start;color:var(--label)}
+.progress-deep-toggle .icn:first-child{color:var(--acc-ink);font-size:1.25rem;flex:none}
+.progress-deep-toggle .grow{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+.progress-deep-toggle strong{font-size:var(--fs-callout);font-weight:600;color:var(--label)}
+.progress-deep-toggle small{font-size:var(--fs-footnote);color:var(--label-2);line-height:1.35}
+.progress-deep-toggle .chev{color:var(--label-2);flex:none}
 .progress-big{font-size:var(--fs-title2);font-weight:700;letter-spacing:var(--ls-title);font-variant-numeric:tabular-nums;margin-top:2px}
 .progress-big.sm{font-size:var(--fs-title3)}
 .progress-sub{font-size:var(--fs-callout);color:var(--label-2);margin-top:2px}

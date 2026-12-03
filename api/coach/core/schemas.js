@@ -155,9 +155,10 @@ export const ASK_SCHEMA = {
       items: {
         type: 'object',
         properties: {
-          type: { type: 'string', enum: ['routine', 'schedule', 'swap', 'target', 'workout', 'start', 'note', 'exercise', 'show', 'import'] },
-          name: STR, routineId: STR, exId: STR, to: STR, libraryId: STR, text: STR, why: STR, bp: STR, mode: STR,
+          type: { type: 'string', enum: ['routine', 'schedule', 'swap', 'target', 'workout', 'start', 'note', 'exercise', 'show', 'import', 'meal_log', 'nutrition_targets'] },
+          name: STR, routineId: STR, exId: STR, to: STR, libraryId: STR, text: STR, why: STR, bp: STR, mode: STR, slot: STR,
           day: { type: 'integer' }, sets: { type: 'integer' }, reps: { type: 'integer' }, sec: { type: 'integer' },
+          kcal: { type: 'integer' }, proteinG: { type: 'integer' }, carbsG: { type: 'integer' }, fatG: { type: 'integer' },
           items: { type: 'array', maxItems: 14, items: ITEM }
         },
         required: ['type']

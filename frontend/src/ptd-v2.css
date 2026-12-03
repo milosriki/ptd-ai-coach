@@ -77,38 +77,42 @@ button.ptd-orb{cursor:pointer;min-width:44px;min-height:44px}
 }
 #tabbar.roomdock>*{pointer-events:auto}
 #tabbar.roomdock .roomdock-pill{
-  flex:1;max-width:460px;display:flex;align-items:stretch;gap:2px;padding:5px;border-radius:99px;
-  background:rgba(255,255,255,.78);border:1px solid rgba(255,255,255,.8);
-  -webkit-backdrop-filter:saturate(180%) blur(16px);backdrop-filter:saturate(180%) blur(16px);
+  flex:1;max-width:460px;display:grid;grid-template-columns:1fr 1fr auto 1fr 1fr;align-items:center;gap:2px;padding:5px 6px;border-radius:99px;
+  background:rgba(255,255,255,.86);border:1px solid rgba(255,255,255,.88);
+  -webkit-backdrop-filter:saturate(180%) blur(18px);backdrop-filter:saturate(180%) blur(18px);
   box-shadow:0 14px 34px -16px rgba(30,26,36,.45),0 2px 6px -2px rgba(30,26,36,.12);
 }
 :root:not([data-theme="light"]) #tabbar.roomdock .roomdock-pill{
-  background:rgba(16,47,66,.82);border-color:rgba(140,224,255,.18);box-shadow:0 14px 34px -16px rgba(0,0,0,.7);
+  background:rgba(16,47,66,.88);border-color:rgba(140,224,255,.20);box-shadow:0 14px 34px -16px rgba(0,0,0,.75);
 }
 :root[data-room="ladder"] #tabbar.roomdock .roomdock-pill{background:rgba(22,25,35,.9);border-color:rgba(245,176,66,.2)}
 #tabbar.roomdock .roomdock-tab{
-  flex:1;min-height:52px;border-radius:99px;padding:5px 2px 4px;gap:2px;
+  min-width:0;min-height:52px;border-radius:99px;padding:5px 2px 4px;gap:2px;
   display:flex;flex-direction:column;align-items:center;justify-content:center;
-  color:var(--label-2);font-size:var(--fs-caption2);font-weight:600;
+  color:var(--label-2);font-size:var(--fs-caption);font-weight:600;
   transition:background var(--med) var(--ease),color var(--fast);
 }
-#tabbar.roomdock .roomdock-tab .icn{font-size:1.4375rem;color:inherit}
+#tabbar.roomdock .roomdock-tab .icn{font-size:1.375rem;color:inherit}
 #tabbar.roomdock .roomdock-tab.on{color:var(--acc-ink);background:var(--acc-soft)}
 #tabbar.roomdock .roomdock-tab .tab-time{font-variant-numeric:tabular-nums;color:var(--orange-ink,#ff9f0a)}
 #tabbar.roomdock .roomdock-tab:active{transform:scale(var(--press-scale))}
-#tabbar.roomdock .roomdock-fabwrap{position:relative;flex:none}
-#tabbar.roomdock .roomdock-fab{
-  flex:none;width:60px;height:60px;border-radius:50%;padding:0;
-  display:flex;align-items:center;justify-content:center;
-  background:#1e1a24;color:#ffffff;box-shadow:0 14px 28px -12px rgba(30,26,36,.7),inset 0 1px 0 rgba(255,255,255,.14);
-  transition:transform var(--fast) var(--ease),background var(--med);
+#tabbar.roomdock .roomdock-coach{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
+  min-width:60px;min-height:56px;margin:-12px 4px -4px;padding:0;
+  color:var(--acc-ink);font-size:var(--fs-caption);font-weight:700;
+  transition:transform var(--fast) var(--ease);
 }
-:root:not([data-theme="light"]) #tabbar.roomdock .roomdock-fab{background:linear-gradient(145deg,#6d4aff,#5233db 55%,#3b2299);box-shadow:0 14px 28px -12px rgba(82,51,219,.8),inset 0 1px 0 rgba(255,255,255,.24)}
-#tabbar.roomdock .roomdock-fab .icn{font-size:1.75rem;--icon-stroke:2.2;color:inherit;transition:transform 360ms cubic-bezier(.34,1.56,.64,1)}
-#tabbar.roomdock.open .roomdock-fab .icn{transform:rotate(45deg)}
-#tabbar.roomdock .roomdock-fab:active{transform:scale(var(--press-scale-sm))}
+#tabbar.roomdock .roomdock-coach-ring{
+  display:inline-flex;align-items:center;justify-content:center;padding:3px;border-radius:50%;
+  background:linear-gradient(145deg,#6d4aff 0%,#4a2fcb 60%,#21164a 100%);
+  box-shadow:0 10px 24px -10px rgba(74,47,203,.85),0 0 0 2px var(--surface);
+}
+:root:not([data-theme="light"]) #tabbar.roomdock .roomdock-coach{color:#8ce0ff}
+:root:not([data-theme="light"]) #tabbar.roomdock .roomdock-coach-ring{box-shadow:0 10px 24px -8px rgba(109,74,255,.9),0 0 0 2px #102f42}
+#tabbar.roomdock .roomdock-coach:active{transform:scale(var(--press-scale-sm))}
 #tabbar.roomdock .roomdock-scrim{position:fixed;inset:0;flex:none;background:rgba(30,26,36,.28);border-radius:0;animation:ptd-fade var(--med) ease both}
-#tabbar.roomdock .roomdock-menu{position:absolute;bottom:72px;inset-inline-end:0;display:flex;flex-direction:column;align-items:flex-end;gap:10px}
+#tabbar.roomdock .roomdock-menu{position:absolute;bottom:84px;inset-inline-end:16px;display:flex;flex-direction:column;align-items:flex-end;gap:10px}
+#tabbar.roomdock .roomdock-menu.center{inset-inline-end:auto;align-items:center}
 #tabbar.roomdock .roomdock-item{
   flex:none;flex-direction:row;align-items:center;gap:10px;min-height:48px;padding:4px 4px 4px 16px;border-radius:99px;
   background:var(--surface-raised);color:var(--label);font-size:var(--fs-callout);font-weight:600;white-space:nowrap;

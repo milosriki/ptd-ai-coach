@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildSession, swapPick, sessionRoutine, targetMuscles, estimateMinutes, capOf } from './session-builder.js'
+import { buildSession, swapPick, sessionRoutine, targetMuscles, estimateMinutes, parseRepCount, capOf } from './session-builder.js'
 import { EXIDX } from './exercises.js'
 import { musclesOf } from './muscles.js'
 import { exAvailable } from './equipment.js'
@@ -86,5 +86,18 @@ describe('session builder', () => {
 
   it('nothing picked, nothing built', () => {
     expect(buildSession(base(), opts({ terms: [] })).picks).toEqual([])
+  })
+
+  it('parses rep ranges cleanly so estimateMinutes never returns NaN', () => {
+    expect(parseRepCount('8-10')).toBe(9)
+    expect(parseRepCount('10–12')).toBe(11)
+    expect(parseRepCount(12)).toBe(12)
+    expect(parseRepCount('invalid', 10)).toBe(10)
+    const mins = estimateMinutes([
+      { id: '0025', sets: 4, reps: '8-10' },
+      { id: '0292', sets: 4, reps: '10-12' },
+    ])
+    expect(Number.isFinite(mins)).toBe(true)
+    expect(mins).toBeGreaterThan(10)
   })
 })

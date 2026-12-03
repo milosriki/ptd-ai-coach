@@ -97,12 +97,37 @@ export function pickConfig (S, e, compound) {
 }
 
 /** The minutes a list of routine entries takes, roughly: work, rest and a minute and a half to set up each. */
+/** Parses numeric or range rep targets ("8-10" -> 9, 12 -> 12) so time estimates never become NaN. */
+export function parseRepCount (reps, fallback = 10) {
+  if (typeof reps === 'number' && Number.isFinite(reps) && reps > 0) return reps
+  const s = String(reps ?? '').trim()
+  if (!s) return fallback
+  const range = s.match(/^(\d+(?:\.\d+)?)\s*[-–—]\s*(\d+(?:\.\d+)?)/)
+  if (range) {
+    const a = Number(range[1]), b = Number(range[2])
+    if (Number.isFinite(a) && Number.isFinite(b) && (a + b) > 0) return (a + b) / 2
+  }
+  const single = s.match(/(\d+(?:\.\d+)?)/)
+  if (single) {
+    const n = Number(single[1])
+    if (Number.isFinite(n) && n > 0) return n
+  }
+  return fallback
+}
+
 export function estimateMinutes (cfgs) {
   let sec = 0
-  for (const c of cfgs) {
-    const sets = Math.max(1, c.sets || 1)
-    const work = c.mode === 'time' ? (c.sec || 30) : Math.max(35, (c.reps || 10) * 4)
-    sec += sets * work + (sets - 1) * (c.restSec || 90) + 90
+  for (const c of cfgs || []) {
+    if (!c) continue
+    const setsNum = Number(c.sets)
+    const sets = Math.max(1, Number.isFinite(setsNum) && setsNum > 0 ? setsNum : 1)
+    const secNum = Number(c.sec)
+    const work = c.mode === 'time'
+      ? (Number.isFinite(secNum) && secNum > 0 ? secNum : 30)
+      : Math.max(35, parseRepCount(c.reps, 10) * 4)
+    const restNum = Number(c.restSec)
+    const rest = Number.isFinite(restNum) && restNum > 0 ? restNum : 90
+    sec += sets * work + (sets - 1) * rest + 90
   }
   return Math.round(sec / 60)
 }

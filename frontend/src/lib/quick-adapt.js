@@ -283,6 +283,7 @@ export function expireAdapt(s, today = todayISO()) {
 
 /** About how long today's plan takes as it stands now, in minutes (0 on a rest day). */
 export function plannedMinutes(S, today = todayISO()) {
+  if (!S || !S.dayPlan || !Array.isArray(S.routines)) return 0
   const restSec = Number(S?.restSec) > 0 ? Number(S.restSec) : 90
   return minutesOf(effectiveRoutines(S, today).flatMap(r => r.ex || []), restSec)
 }

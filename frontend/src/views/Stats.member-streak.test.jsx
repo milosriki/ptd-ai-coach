@@ -53,7 +53,11 @@ describe('the Week streak card in the Stats overview', () => {
     expect(host.querySelector('[data-streak-card]')).toBeNull()
     expect(host.textContent).not.toContain('Week streak')
     expect(host.textContent).not.toContain('How streaks work')
-    // the rest of the overview is still there
+    // Deep openGym analytics stay collapsed by default for PTD members, and still omit Week streak when opened
+    const toggle = host.querySelector('.progress-deep-toggle')
+    expect(toggle).toBeTruthy()
+    act(() => toggle.click())
+    expect(host.querySelector('[data-streak-card]')).toBeNull()
     expect([...host.querySelectorAll('.kpis .tile .l')].map(e => e.textContent)).toContain('Workouts')
   })
 })

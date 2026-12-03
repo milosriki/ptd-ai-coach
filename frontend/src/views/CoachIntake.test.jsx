@@ -773,7 +773,7 @@ describe('the twelve-screen member onboarding', () => {
       'Coach MayaMeals in 8 seconds. Workouts that fit your real day.',
     ])
     expect(host.textContent).toContain('11,732+ Dubai clients coached since 2018')
-    expect(host.textContent).toContain('Trusted by 11,732+ PTD Dubai clients')
+    expect(host.textContent.match(/11,732\+/g)).toHaveLength(1)
     expect(host.querySelector('.ob2-hero-img').getAttribute('alt')).not.toBe('')
     expect(footBtn().textContent).toBe('Meet your coach')
     expect(host.querySelector('.ob-skip')).toBe(null)

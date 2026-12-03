@@ -5,7 +5,8 @@ import { t, tn, dateLocale } from '../../lib/i18n.js'
 import { fmtNum, todayISO } from '../../lib/format.js'
 import { COACHES, coachOf, coachPortrait } from '../../lib/ptd-coaches.js'
 import { READINESS, briefFor, comebackFor, dayPart, firstMission, flavorOf, nextFlavor, readinessOf, ringsFor, stageFor, stagesSeenAfter } from '../../lib/ptd-today.js'
-import { FIXED_MEAL, mealPick } from '../../lib/ptd-meal-pick.js'
+import { FIXED_MEAL, prescribeNextMeal } from '../../lib/ptd-meal-pick.js'
+import { plannedMinutes } from '../../lib/quick-adapt.js'
 import { foodDaysToRemember, habitDays, habitWalk } from '../../lib/ptd-habit.js'
 import { Button, Slider } from '../ui.jsx'
 import Icon from '../Icon.jsx'
@@ -82,13 +83,20 @@ export default function TodayRoom({ fuel, tally, session, restDay, done, onStart
     setPut(p => ({ ...p, stage: true }))
     if (go) nav(stage.to)
   }
-  // The PTD pick: a meal made with something the member likes, that their diet and allergies allow.
-  const meal = mealPick({ liked: S.ptdLikedFoods, diet: S.ptdDiet, allergies: S.ptdAllergies, today }) || FIXED_MEAL
+  // Macro- and time-aware next-meal prescription from the member's onboarding prefs + live food log.
+  const remainingKcal = fuelDay?.target?.kcal != null && fuelDay?.kcal != null ? Math.max(0, Math.round(fuelDay.target.kcal - fuelDay.kcal)) : null
+  const remainingProtein = fuelDay?.target?.protein != null && fuelDay?.protein != null ? Math.max(0, Math.round(fuelDay.target.protein - fuelDay.protein)) : null
+  const nextMeal = prescribeNextMeal({
+    liked: S.ptdLikedFoods, diet: S.ptdDiet, allergies: S.ptdAllergies,
+    remainingKcal, remainingProtein, hour: new Date().getHours(), today,
+  })
+  const meal = nextMeal?.meal || FIXED_MEAL
   const level = readinessOf(slide)
   const [fuelRing, strengthRing, recoveryRing] = ringsFor({ fuel: fuelDay, tally, readiness: ready })
   const [food, train] = briefFor({ fuel: fuelDay, session, restDay, done, active: !!S.active })
   const waterMl = Number(S.ptdWater?.[today]) || 0
-  const tier = [20, 30, 45, 60].includes(S.ptdTier) ? S.ptdTier : null
+  const estMin = session && !done && !S.active ? plannedMinutes(S, today) : 0
+  const tier = estMin > 0 ? estMin : ([20, 30, 45, 60].includes(S.ptdTier) ? S.ptdTier : null)
 
   const cycleFlavor = () => {
     const n = nextFlavor(flavor)
@@ -136,7 +144,7 @@ export default function TodayRoom({ fuel, tally, session, restDay, done, onStart
             </button>
           ))}
         </div>
-        <button type="button" className="today-settings" data-tour="settings-gear" onClick={() => nav('/settings')}>
+        <button type="button" className="today-settings" data-tour="settings-gear" onClick={() => nav('/settings', { state: { from: '/home' } })}>
           <Icon name="gear" /><span>{t('Settings')}</span>{trouble && <span className="ptd-pill gold">{t('Connection problem')}</span>}<Icon name="chevronRight" className="chev" />
         </button>
       </div>}
@@ -166,7 +174,7 @@ export default function TodayRoom({ fuel, tally, session, restDay, done, onStart
           </button>
         </div>
         <button type="button" className="today-cta ink" onClick={() => nav('/plan')}>{t('Start small today')}</button>
-        <button type="button" className="today-comeback-link" onClick={() => nav('/coach')}>{t('Change my plan')}</button>
+        <button type="button" className="today-comeback-link" onClick={() => nav('/coach', { state: { from: '/home' } })}>{t('Change my plan')}</button>
       </section>}
 
       {!showComeback && loaded && mission.show && <section className="ptd-card today-menu" data-mission aria-label={t('Your first steps')}>
@@ -187,6 +195,60 @@ export default function TodayRoom({ fuel, tally, session, restDay, done, onStart
         </button>
         <button type="button" className="today-card-x" onClick={() => seeStage(false)} aria-label={t('Dismiss')}><Icon name="xmark" /></button>
       </section>}
+
+      <section className="ptd-card today-coach-card">
+        <div className="today-coach-row">
+          <CoachFace coach={coach} size={64} />
+          <div className="today-brief">
+            <div className="today-eye-s" style={{ color: coach.ink }}>{t('{0} · DAILY BRIEF', coach.name.toUpperCase())}<i className="today-live" aria-hidden="true" /></div>
+            <CoachBrief fallback={[t(food[0], ...food.slice(1)), t(train[0], ...train.slice(1))]} />
+          </div>
+        </div>
+        <div className="today-coach-actions">
+          {coachAction}
+          <Button icon="camera" onClick={() => nav('/food?log=photo')}>{t('Scan meal')}</Button>
+        </div>
+      </section>
+
+      <div className="today-split">
+        <section className="today-session">
+          <div className="today-session-ph">
+            <img src={base() + 'brand/ptd_gym_hero.jpg'} alt="" loading="lazy" />
+            {tier && session && !done && !S.active && <span className="today-session-min">{t('{0}m', String(tier))}</span>}
+          </div>
+          <span className="today-session-eye">{t('TODAY’S SESSION')}</span>
+          <h2>{S.active ? S.active.name : done ? t('Session done') : session || t('Rest day')}</h2>
+          <div className="today-session-in">
+            <span className="today-session-k">{t('DAILY FUEL')}</span>
+            <span className="today-session-v">{fuelDay?.kcal != null
+              ? `${fmtNum(Math.round(fuelDay.kcal))} kcal` + (fuelDay.protein != null ? ` · ${fmtNum(Math.round(fuelDay.protein))} g P` : '')
+              : t('No meals logged today')}</span>
+          </div>
+          <button type="button" className="today-cta gold" onClick={onStart}>
+            {S.active ? t('Resume workout') : session && !done ? t('Start workout now') : t('Choose a workout')}
+          </button>
+          {!S.active && session && !done && (
+            <button type="button" className="today-session-alt" onClick={() => nav('/plan?adapt=1')}>
+              {t('Short on time or hotel gym? Adjust today')}
+            </button>
+          )}
+        </section>
+        <section className="today-meal" data-meal={meal.id}>
+          {meal.img
+            ? <img src={base() + 'brand/' + meal.img} alt="" loading="lazy" />
+            : <div className="today-meal-art" aria-hidden="true"><span><Icon name="utensils" /></span></div>}
+          <div className="today-meal-b">
+            <span className="ptd-pill rose">{remainingProtein != null && remainingProtein >= 25 ? t('{0} g protein left', fmtNum(remainingProtein)) : t('PTD pick')}</span>
+            <h2>{t(meal.title)}</h2>
+            <p>{t(meal.line)}</p>
+            <button type="button" className="today-cta coral" onClick={openQuickLog}>{t('Snap or log meal')}</button>
+            <button type="button" className="today-meal-swap"
+              onClick={() => nav('/coach', { state: { from: '/home', prompt: t('Suggest a different meal that fits my remaining calories and protein today.') } })}>
+              {t('Ask {0} to swap this meal', coach.name)}
+            </button>
+          </div>
+        </section>
+      </div>
 
       <section className="ptd-card today-rings" aria-label={t('Today at a glance')}>
         <div className="today-rings-row">
@@ -219,20 +281,6 @@ export default function TodayRoom({ fuel, tally, session, restDay, done, onStart
         </div>
       </section>
 
-      <section className="ptd-card today-coach-card">
-        <div className="today-coach-row">
-          <CoachFace coach={coach} size={64} />
-          <div className="today-brief">
-            <div className="today-eye-s" style={{ color: coach.ink }}>{t('{0} · LIVE BRIEF', coach.name.toUpperCase())}<i className="today-live" aria-hidden="true" /></div>
-            <CoachBrief fallback={[t(food[0], ...food.slice(1)), t(train[0], ...train.slice(1))]} />
-          </div>
-        </div>
-        <div className="today-coach-actions">
-          {coachAction}
-          <Button icon="camera" onClick={() => nav('/food?log=photo')}>{t('Scan meal')}</Button>
-        </div>
-      </section>
-
       <section className="ptd-card today-ready">
         <div className="row between">
           <div>
@@ -251,37 +299,6 @@ export default function TodayRoom({ fuel, tally, session, restDay, done, onStart
           <button type="button" className={'today-sync tint-' + level.tint} onClick={syncPlan}>{synced ? t('{0} min set', String(synced)) : t('Sync plan')}</button>
         </div>
       </section>
-
-      <div className="today-split">
-        <section className="today-meal" data-meal={meal.id}>
-          {meal.img
-            ? <img src={base() + 'brand/' + meal.img} alt="" loading="lazy" />
-            : <div className="today-meal-art" aria-hidden="true"><span><Icon name="utensils" /></span></div>}
-          <div className="today-meal-b">
-            <span className="ptd-pill rose">{t('PTD pick')}</span>
-            <h2>{t(meal.title)}</h2>
-            <p>{t(meal.line)}</p>
-            <button type="button" className="today-cta coral" onClick={openQuickLog}>{t('Log meal or workout')}</button>
-          </div>
-        </section>
-        <section className="today-session">
-          <div className="today-session-ph">
-            <img src={base() + 'brand/ptd_gym_hero.jpg'} alt="" loading="lazy" />
-            {tier && session && !done && !S.active && <span className="today-session-min">{t('{0}m', String(tier))}</span>}
-          </div>
-          <span className="today-session-eye">{t('ADAPTIVE ENGINE LIVE')}</span>
-          <h2>{S.active ? S.active.name : done ? t('Session done') : session || t('Rest day')}</h2>
-          <div className="today-session-in">
-            <span className="today-session-k">{t('DAILY FUEL')}</span>
-            <span className="today-session-v">{fuelDay?.kcal != null
-              ? `${fmtNum(Math.round(fuelDay.kcal))} kcal` + (fuelDay.protein != null ? ` · ${fmtNum(Math.round(fuelDay.protein))} g P` : '')
-              : t('No meals logged today')}</span>
-          </div>
-          <button type="button" className="today-cta gold" onClick={onStart}>
-            {S.active ? t('Resume workout') : session && !done ? t('Start workout now') : t('Choose a workout')}
-          </button>
-        </section>
-      </div>
     </div>
   )
 }

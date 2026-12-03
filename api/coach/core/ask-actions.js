@@ -21,7 +21,8 @@
 import { libraryHas, LIB_BY_ID, canPrescribe } from './library.js';
 import { validatePlan, validateReview } from './validate.js';
 
-export const ACTION_TYPES = ['routine', 'schedule', 'swap', 'target', 'workout', 'start', 'note', 'exercise', 'show', 'import'];
+export const ACTION_TYPES = ['routine', 'schedule', 'swap', 'target', 'workout', 'start', 'note', 'exercise', 'show', 'import', 'meal_log', 'nutrition_targets'];
+const MEAL_SLOTS = ['breakfast', 'lunch', 'dinner', 'snack'];
 export const MAX_ACTIONS = 8;
 export const MAX_ROUTINE_ACTIONS = 4;
 export const MAX_ITEMS = 14;
@@ -171,6 +172,24 @@ export function sortActions(data, payload, answer, ctx = {}) {
         if (!libraryIds.has(a.libraryId)) errors.push(`${where}.libraryId ${JSON.stringify(a.libraryId)} is not one of the routineLibrary entries in the payload`);
         else out.push({ type: 'import', libraryId: a.libraryId, title: (payload.routineLibrary.find(e => e.id === a.libraryId) || {}).title || '' });
         break;
+      case 'meal_log': {
+        const desc = cut(a.text || a.name, 300);
+        if (!desc) errors.push(`${where}.text is required for meal_log`);
+        else out.push({ type: 'meal_log', text: desc, slot: MEAL_SLOTS.includes(a.slot) ? a.slot : 'meal' });
+        break;
+      }
+      case 'nutrition_targets': {
+        const kcal = Math.round(Number(a.kcal));
+        const proteinG = Math.round(Number(a.proteinG));
+        const carbsG = Math.round(Number(a.carbsG));
+        const fatG = Math.round(Number(a.fatG));
+        if (!isInt(kcal, 1000, 6000) || !isInt(proteinG, 50, 350) || !isInt(carbsG, 0, 800) || !isInt(fatG, 20, 250)) {
+          errors.push(`${where} (nutrition_targets) needs valid integer kcal (1000-6000), proteinG (50-350), carbsG (0-800), fatG (20-250)`);
+        } else {
+          out.push({ type: 'nutrition_targets', kcal, proteinG, carbsG, fatG, ...(isStr(a.why) ? { why: cut(a.why, 240) } : {}) });
+        }
+        break;
+      }
     }
   });
   if (errors.length) return { ok: false, errors };

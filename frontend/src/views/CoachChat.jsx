@@ -14,7 +14,8 @@
 // on this screen.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { closeThenNav } from '../lib/nav.js'
+import { closeThenNav, currentLoc } from '../lib/nav.js'
+import { resolveBackPath, backLabelFor, goBack } from '../lib/back-target.js'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import { t, tn } from '../lib/i18n.js'
@@ -84,9 +85,13 @@ function summarizePending(p) {
 
 export default function CoachChat() {
   const nav = useNavigate()
+  const loc = currentLoc()
   const S = useStore(s => s.S)
   const user = useStore(s => s.user)
   const config = useStore(s => s.config)
+  const member = ptdMember(config, user)
+  const backPath = resolveBackPath({ loc, fallback: member ? '/home' : '/plan' })
+  const backLabel = member ? backLabelFor(backPath, t) : t('Back')
   const coachLocal = useStore(s => s.coachLocal)
   const update = useStore(s => s.update)
   const storeReady = useStore(s => s.ready)
@@ -95,7 +100,10 @@ export default function CoachChat() {
   // Before the status poll: it only runs where there is a Coach to ask (see useCoachStatus).
   const gate = useCoachGate()
   const { job, pending, cap, loading, lastError, last, refresh, maxMessageLen } = useCoachStatus(gate.ok)
-  const [text, setText] = useState('')
+  const [text, setText] = useState(() => (typeof loc?.state?.prompt === 'string' ? loc.state.prompt : ''))
+  useEffect(() => {
+    if (typeof loc?.state?.prompt === 'string' && loc.state.prompt) setText(loc.state.prompt)
+  }, [loc?.state?.prompt])
   // The message box opened into a tall editor (components/ChatInput.jsx); closed again on send.
   const [expanded, setExpanded] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -299,7 +307,7 @@ export default function CoachChat() {
     }
   })
 
-  const status = job || pending?.kind === 'ask' ? t('thinking…') : pending ? t('has a suggestion for you') : t('here when you need it')
+  const status = job || pending?.kind === 'ask' ? t('thinking…') : pending ? t('has a suggestion for you') : member ? t('Training & nutrition coach') : t('here when you need it')
   const placeholder = pending?.kind === 'create'
     ? t('What should change?')
     : job ? t('Coach is thinking…') : t('Message your coach…')
@@ -446,28 +454,68 @@ export default function CoachChat() {
     isFlagged: (id, m) => !!(m?.flagged || (id && flaggedIds.has(id))),
   }
 
-  const welcomeText = t('Hi, I’m your Coach. I build your plan from your answers and adjust it from what you actually log. Nothing changes until you say so.')
+  const welcomeText = member
+    ? t('I run your training and nutrition together from your answers and daily logs. Tell me what changed today, or pick a quick action below.')
+    : t('Hi, I’m your Coach. I build your plan from your answers and adjust it from what you actually log. Nothing changes until you say so.')
+  const todayRoutineNames = useMemo(() => {
+    const ids = effectiveRoutineIds(S, todayISO())
+    return ids.map(id => (S.routines || []).find(r => r.id === id)?.name).filter(Boolean).join(' + ')
+  }, [S])
 
   return <div className="narrow chat">
     <div className="chat-hdr">
-      <button className="iconbtn" data-back="/plan" onClick={() => nav('/plan')} aria-label={t('Back')}><Icon name="chevronLeft" /></button>
-      <div className="chat-av">{ptdMember(config, user) ? <CoachFace coach={coachOf(S.ptdCoach)} size={38} /> : <BrandMark height={24} />}</div>
+      <button type="button" className={member ? 'chat-back' : 'iconbtn'} data-back={backPath}
+        onClick={() => goBack(nav, { loc, fallback: member ? '/home' : '/plan' })} aria-label={t('Back')}>
+        <Icon name="chevronLeft" />{member && <span>{backLabel}</span>}
+      </button>
+      <div className="chat-av">{member ? <CoachFace coach={coachOf(S.ptdCoach)} size={38} /> : <BrandMark height={24} />}</div>
       <div className="grow">
-        {/* A member talks to the coach persona they picked (lib/ptd-coaches.js, S.ptdCoach), so the
-            header carries that name; everyone else keeps the product's. */}
-        {/* The persona's name alone does not say who writes the replies: a quiet "AI Coach" beside
-            it does, always (App Store review). The product name already says so for everyone else. */}
         <div className="chat-name">
-          <h1>{ptdMember(config, user) ? coachOf(S.ptdCoach).name : 'PTD AI Coach'}</h1>
-          {ptdMember(config, user) && <span className="chat-ai">{t('AI Coach')}</span>}
+          <h1>{member ? coachOf(S.ptdCoach).name : 'PTD AI Coach'}</h1>
+          {member && <span className="chat-ai">{t('AI Coach')}</span>}
         </div>
         <div className={'chat-st' + (job ? ' live' : '')}>{status}</div>
         {nutritionSub && <div className="chat-nut">{nutritionSub}</div>}
       </div>
-      <button className="iconbtn" onClick={menu} aria-label={t('More')}><Icon name="more" /></button>
+      <button type="button" className="iconbtn chat-more" onClick={menu} aria-label={t('More')}><Icon name="more" /></button>
     </div>
 
     <div className="msgs">
+      {member && idle && (
+        <section className="ptd-card coach-cmd" aria-label={t('Today’s coaching')}>
+          <div className="coach-cmd-head">
+            <span className="coach-cmd-k">{t('TODAY WITH {0}', coachOf(S.ptdCoach).name.toUpperCase())}</span>
+          </div>
+          <div className="coach-cmd-stats">
+            <div className="coach-cmd-row">
+              <Icon name="dumbbell" />
+              <span>{todayRoutineNames ? t('Training: {0}', todayRoutineNames) : t('Training: Rest day')}</span>
+            </div>
+            <div className="coach-cmd-row">
+              <Icon name="utensils" />
+              <span>{nutritionSub || t('Nutrition: Ready when you log your first meal')}</span>
+            </div>
+          </div>
+          <div className="coach-cmd-grid">
+            <button type="button" className="coach-cmd-btn" disabled={busy || !!job}
+              onClick={() => send(t('Adapt today’s workout for my time and energy right now.'))}>
+              <Icon name="bolt" /><span>{t('Adapt today’s workout')}</span>
+            </button>
+            <button type="button" className="coach-cmd-btn" disabled={busy || !!job}
+              onClick={() => send(t('What should I eat next based on my remaining calories, protein and foods I like?'))}>
+              <Icon name="utensils" /><span>{t('What to eat next?')}</span>
+            </button>
+            <button type="button" className="coach-cmd-btn" disabled={busy || !!job}
+              onClick={() => nav('/food?log=photo', { state: { from: '/coach' } })}>
+              <Icon name="camera" /><span>{t('Scan or log a meal')}</span>
+            </button>
+            <button type="button" className="coach-cmd-btn" disabled={busy || !!job}
+              onClick={() => send(t('Review my training and daily calorie targets for this week and suggest any adjustment.'))}>
+              <Icon name="sparkles" /><span>{t('Review week & targets')}</span>
+            </button>
+          </div>
+        </section>
+      )}
       <Bubble role="coach" outputId="welcome" speakText={welcomeText} actions={outputActions}>{welcomeText}</Bubble>
 
       {(coach.chat || []).map(m => <Message key={m.id} m={m} S={S} profile={coach.profile} openSheet={openSheet} actions={outputActions} />)}
@@ -510,6 +558,7 @@ export default function CoachChat() {
       {(idle || (canTalk && !job)) && !busy && !listening && !talk && <div className="chips-row">
         {canTalk && !job && <button className="qchip talk" onClick={startTalk} aria-label={t('Talk to your coach')}><Icon name="mic" />{t('Talk to your coach')}</button>}
         {idle && <>
+          {member && <button className="qchip" onClick={() => send(t('What should I eat next based on my remaining calories and protein?'))}><Icon name="utensils" />{t('Next meal')}</button>}
           <button className="qchip" onClick={askReview}><Icon name="sparkles" />{t('Review my training')}</button>
           {!!lastWorkout && <button className="qchip" onClick={askDebrief}><Icon name="checkCircle" />{t('Last workout')}</button>}
           {!!(S.routines || []).length && <button className="qchip" onClick={pickRoutine}><Icon name="wrench" />{t('Improve a routine')}</button>}

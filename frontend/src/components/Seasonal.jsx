@@ -2,6 +2,7 @@ import { Suspense, lazy, useEffect } from 'react'
 import { useStore } from '../store/useStore.js'
 import { activeSeason, seasonInWorkout } from '../lib/seasonal.js'
 import { useTourRunning } from '../lib/tour.js'
+import { ptdMember } from '../lib/ptd-member.js'
 
 /* The main bundle's side of the seasonal themes (lib/seasonal.js): two tiny components that render
    nothing at all unless a theme is showing, and only then fetch its module (seasonal/<id>.jsx,
@@ -19,9 +20,11 @@ const modOf = id => (mods[id] ||= {
 })
 
 // The app tour pauses the theme while it runs: nothing crawls across a spotlight.
+// PTD AI Coach members never receive openGym seasonal holiday overlays (snowmen, Advent, bats).
 const useSeason = () => {
+  const member = useStore(s => ptdMember(s.config, s.user))
   const id = useStore(s => activeSeason(s.S))
-  return useTourRunning() ? null : id
+  return member || useTourRunning() ? null : id
 }
 
 // Whether the first screen this session drew was one the theme may decorate. The spider's

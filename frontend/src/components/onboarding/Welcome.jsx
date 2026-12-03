@@ -25,10 +25,6 @@ export default function Welcome({ name = '' }) {
       <div className="ob2-proof"><span className="ptd-pill gold"><Icon name="starFill" />{t('11,732+ Dubai clients coached since 2018')}</span></div>
       <h1 tabIndex={-1} className="ob-h ob2-serif">{t('Your coach, your food and your training in one place.')}</h1>
       <p className="ob-p">{t('Warm coaching, meals logged from a photo, workouts that adapt to a hotel gym, and momentum without guilt.')}</p>
-      <p className="ob2-laurel">
-        <span className="ob2-stars" aria-hidden="true"><Icon name="starFill" /><Icon name="starFill" /><Icon name="starFill" /><Icon name="starFill" /><Icon name="starFill" /></span>
-        <span>{t('Trusted by 11,732+ PTD Dubai clients')}</span>
-      </p>
     </div>
   )
 }

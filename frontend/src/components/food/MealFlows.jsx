@@ -60,8 +60,8 @@ export function QuickLogSheet({ close, only, onPhoto, onWords, onBarcode, onFrid
 }
 
 /** A meal in words: dictated where the device can, typed everywhere. The words become a list to confirm. */
-export function WordsSheet({ close, onDraft }) {
-  const [text, setText] = useState('')
+export function WordsSheet({ close, onDraft, initialText = '' }) {
+  const [text, setText] = useState(initialText)
   const [listening, setListening] = useState(false)
   const [error, setError] = useState('')
   const canListen = voiceSupported()

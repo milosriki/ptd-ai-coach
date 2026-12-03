@@ -546,7 +546,7 @@ export function recipesFor(found) {
 
 /** The key of the provenance pill for a stored source. The screen words it. */
 export function provenanceOf(source) {
-  if (source === 'photo_ai') return 'photo'
+  if (source === 'photo_ai' || source === 'photo') return 'photo'
   if (source === 'barcode') return 'barcode'
   if (source === 'label' || source === 'label_ocr') return 'label'
   if (source === 'voice') return 'voice'

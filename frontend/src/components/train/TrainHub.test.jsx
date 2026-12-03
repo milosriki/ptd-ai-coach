@@ -48,6 +48,7 @@ afterEach(() => { mocks.rerender = null; act(() => root.unmount()); host.remove(
 const q = sel => host.querySelector(sel)
 const byText = (sel, text) => [...host.querySelectorAll(sel)].find(el => el.textContent.includes(text))
 const tap = el => act(() => el.click())
+const openAdapt = () => { const btn = q('.th-adapt-toggle'); if (btn && btn.getAttribute('aria-expanded') === 'false') tap(btn) }
 
 describe('TrainHub', () => {
   it('greets by first name and shows today\'s session with its length and four thumbnails', () => {
@@ -58,7 +59,7 @@ describe('TrainHub', () => {
     expect(byText('.th-hpill', 'Full gym')).toBeTruthy()
     expect(Number(q('[data-testid="th-minutes"] strong').textContent)).toBeGreaterThan(20)
     expect(host.querySelectorAll('.th-thumbs [data-thumb]').length).toBe(4)
-    expect(q('.th-live').textContent).toBe('Adaptive engine live')
+    expect(q('.th-live').textContent).toBe('Coach’s session for today')
   })
 
   it('draws the week as seven days with today marked', () => {
@@ -80,11 +81,13 @@ describe('TrainHub', () => {
     tap(q('[data-testid="th-start"]'))
     expect(mocks.nav).toHaveBeenCalledWith('/workout')
     expect(mocks.start).not.toHaveBeenCalled()
+    openAdapt()
     for (const b of host.querySelectorAll('.th-tier, .th-chip, .th-region')) expect(b.disabled).toBe(true)
   })
 
   it('a tier tap adapts the plan for today and shows what changed', () => {
     draw()
+    openAdapt()
     expect(q('[data-testid="th-diff"]')).toBeNull()
     tap(byText('.th-tier', 'Burst'))
     expect(mocks.S.ptdAdapt.day).toBe(todayISO())
@@ -97,6 +100,7 @@ describe('TrainHub', () => {
   it('Undo puts the plan back exactly', () => {
     const before = JSON.stringify(mocks.S.routines)
     draw()
+    openAdapt()
     tap(byText('.th-chip', 'Bodyweight'))
     expect(JSON.stringify(mocks.S.routines)).not.toBe(before)
     expect(byText('.th-hpill', 'Hotel ready')).toBeTruthy()
@@ -109,6 +113,7 @@ describe('TrainHub', () => {
   it('adapting is for today only: the session length and kit chosen in onboarding stay, and Undo shows them again', () => {
     mocks.S = fresh({ ptdTier: 30, ptdEquip: 'dumbbells' })
     draw()
+    openAdapt()
     tap(byText('.th-tier', 'Burst'))
     tap(byText('.th-chip', 'Bodyweight'))
     expect(byText('.th-tier', 'Burst').getAttribute('aria-pressed')).toBe('true')
@@ -124,6 +129,7 @@ describe('TrainHub', () => {
 
   it('a sore part of the body leaves its lifts out, and a second tap brings them back', () => {
     draw()
+    openAdapt()
     tap(byText('.th-region', 'Shoulders'))
     const ids = mocks.S.routines[0].ex.map(s => s.id)
     expect(ids).not.toContain(OHP)
@@ -135,6 +141,7 @@ describe('TrainHub', () => {
 
   it('the body map opens on request and a tapped muscle is marked sore', () => {
     draw()
+    openAdapt()
     expect(q('[data-testid="bodymap"]')).toBeNull()
     tap(q('.th-maptoggle'))
     tap(q('[data-testid="bodymap"]'))
@@ -163,6 +170,7 @@ describe('TrainHub', () => {
     mocks.S = fresh({ ptdTier: 30, ptdEquip: 'dumbbells' })
     const before = JSON.stringify(mocks.S.routines)
     draw()
+    openAdapt()
     expect(byText('.th-tier', 'Boost').getAttribute('aria-pressed')).toBe('true')
     expect(byText('.th-chip', 'Dumbbells').getAttribute('aria-pressed')).toBe('true')
     expect(JSON.stringify(mocks.S.routines)).toBe(before)
@@ -172,6 +180,7 @@ describe('TrainHub', () => {
     for (const [equip, label] of [['gym', 'Full gym'], ['dumbbells', 'Dumbbells'], ['bodyweight', 'Bodyweight']]) {
       mocks.S = fresh({ ptdEquip: equip })
       draw()
+      openAdapt()
       expect(byText('.th-hpill', label)).toBeTruthy()
       expect(byText('.th-chip', label).getAttribute('aria-pressed')).toBe('true')
     }
@@ -190,6 +199,7 @@ describe('TrainHub', () => {
   it('after a Burst 20 adaptation the card names the tier and the estimate of the trimmed session', () => {
     mocks.S = fresh({ routines: [{ id: 'r1', name: 'Push day', emoji: 'figureStrength', ex: [slot(BENCH, 5, 5), slot(OHP, 5, 5), slot(LEGEXT, 5, 5)] }] })
     draw()
+    openAdapt()
     expect(q('[data-testid="th-tierline"]')).toBeNull()
     tap(byText('.th-tier', 'Burst'))
     expect(q('[data-testid="th-diff"]').textContent).toContain('about 13 min, was 31')

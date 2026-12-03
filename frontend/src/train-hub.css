@@ -84,7 +84,19 @@
 
 /* --- the adapter: time, kit, what changed --- */
 .th-adapt{margin:0 0 14px}
-.th-adapt h3{font-size:var(--fs-callout);font-weight:600;margin:0 0 4px}
+.th-adapt-toggle,.plan-manual-toggle{
+  display:flex;align-items:center;gap:12px;width:100%;min-height:52px;text-align:start;color:var(--label);
+}
+.plan-manual-toggle{margin:0 0 12px}
+.plan-manual-toggle .icn:first-child{color:var(--acc-ink);font-size:1.25rem;flex:none}
+.th-adapt-toggle-t,.plan-manual-toggle .grow{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+.th-adapt-toggle-t strong,.plan-manual-toggle strong{font-size:var(--fs-callout);font-weight:600;color:var(--label)}
+.th-adapt-toggle-t small,.plan-manual-toggle small{font-size:var(--fs-footnote);color:var(--label-2);line-height:1.35}
+.th-adapt-toggle .chev,.plan-manual-toggle .chev{color:var(--label-2);flex:none}
+.th-adapt-body{margin-top:14px;padding-top:14px;border-top:var(--hair) solid var(--sep)}
+.th-ready-inline{margin-top:14px;padding-top:14px;border-top:var(--hair) solid var(--sep)}
+.plan-manual-body{margin-bottom:14px}
+.th-adapt h3{font-size:var(--fs-callout);font-weight:600;margin:0 0 8px}
 .th-adapt .th-hint{font-size:var(--fs-footnote);color:var(--label-2);margin:0 0 10px}
 .th-chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px}
 .th-chip{

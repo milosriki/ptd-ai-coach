@@ -1,6 +1,9 @@
 // Lets non-component modules (sheet flows) navigate. App registers the router's navigate.
 let _nav = () => {}
+let _loc = null
 export const setNav = fn => { _nav = fn }
+export const setLoc = loc => { _loc = loc || null }
+export const currentLoc = () => _loc
 // `opts` goes to the router as is ({ replace: true }).
 export const nav = (to, opts) => (opts ? _nav(to, opts) : _nav(to))
 

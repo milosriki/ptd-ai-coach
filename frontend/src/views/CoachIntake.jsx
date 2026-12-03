@@ -247,7 +247,7 @@ export default function CoachIntake({ guest = false, onGuestDone } = {}) {
   const key = STEPS[step]
   const last = step === STEPS.length - 1
   const canNext = key === 'goal' ? !!p.goal : key === 'experience' ? !!p.experience : key === 'length' ? p.sessionMin >= 10 : true
-  const optional = ['motivation', 'equipment', 'limits', 'extras', 'health', 'focus', 'diet', 'allergies', 'likes'].includes(key)
+  const optional = ['motivation', 'equipment', 'limits', 'extras', 'health', 'focus', 'obstacles', 'rollover', 'burn', 'diet', 'allergies', 'likes', 'reminders'].includes(key)
   const coach = coachOf(m.coach)
 
   const next = () => {
@@ -404,7 +404,9 @@ export default function CoachIntake({ guest = false, onGuestDone } = {}) {
     style={aura ? { '--ob2-a': aura[0], '--ob2-b': aura[1], '--ob2-c': aura[2] } : undefined}>
     {v2 && <div className="ob2-aura" aria-hidden="true" />}
     <div className="ob-top">
-      <button className="iconbtn" data-back={step ? '' : editing ? '/coach' : member ? '/home' : '/plan'} onClick={back} disabled={busy} aria-label={t('Back')}><Icon name="chevronLeft" /></button>
+      {(!v2 || step > 0 || guest || editing)
+        ? <button className="iconbtn" style={{ width: 44, height: 44 }} data-back={step ? '' : editing ? '/coach' : member ? '/home' : '/plan'} onClick={back} disabled={busy} aria-label={t('Back')}><Icon name="chevronLeft" /></button>
+        : <span style={{ width: 44 }} />}
       {dotIndex >= 0 && <div className="ob-dots" role="progressbar" aria-label={t('Progress')} aria-valuemin={0} aria-valuemax={dots.length} aria-valuenow={dotIndex + 1} style={{ '--ob2-p': (dotIndex + 1) / dots.length }}>
         {dots.map((s, i) => <span key={s} className={'ob-dot' + (i === dotIndex ? ' on' : i < dotIndex ? ' done' : '')} />)}
       </div>}
