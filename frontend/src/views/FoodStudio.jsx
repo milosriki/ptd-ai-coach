@@ -53,6 +53,7 @@ export default function FoodStudio() {
   activeDateRef.current = date
   const deletingIdsRef = useRef(new Set())
   const addingFatRef = useRef(false)
+  const mealWriteEpochRef = useRef(0)
 
   const sameOwner = ownerId => {
     const liveUid = useStore.getState().user?.id
@@ -115,6 +116,7 @@ export default function FoodStudio() {
   // The meal's day is a food day for the streak and the reminders (S.ptdFoodDays, the same list
   // the Today room writes), so it counts at once, before the Today room next reads the log.
   const mealSaved = meal => {
+    mealWriteEpochRef.current += 1
     const day = typeof meal?.logged_date === 'string' ? meal.logged_date : date
     useStore.getState().update(s => {
       const counted = countSavedMeal(s, meal); if (counted) Object.assign(s, counted)
@@ -216,15 +218,19 @@ export default function FoodStudio() {
     const mealDay = typeof meal?.logged_date === 'string' ? meal.logged_date : date
     const ownerId = useStore.getState().user?.id
     const wasOnlyMeal = Array.isArray(day?.meals) && day.meals.length === 1 && day.meals[0]?.id === meal.id
+    const writeEpochAtStart = mealWriteEpochRef.current
     try {
       await deleteMemberMeal(meal.id)
       if (!sameOwner(ownerId)) return
       let next = null
+      let refreshSuperseded = false
       if (activeDateRef.current === mealDay) {
+        const expectedReqId = request.current + 1
         next = await load(mealDay)
+        refreshSuperseded = request.current !== expectedReqId
       }
       if (!sameOwner(ownerId)) return
-      if (!next && wasOnlyMeal) {
+      if (!next && !refreshSuperseded && wasOnlyMeal && mealWriteEpochRef.current === writeEpochAtStart) {
         forgetDayIfNeeded(ownerId, mealDay)
       }
       toast(t('Meal removed'), {
@@ -234,6 +240,7 @@ export default function FoodStudio() {
           try {
             await restoreMemberMeal(meal.id)
             if (!sameOwner(ownerId)) return
+            mealWriteEpochRef.current += 1
             rememberDayIfNeeded(ownerId, mealDay, Number(meal?.kcal) || 0)
             if (activeDateRef.current === mealDay) await load(mealDay)
           } catch (e) { toast(foodError(e)) }
@@ -253,6 +260,7 @@ export default function FoodStudio() {
       const row = makeRow(chip.row)
       await logMemberMeal(mealPayload({ title: row.name, source: 'manual', rows: [row] }, { date: targetDay, slot: 'snack' }))
       if (!sameOwner(ownerId)) return
+      mealWriteEpochRef.current += 1
       rememberDayIfNeeded(ownerId, targetDay, Number(row.kcal) || 0)
       if (activeDateRef.current === targetDay) await load(targetDay)
       toast(t('Added to today'))

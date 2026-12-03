@@ -316,6 +316,25 @@ describe('Food Studio: meals', () => {
     expect(mocks.S.ptdFoodDays).toEqual([yesterday])
   })
 
+  it('does not erase ptdFoodDays if a concurrent +Oil addition supersedes the delete refresh', async () => {
+    mocks.S = { ...mocks.S, ptdFoodDays: [TODAY] }
+    await mount(<FoodStudio />)
+    let releaseDeleteRefresh
+    api.deleteMemberMeal.mockImplementationOnce(async id => {
+      mocks.removed.push(id)
+      api.memberFoodDay.mockImplementationOnce(() => new Promise(resolve => { releaseDeleteRefresh = resolve }))
+      return { ok: true }
+    })
+    act(() => { host.querySelector('.fs-del').click() })
+    await settle()
+    // While the delete refresh is pending, member taps +Oil; the new meal succeeds and refreshes.
+    mocks.day.meals = [{ id: 'm_oil', title: 'Cooking olive oil', meal_slot: 'snack', kcal: 119, protein_g: 0, carbs_g: 0, fat_g: 13.5, fibre_g: 0, source: 'manual' }]
+    await click(byText(host, '+Oil +119'))
+    releaseDeleteRefresh({ ...DAY(), meals: [] })
+    await settle()
+    expect(mocks.S.ptdFoodDays).toEqual([TODAY])
+  })
+
   it('opens the way in the dock asked for, once, and clears the request', async () => {
     mocks.search = 'log=voice'
     await mount(<FoodStudio />)
