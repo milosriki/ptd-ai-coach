@@ -262,7 +262,7 @@ body:has(.composer) #toast{top:calc(var(--sat) + var(--conn) + 64px);bottom:auto
 }
 .send:active{transform:scale(.92)}
 .send:disabled{opacity:.38}
-.composer-cap{max-width:560px;margin:4px auto 0;text-align:center;font-size:var(--fs-caption2);color:var(--label-2)}
+.composer-cap{max-width:560px;margin:4px auto 0;text-align:center;font-size:var(--fs-caption);color:var(--label-2)}
 .composer-label{max-width:560px;margin:0 auto 4px;display:block;font-size:var(--fs-caption);font-weight:600;color:var(--label-2);padding-left:6px}
 .mic-btn{
   width:44px;height:44px;border-radius:99px;background:var(--surface-2);color:var(--label);flex:none;
@@ -297,7 +297,7 @@ body:has(.composer) #toast{top:calc(var(--sat) + var(--conn) + 64px);bottom:auto
 .coach-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;width:100%;padding:0 2px}
 .coach-meta-left{display:flex;align-items:center;gap:6px;min-width:0}
 .coach-meta-left .msg-t{margin:0;color:var(--label-2)}
-.coach-flagged{font-size:var(--fs-caption2);font-weight:600;color:var(--label-2);padding:2px 8px;border-radius:99px;background:var(--surface-2);border:1px solid var(--sep-op)}
+.coach-flagged{font-size:var(--fs-caption);font-weight:600;color:var(--label-2);padding:2px 8px;border-radius:99px;background:var(--surface-2);border:1px solid var(--sep-op)}
 .coach-meta-right{display:flex;align-items:center;gap:2px;flex:none}
 .coach-meta-btn{
   width:44px;height:44px;min-width:44px;min-height:44px;border-radius:99px;
@@ -417,7 +417,7 @@ body:has(.composer) #toast{top:calc(var(--sat) + var(--conn) + 64px);bottom:auto
 .recap:active{transform:scale(.99);background:var(--surface-2)}
 .recap-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .recap-top .pcard-eyebrow{margin:0}
-.recap-state{font-size:var(--fs-caption2);font-weight:600;padding:3px 9px;border-radius:99px;background:var(--surface-2);color:var(--label-2);white-space:nowrap;flex:none}
+.recap-state{font-size:var(--fs-caption);font-weight:600;padding:3px 9px;border-radius:99px;background:var(--surface-2);color:var(--label-2);white-space:nowrap;flex:none}
 .recap-state.yes{background:rgba(48,209,88,0.16);background:color-mix(in srgb,var(--green) 16%,transparent);color:var(--green)}
 .recap-state.no{background:rgba(255,69,58,0.14);background:color-mix(in srgb,var(--red) 14%,transparent);color:var(--red)}
 .recap-state.mix{background:var(--acc-soft);color:var(--acc-ink)}

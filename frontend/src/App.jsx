@@ -392,7 +392,8 @@ function Shell() {
   // The chat owns the bottom of the screen as well: its composer sits where the tabs would be.
   // The first-launch card has no tabs either: they changed the route behind it.
   const member = ptdMember(config, user)
-  const noTabs = inWorkout || loc.pathname === '/coach' || (member && loc.pathname === '/coach/intake') || needsMobileOnboarding || permSteps
+  const inMemberSettings = member && (loc.pathname === '/settings' || loc.pathname.startsWith('/settings/'))
+  const noTabs = inWorkout || loc.pathname === '/coach' || (member && loc.pathname === '/coach/intake') || inMemberSettings || needsMobileOnboarding || permSteps
 
   const authed = user || isGuest
   // The first setup is through (sign-in or "Use on this device", and the phone's permission

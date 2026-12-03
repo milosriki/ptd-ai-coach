@@ -98,4 +98,15 @@ describe('Login with an identity provider', () => {
     const again = mount(<Login />)
     expect(again.querySelector('[role=alert]')).toBe(null)
   })
+
+  it('ptdMode: shows one clean PTD Coach sign-in door and tucks legacy auth options behind More sign-in options', () => {
+    mocks.config = { ptdMode: true, oidc: { label: 'PTD Coach' }, password_login: true, allow_guest: false }
+    const page = mount(<Login />)
+    expect(buttons(page)).toEqual(['Sign in with PTD Coach', 'More sign-in options'])
+    expect(page.textContent).not.toContain('Create new profile')
+    act(() => button(page, 'More sign-in options').click())
+    expect(buttons(page)).toContain('Sign in with passkey')
+    expect(buttons(page)).toContain('Sign in with password')
+    expect(buttons(page)).toContain('Lost access?')
+  })
 })

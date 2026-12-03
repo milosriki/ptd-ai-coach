@@ -1,5 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useSafeLocation } from '../lib/nav.js'
+import { resolveBackPath, backLabelFor, goBack } from '../lib/back-target.js'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import { uid } from '../lib/format.js'
@@ -42,6 +44,8 @@ export function moveGymCard(cards, from, to) {
 // with more than one card each carries ◀ ▶ buttons to nudge its position along the rail.
 export default function CheckIn() {
   const nav = useNavigate()
+  const loc = useSafeLocation()
+  const backPath = resolveBackPath({ loc, fallback: '/home' })
   const cards = useStore(s => s.S.gymCards) || []
   const lastId = useStore(s => s.S.lastGymCardId)
   const update = useStore(s => s.update)
@@ -74,7 +78,7 @@ export default function CheckIn() {
 
   return <div className="narrow">
     <div className="hdr">
-      <button className="iconbtn" data-back="/home" onClick={() => nav('/home')} aria-label={t('Home')}><Icon name="chevronLeft" /></button>
+      <button className="iconbtn" data-back={backPath} onClick={() => goBack(nav, { loc, fallback: '/home' })} aria-label={backPath === '/home' ? t('Home') : backLabelFor(backPath, t)}><Icon name="chevronLeft" /></button>
       <div style={{ flex: 1, marginInlineStart: 12 }}>
         <h1>{t('Check in')}</h1>
         <div className="sub">{cards.length ? t('Show this at the gym') : t('Add your gym card')}</div>

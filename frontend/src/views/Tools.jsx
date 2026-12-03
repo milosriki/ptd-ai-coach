@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useSafeLocation } from '../lib/nav.js'
+import { resolveBackPath, backLabelFor, goBack } from '../lib/back-target.js'
 import { useStore } from '../store/useStore.js'
 import { countedS } from '../lib/counted-log.js'
 import { exOr } from '../lib/exercises.js'
@@ -34,6 +36,8 @@ const BMI_LABEL = { under: 'Underweight', normal: 'Healthy range', over: 'Overwe
 
 export default function Tools() {
   const nav = useNavigate()
+  const loc = useSafeLocation()
+  const backPath = resolveBackPath({ loc, fallback: '/stats' })
   const S = countedS(useStore(s => s.S))
   const update = useStore(s => s.update)
   const unit = S.unit === 'lb' ? 'lb' : 'kg'
@@ -58,7 +62,7 @@ export default function Tools() {
   const latest = key => { for (let i = (S.measurements || []).length - 1; i >= 0; i--) { const v = Number(S.measurements[i]?.[key]); if (v > 0) return v } return null }
 
   return <>
-    <div className="hdr"><button className="iconbtn" data-back="/stats" onClick={() => nav('/stats')} aria-label={t('Stats')}><Icon name="chevronLeft" /></button>
+    <div className="hdr"><button className="iconbtn" data-back={backPath} onClick={() => goBack(nav, { loc, fallback: '/stats' })} aria-label={backLabelFor(backPath, t)}><Icon name="chevronLeft" /></button>
       <div style={{ flex: 1, marginInlineStart: 12 }}><h1>{t('Tools')}</h1>
         <div className="sub">{t('Calculators, already filled in from your log.')}</div></div></div>
     <PercentCard S={S} lifts={lifts} unit={unit} formula={formula} />

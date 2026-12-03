@@ -238,6 +238,19 @@ describe('the root', () => {
     type('zzzz')
     expect(host.querySelector('.sp-empty').textContent).toBe('No setting matches “zzzz”.')
   })
+
+  it('hides DIY openGym settings pages for PTD members while keeping core member settings', () => {
+    mocks.config = { ptdMode: true, coach: { enabled: true } }
+    mocks.user = { id: 'u_ptd', name: 'Alex' }
+    mount()
+    const shown = titles()
+    for (const hidden of ['Plan & schedule', 'Equipment', 'Look & Home', 'Modules', 'Integrations', 'Zepp OS watch']) {
+      expect(shown, hidden).not.toContain(hidden)
+    }
+    for (const kept of ['Workout', 'Timer alerts', 'Reminders', 'Units & language', 'AI Coach', 'Data & backup', 'About & updates']) {
+      expect(shown, kept).toContain(kept)
+    }
+  })
 })
 
 // Each search hit is a row on its page, on the device and profile it was offered for. The ctx is

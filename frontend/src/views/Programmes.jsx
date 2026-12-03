@@ -2,6 +2,8 @@
 // model is lib/programmes.js; this screen only ever writes through it.
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
+import { useSafeLocation } from '../lib/nav.js'
+import { resolveBackPath, backLabelFor, goBack } from '../lib/back-target.js'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import { t, tn } from '../lib/i18n.js'
@@ -105,6 +107,8 @@ function RunningCard({ S, nav }) {
 
 export default function Programmes() {
   const nav = useNavigate()
+  const loc = useSafeLocation()
+  const backPath = resolveBackPath({ loc, fallback: '/plan' })
   const S = useStore(s => s.S)
   const update = useStore(s => s.update)
   const list = programmesOf(S)
@@ -128,7 +132,7 @@ export default function Programmes() {
 
   return <div className="narrow">
     <div className="hdr">
-      <button className="iconbtn" data-back="/plan" onClick={() => nav('/plan')} aria-label={t('Plan')}><Icon name="chevronLeft" /></button>
+      <button className="iconbtn" data-back={backPath} onClick={() => goBack(nav, { loc, fallback: '/plan' })} aria-label={backLabelFor(backPath, t)}><Icon name="chevronLeft" /></button>
       <div style={{ flex: 1, margin: '0 12px', minWidth: 0 }}><h1>{t('Programmes')}</h1>
         <div className="sub">{t('Your routines as a block of weeks, each week with its own %1RM or RPE.')}</div></div>
     </div>

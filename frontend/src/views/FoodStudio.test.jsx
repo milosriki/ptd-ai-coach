@@ -167,6 +167,7 @@ describe('Food Studio: the day', () => {
     mocks.day = { memberId: 'u_ana', linked: false, date: TODAY, meals: [], week: [] }
     await mount(<FoodStudio />)
     expect(text()).toContain('Sign in again to connect your meal history')
+    expect(byText(host, 'Sign in again')).toBeTruthy()
     expect(host.querySelector('.fs-hero')).toBeNull()
   })
 

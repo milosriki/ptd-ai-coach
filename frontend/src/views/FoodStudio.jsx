@@ -6,6 +6,7 @@ import { useUI } from '../store/useUI.js'
 import { t } from '../lib/i18n.js'
 import { fmtNum, todayISO, DAYS } from '../lib/format.js'
 import { MOBILE } from '../lib/mobile.js'
+import { startWebSignIn } from '../lib/oidc.js'
 import { memberFoodDay, logMemberMeal, deleteMemberMeal, restoreMemberMeal } from '../lib/api.js'
 import { thumbOf } from '../lib/meal-image.js'
 import { coachOf } from '../lib/ptd-coaches.js'
@@ -297,6 +298,10 @@ export default function FoodStudio() {
     {status === 'unlinked' && <div className="ptd-card fs-state">
       <div className="ttl">{t('Sign in again to connect your meal history')}</div>
       <div className="muted">{t('Your food log is kept with your coaching account. Once it is connected, your meals and targets show here.')}</div>
+      <Button size="sm" variant="primary" icon="shield" style={{ minHeight: 44 }}
+        onClick={() => (MOBILE ? nav('/settings/account') : startWebSignIn())}>
+        {MOBILE ? t('Open account settings') : t('Sign in again')}
+      </Button>
     </div>}
     {status === 'unavailable' && <div className="ptd-card fs-state" role="alert">
       <div className="ttl">{t('Your meal totals are unavailable right now')}</div>

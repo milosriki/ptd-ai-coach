@@ -108,10 +108,10 @@ export default function Library() {
         <h1>{t('Exercises')}</h1>
       </div>
       <div className="row lib-hdr-btns" style={{ gap: 6 }}>
-        {community && <Button size="sm" variant="tinted" icon="globe" onClick={() => nav('/community')}>{t('Community')}</Button>}
-        <Button size="sm" variant="tinted" icon="figureStrength" onClick={() => nav('/muscles')}>{t('By muscle')}</Button>
+        {community && <Button size="sm" variant="tinted" icon="globe" style={{ minHeight: 44 }} onClick={() => nav('/community')}>{t('Community')}</Button>}
+        <Button size="sm" variant="tinted" icon="figureStrength" style={{ minHeight: 44 }} onClick={() => nav('/muscles')}>{t('By muscle')}</Button>
         {/* Bodyweight skill chains, easiest to hardest (components/Ladders.jsx). */}
-        <Button size="sm" variant="tinted" icon="stairs" onClick={laddersSheet} data-ladders>{t('Ladders')}</Button>
+        <Button size="sm" variant="tinted" icon="stairs" style={{ minHeight: 44 }} onClick={laddersSheet} data-ladders>{t('Ladders')}</Button>
       </div>
       <div className="sub lib-count">{ownCount
         ? tn('{1} animated exercises + 1 of your own', '{1} animated exercises + {0} of your own', ownCount, EXDB.length)

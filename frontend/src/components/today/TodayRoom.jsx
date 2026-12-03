@@ -216,7 +216,7 @@ export default function TodayRoom({ fuel, tally, session, restDay, done, onStart
       <div className="today-split">
         <section className="today-session">
           <div className="today-session-ph">
-            <img src={base() + 'brand/ptd_gym_hero.jpg'} alt="" loading="lazy" />
+            <img src={base() + 'brand/ptd_gym_hero.jpg'} alt="" fetchPriority="high" decoding="async" />
             {tier && session && !done && !S.active && <span className="today-session-min">{t('{0}m', String(tier))}</span>}
           </div>
           <span className="today-session-eye">{t('TODAY’S SESSION')}</span>
@@ -238,7 +238,7 @@ export default function TodayRoom({ fuel, tally, session, restDay, done, onStart
         </section>
         <section className="today-meal" data-meal={meal.id}>
           {meal.img
-            ? <img src={base() + 'brand/' + meal.img} alt="" loading="lazy" />
+            ? <img src={base() + 'brand/' + meal.img} alt="" decoding="async" />
             : <div className="today-meal-art" aria-hidden="true"><span><Icon name="utensils" /></span></div>}
           <div className="today-meal-b">
             <span className="ptd-pill rose">{remainingProtein != null && remainingProtein >= 25 ? t('{0} g protein left', fmtNum(remainingProtein)) : t('PTD pick')}</span>

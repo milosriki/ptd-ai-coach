@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useSafeLocation } from '../lib/nav.js'
+import { resolveBackPath, backLabelFor, goBack } from '../lib/back-target.js'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import DateField from '../components/DateField.jsx'
@@ -261,6 +263,8 @@ export function manageMeasurementsSheet() {
 
 export default function Measurements() {
   const nav = useNavigate()
+  const loc = useSafeLocation()
+  const backPath = resolveBackPath({ loc, fallback: '/stats' })
   const S = useStore(s => s.S)
   const [range, setRange] = useState(90)
   const available = useMemo(() => {
@@ -302,7 +306,7 @@ export default function Measurements() {
 
   return <div className="narrow">
     <div className="hdr">
-      <button className="iconbtn" data-back="/stats" onClick={() => nav('/stats')} aria-label={t('Stats')}><Icon name="chevronLeft" /></button>
+      <button className="iconbtn" data-back={backPath} onClick={() => goBack(nav, { loc, fallback: '/stats' })} aria-label={backLabelFor(backPath, t)}><Icon name="chevronLeft" /></button>
       <div style={{ flex: 1, marginInlineStart: 12 }}><h1>{t('Body measurements')}</h1><div className="sub">{t('Circumference & composition')}</div></div>
       <button className="iconbtn" onClick={manageMeasurementsSheet} aria-label={t('Choose measurements')}><Icon name="gear" /></button>
     </div>

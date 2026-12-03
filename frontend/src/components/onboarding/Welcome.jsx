@@ -10,7 +10,7 @@ export default function Welcome({ name = '' }) {
   return (
     <div className="ob2-welcome">
       <div className="ob2-hero">
-        <img className="ob2-hero-img" src={brandAsset('ptd_high_five.jpg')} width="765" height="520" alt={t('A coach and a member share a high five in the gym.')} />
+        <img className="ob2-hero-img" src={brandAsset('ptd_high_five.jpg')} width="765" height="520" fetchPriority="high" decoding="async" alt={t('A coach and a member share a high five in the gym.')} />
         <div className="ob2-chat">
           <div className="ob2-bub me">
             <p>{t('I’m feeling good but planning a light workout day.')}</p>

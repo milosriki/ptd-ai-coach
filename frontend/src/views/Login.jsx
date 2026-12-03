@@ -81,6 +81,8 @@ export default function Login() {
   const [ssoBack] = useState(() => oidcArrival()?.error || null)
   const [leaving, setLeaving] = useState(false)
   const [adminWay, setAdminWay] = useState(false)
+  const [moreWays, setMoreWays] = useState(false)
+  const ptdDoor = sso && !ssoOnly && config?.ptdMode === true
   useEffect(() => { if (ssoBack) clearOidcArrival() }, [ssoBack])
   // Back from the provider with the browser's back button: the page comes out of the cache as it
   // was left, so the button wakes up again.
@@ -130,6 +132,33 @@ export default function Login() {
       {webauthnOK() && (adminWay
         ? <><div style={{ height: 14 }} /><Button icon="fingerprint" onClick={signIn}>{t('Sign in with passkey')}</Button></>
         : <Button variant="ghost" className="dim" onClick={() => setAdminWay(true)} style={{ marginTop: 10 }}>{t('Admin? Use your passkey')}</Button>)}
+    </div>
+  )
+
+  if (ptdDoor) return (
+    <div className="narrow" style={wrap}>
+      {head}
+      <div className="muted" style={{ marginBottom: 28 }}>{t('Your AI strength coach & nutritionist.')}</div>
+      {ssoNote}
+      {ssoButton}
+      <div className="dim small" style={{ marginTop: 14, lineHeight: 1.5 }}>
+        {t('Use your PTD Coach account to sync workouts, meals, and daily coaching.')}
+      </div>
+      <div style={{ marginTop: 22 }}>
+        <Button variant="ghost" className="dim" aria-expanded={moreWays} onClick={() => setMoreWays(v => !v)}>
+          {moreWays ? t('Hide other sign-in options') : t('More sign-in options')}
+        </Button>
+      </div>
+      {moreWays && <div style={{ marginTop: 10 }}>
+        {webauthnOK() && <>
+          <Button icon="fingerprint" onClick={signIn}>{t('Sign in with passkey')}</Button>
+          <div style={{ height: 10 }} />
+        </>}
+        {pwOn && <><Button icon="key" onClick={() => openPasswordSignIn()}>{t('Sign in with password')}</Button><div style={{ height: 10 }} /></>}
+        {webauthnOK() && <Button variant="ghost" className="dim" icon="qr" onClick={openDeviceLinkRedeem}>{t('Use a code from your other device')}</Button>}
+        <Button variant="ghost" className="dim" onClick={openLostAccess}>{t('Lost access?')}</Button>
+        {canGuest && <Button variant="ghost" className="dim" onClick={() => setGuest(true)}>{t('Continue without account')}</Button>}
+      </div>}
     </div>
   )
 

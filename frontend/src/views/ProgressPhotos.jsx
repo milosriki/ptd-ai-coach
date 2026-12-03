@@ -18,6 +18,8 @@
 import { CheckinReminderRow } from '../components/CheckinReminder.jsx'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useSafeLocation } from '../lib/nav.js'
+import { resolveBackPath, backLabelFor, goBack } from '../lib/back-target.js'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import { t, tn } from '../lib/i18n.js'
@@ -236,6 +238,8 @@ function nudgeLine(nudge) {
 
 export default function ProgressPhotos() {
   const nav = useNavigate()
+  const loc = useSafeLocation()
+  const backPath = resolveBackPath({ loc, fallback: '/stats' })
   const S = useStore(s => s.S)
   const update = useStore(s => s.update)
   const photos = useMemo(() => progressPhotosOf(S), [S.workouts, S.dayPhotos])
@@ -297,7 +301,7 @@ export default function ProgressPhotos() {
 
   const firstOfDay = new Set()
   return <>
-    <div className="hdr"><button className="iconbtn" data-back="/stats" onClick={() => nav('/stats')} aria-label={t('Stats')}><Icon name="chevronLeft" /></button>
+    <div className="hdr"><button className="iconbtn" data-back={backPath} onClick={() => goBack(nav, { loc, fallback: '/stats' })} aria-label={backLabelFor(backPath, t)}><Icon name="chevronLeft" /></button>
       <div style={{ flex: 1, marginInlineStart: 12 }}><h1>{t('Progress photos')}</h1>
         <div className="sub">{tn('{0} photo', '{0} photos', photos.length)}</div></div>
       {photos.length >= 2 && (comparing
