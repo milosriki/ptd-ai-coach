@@ -457,10 +457,10 @@ export default function CoachChat() {
   const welcomeText = member
     ? t('I run your training and nutrition together from your answers and daily logs. Tell me what changed today, or pick a quick action below.')
     : t('Hi, I’m your Coach. I build your plan from your answers and adjust it from what you actually log. Nothing changes until you say so.')
-  const todayRoutineNames = useMemo(() => {
-    const ids = effectiveRoutineIds(S, todayISO())
-    return ids.map(id => (S.routines || []).find(r => r.id === id)?.name).filter(Boolean).join(' + ')
-  }, [S])
+  const todayRoutineNames = effectiveRoutineIds(S, todayISO())
+    .map(id => (S.routines || []).find(r => r.id === id)?.name)
+    .filter(Boolean)
+    .join(' + ')
 
   return <div className="narrow chat">
     <div className="chat-hdr">
