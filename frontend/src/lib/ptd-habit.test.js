@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BADGES, FOOD_DAYS_LIMIT, GRID_DAYS, SHIELD_MAX, SHIELD_START, automaticity, badgesFor, daysBetween, foodDaysToRemember, forgetFoodDay, gridActiveDays, habitDays, habitWalk, heatGrid, newBadges } from './ptd-habit.js'
+import { BADGES, FOOD_DAYS_LIMIT, GRID_DAYS, SHIELD_MAX, SHIELD_START, automaticity, badgesFor, daysBetween, foodDaysToRemember, forgetFoodDay, gridActiveDays, habitDays, habitWalk, heatGrid, newBadges, reconcileFoodDays } from './ptd-habit.js'
 
 const run = (from, n) => daysBetween(from, new Date(Date.parse(from + 'T12:00:00Z') + (n - 1) * 86400000).toISOString().slice(0, 10))
 
@@ -210,6 +210,21 @@ describe('habitDays: what is known of each day', () => {
     expect(forgetFoodDay({ ptdFoodDays: ['2026-11-28', '2026-11-29'] }, '2026-11-29')).toEqual({ changed: true, next: ['2026-11-28'] })
     expect(forgetFoodDay({ ptdFoodDays: ['2026-11-28'] }, '2026-11-29')).toEqual({ changed: false, next: ['2026-11-28'] })
     expect(forgetFoodDay(null, 'bad-date')).toEqual({ changed: false, next: [] })
+  })
+  it('reconciles logged:false days out of habitDays and ptdFoodDays, and rejects calendar-invalid or out-of-range dates', () => {
+    const rec = reconcileFoodDays({ ptdFoodDays: ['2026-11-28', '2026-11-29', '0000-00-00', '2026-13-01'] }, {
+      '2026-11-29': { logged: false },
+      '2026-11-30': { logged: true, kcal: 1400 },
+    })
+    expect(rec.changed).toBe(true)
+    expect(rec.removed).toEqual(['2026-11-29'])
+    expect(rec.fresh).toEqual(['2026-11-30'])
+    expect(rec.next).toEqual(['2026-11-28', '2026-11-30'])
+    expect(habitDays({ ptdFoodDays: ['2026-11-29', '0001-01-01'] }, { '2026-11-29': { logged: false } }).activeDays).toEqual([])
+    expect(daysBetween('0000-00-00', '2026-11-30')).toEqual([])
+    // Evicted older day at FOOD_DAYS_LIMIT must not report fresh (prevents TodayRoom PUT churn)
+    const full = run('2025-11-01', FOOD_DAYS_LIMIT)
+    expect(foodDaysToRemember({ ptdFoodDays: full }, { '2025-10-01': { logged: true, kcal: 1200 } }).fresh).toEqual([])
   })
   it('survives a profile with nothing in it', () => {
     expect(habitDays(undefined)).toEqual({ days: {}, activeDays: [] })

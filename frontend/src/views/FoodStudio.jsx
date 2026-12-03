@@ -49,16 +49,52 @@ export default function FoodStudio() {
   const [mode, setMode] = useState('left')          // the ring: calories left, or eaten
   const [now, setNow] = useState(() => Date.now())
   const request = useRef(0)
+  const activeDateRef = useRef(date)
+  activeDateRef.current = date
+  const deletingIdsRef = useRef(new Set())
+  const addingFatRef = useRef(false)
+
+  const sameOwner = ownerId => {
+    const liveUid = useStore.getState().user?.id
+    return !ownerId || liveUid === ownerId
+  }
+
+  const rememberDayIfNeeded = (ownerId, targetDay, kcal = 0) => {
+    if (!sameOwner(ownerId)) return
+    if (!foodDaysToRemember(useStore.getState().S, { [targetDay]: { logged: true, kcal } }).fresh.length) return
+    useStore.getState().update(s => {
+      const { fresh, next } = foodDaysToRemember(s, { [targetDay]: { logged: true, kcal } })
+      if (fresh.length) s.ptdFoodDays = next
+    })
+  }
+
+  const forgetDayIfNeeded = (ownerId, targetDay) => {
+    if (!sameOwner(ownerId)) return
+    if (!forgetFoodDay(useStore.getState().S, targetDay).changed) return
+    useStore.getState().update(s => {
+      const { changed, next } = forgetFoodDay(s, targetDay)
+      if (changed) s.ptdFoodDays = next
+    })
+  }
 
   const load = useCallback(async (d = date) => {
     const id = ++request.current
+    const ownerId = useStore.getState().user?.id
     try {
       const data = await memberFoodDay(d)
       if (id !== request.current) return
       // A slow answer for the account that was signed in before must never show on a shared phone.
-      if (user?.id && data.memberId && data.memberId !== user.id) throw new Error('member changed')
+      const liveUid = useStore.getState().user?.id
+      if ((ownerId && liveUid !== ownerId) || (liveUid && data.memberId && data.memberId !== liveUid)) {
+        throw new Error('member changed')
+      }
       setDay(data)
       setStatus(data.linked === false ? 'unlinked' : 'ready')
+      // Reconcile empty days from every authoritative day read so a failed/cancelled
+      // post-delete refresh self-heals on the very next read without spurious PUTs.
+      if (data.linked !== false && data.date === d && Array.isArray(data.meals) && data.meals.length === 0) {
+        forgetDayIfNeeded(liveUid, d)
+      }
       return data
     } catch {
       if (id === request.current) { setDay(null); setStatus('unavailable') }
@@ -175,46 +211,53 @@ export default function FoodStudio() {
   const setFast = next => update(s => { const counted = countEndedFast(s, next, Date.now()); if (counted) Object.assign(s, counted); s.ptdFast = next })
 
   const remove = async meal => {
+    if (deletingIdsRef.current.has(meal.id)) return
+    deletingIdsRef.current.add(meal.id)
     const mealDay = typeof meal?.logged_date === 'string' ? meal.logged_date : date
+    const ownerId = useStore.getState().user?.id
+    const wasOnlyMeal = Array.isArray(day?.meals) && day.meals.length === 1 && day.meals[0]?.id === meal.id
     try {
       await deleteMemberMeal(meal.id)
-      const next = await load()
-      if (next && next.linked !== false && next.date === mealDay && Array.isArray(next.meals) && next.meals.length === 0) {
-        update(s => {
-          const { changed, next: kept } = forgetFoodDay(s, mealDay)
-          if (changed) s.ptdFoodDays = kept
-        })
+      if (!sameOwner(ownerId)) return
+      let next = null
+      if (activeDateRef.current === mealDay) {
+        next = await load(mealDay)
+      }
+      if (!sameOwner(ownerId)) return
+      if (!next && wasOnlyMeal) {
+        forgetDayIfNeeded(ownerId, mealDay)
       }
       toast(t('Meal removed'), {
         action: t('Undo'),
         onAction: async () => {
+          if (!sameOwner(ownerId)) return
           try {
             await restoreMemberMeal(meal.id)
-            const restored = await load()
-            if (!restored || (restored.date === mealDay && Array.isArray(restored.meals) && restored.meals.length > 0)) {
-              update(s => {
-                const { fresh, next: kept } = foodDaysToRemember(s, { [mealDay]: { logged: true, kcal: Number(meal?.kcal) || 0 } })
-                if (fresh.length) s.ptdFoodDays = kept
-              })
-            }
+            if (!sameOwner(ownerId)) return
+            rememberDayIfNeeded(ownerId, mealDay, Number(meal?.kcal) || 0)
+            if (activeDateRef.current === mealDay) await load(mealDay)
           } catch (e) { toast(foodError(e)) }
         },
       })
     } catch (e) { toast(foodError(e)) }
+    finally { deletingIdsRef.current.delete(meal.id) }
   }
   // A spoon of oil on a meal that is already logged goes in as a line of its own: the day's total
   // is right, and it can be removed like any other line.
   const addFat = async chip => {
+    if (addingFatRef.current) return
+    addingFatRef.current = true
+    const ownerId = useStore.getState().user?.id
+    const targetDay = date
     try {
       const row = makeRow(chip.row)
-      await logMemberMeal(mealPayload({ title: row.name, source: 'manual', rows: [row] }, { date, slot: 'snack' }))
-      update(s => {
-        const { fresh, next } = foodDaysToRemember(s, { [date]: { logged: true, kcal: Number(row.kcal) || 0 } })
-        if (fresh.length) s.ptdFoodDays = next
-      })
-      await load()
+      await logMemberMeal(mealPayload({ title: row.name, source: 'manual', rows: [row] }, { date: targetDay, slot: 'snack' }))
+      if (!sameOwner(ownerId)) return
+      rememberDayIfNeeded(ownerId, targetDay, Number(row.kcal) || 0)
+      if (activeDateRef.current === targetDay) await load(targetDay)
       toast(t('Added to today'))
     } catch (e) { toast(foodError(e)) }
+    finally { addingFatRef.current = false }
   }
 
   const macro = (id, label, eaten, target, color, glyph) => {

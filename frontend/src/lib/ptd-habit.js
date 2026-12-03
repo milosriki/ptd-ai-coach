@@ -29,10 +29,18 @@ const DAY = 86400000
 const at = iso => Date.parse(iso + 'T12:00:00Z')
 const isoOf = ms => new Date(ms).toISOString().slice(0, 10)
 const ISO = /^\d{4}-\d{2}-\d{2}$/
-const clean = list => new Set([...(list || [])].filter(d => typeof d === 'string' && ISO.test(d)))
+const isCalendarISO = d => {
+  if (typeof d !== 'string' || !ISO.test(d)) return false
+  const year = Number(d.slice(0, 4))
+  if (year < 2000 || year > 2100) return false
+  const t = at(d)
+  return Number.isFinite(t) && isoOf(t) === d
+}
+const clean = list => new Set([...(list || [])].filter(isCalendarISO))
 
 /** Every calendar day from `from` to `to`, both included, as 'YYYY-MM-DD'. */
 export function daysBetween(from, to) {
+  if (!isCalendarISO(from) || !isCalendarISO(to)) return []
   const out = []
   for (let t = at(from), end = at(to); t <= end; t += DAY) out.push(isoOf(t))
   return out
@@ -150,10 +158,18 @@ export function newBadges(stats, seen = []) {
 export function habitDays(S, fuelDays = {}) {
   const days = {}
   const day = d => (days[d] ||= {})
-  for (const w of Array.isArray(S?.workouts) ? S.workouts : []) if (typeof w?.d === 'string' && ISO.test(w.d)) day(w.d).workout = true
-  for (const d of Array.isArray(S?.ptdFoodDays) ? S.ptdFoodDays : []) if (typeof d === 'string' && ISO.test(d)) day(d).meal = true
+  for (const w of Array.isArray(S?.workouts) ? S.workouts : []) if (isCalendarISO(w?.d)) day(w.d).workout = true
+  for (const d of Array.isArray(S?.ptdFoodDays) ? S.ptdFoodDays : []) if (isCalendarISO(d)) day(d).meal = true
   for (const [d, f] of Object.entries(fuelDays || {})) {
-    if (!ISO.test(d) || !f || f.logged === false || (f.kcal == null && f.protein == null)) continue
+    if (!isCalendarISO(d) || !f) continue
+    if (f.logged === false) {
+      if (days[d]) {
+        delete days[d].meal
+        if (!days[d].workout) delete days[d]
+      }
+      continue
+    }
+    if (f.kcal == null && f.protein == null) continue
     Object.assign(day(d), { meal: true, kcal: Number(f.kcal) || 0, protein: Number(f.protein) || 0,
       targetKcal: Number(f.target?.kcal) || 0, targetProtein: Number(f.target?.protein) || 0 })
   }
@@ -165,14 +181,38 @@ export const FOOD_DAYS_LIMIT = 400
 
 /** The meal days in `fuelDays` that `S.ptdFoodDays` does not hold yet, and the list once they are added (newest 400 kept). */
 export function foodDaysToRemember(S, fuelDays = {}) {
-  const had = new Set(Array.isArray(S?.ptdFoodDays) ? S.ptdFoodDays : [])
-  const fresh = Object.entries(fuelDays || {}).filter(([d, f]) => ISO.test(d) && f && f.logged !== false && (f.kcal != null || f.protein != null) && !had.has(d)).map(([d]) => d)
-  return { fresh, next: [...had, ...fresh].filter(d => typeof d === 'string' && ISO.test(d)).sort().slice(-FOOD_DAYS_LIMIT) }
+  const had = new Set((Array.isArray(S?.ptdFoodDays) ? S.ptdFoodDays : []).filter(isCalendarISO))
+  const candidates = Object.entries(fuelDays || {})
+    .filter(([d, f]) => isCalendarISO(d) && f && f.logged !== false && (f.kcal != null || f.protein != null) && !had.has(d))
+    .map(([d]) => d)
+  const next = [...new Set([...had, ...candidates])].sort().slice(-FOOD_DAYS_LIMIT)
+  const fresh = next.filter(d => !had.has(d))
+  return { fresh, next }
+}
+
+/** Reconcile `S.ptdFoodDays` against authoritative `fuelDays`: add logged days and drop days explicitly marked `logged: false`. */
+export function reconcileFoodDays(S, fuelDays = {}) {
+  const prev = [...new Set((Array.isArray(S?.ptdFoodDays) ? S.ptdFoodDays : []).filter(isCalendarISO))].sort().slice(-FOOD_DAYS_LIMIT)
+  const set = new Set(prev)
+  const removed = []
+  for (const [d, f] of Object.entries(fuelDays || {})) {
+    if (!isCalendarISO(d) || !f) continue
+    if (f.logged === false) {
+      if (set.delete(d)) removed.push(d)
+    } else if (f.kcal != null || f.protein != null) {
+      set.add(d)
+    }
+  }
+  const next = [...set].sort().slice(-FOOD_DAYS_LIMIT)
+  const prevSet = new Set(prev)
+  const fresh = next.filter(d => !prevSet.has(d))
+  const changed = next.length !== prev.length || next.some((d, i) => d !== prev[i])
+  return { changed, fresh, removed, next }
 }
 
 /** Drop a remembered meal day (for example after the member deletes that day's last meal). */
 export function forgetFoodDay(S, day) {
-  const prev = Array.isArray(S?.ptdFoodDays) ? S.ptdFoodDays.filter(d => typeof d === 'string' && ISO.test(d)) : []
-  if (typeof day !== 'string' || !ISO.test(day) || !prev.includes(day)) return { changed: false, next: prev }
+  const prev = [...new Set((Array.isArray(S?.ptdFoodDays) ? S.ptdFoodDays : []).filter(isCalendarISO))].sort().slice(-FOOD_DAYS_LIMIT)
+  if (!isCalendarISO(day) || !prev.includes(day)) return { changed: false, next: prev }
   return { changed: true, next: prev.filter(d => d !== day) }
 }

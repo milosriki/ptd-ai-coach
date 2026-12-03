@@ -97,6 +97,7 @@ beforeEach(() => {
   // Reduce Motion: figures are their value at once, so a test reads what a member ends up seeing.
   window.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} })
   mocks.S = { ptdRollover: true }
+  mocks.user = { id: 'u_ana' }
   mocks.search = ''; mocks.setParams = vi.fn(); mocks.sheets = []; mocks.toasts = []
   mocks.day = DAY(); mocks.dayError = null; mocks.logged = []; mocks.removed = []; mocks.restored = []; mocks.targets = []
   mocks.scanned = null; mocks.barcodeError = null; mocks.lookedUp = []
@@ -285,6 +286,34 @@ describe('Food Studio: meals', () => {
     await click(byText(host, '+Oil +119'))
     expect(mocks.logged.at(-1)).toMatchObject({ save: true, title: 'Cooking olive oil', kcal: 119, fat_g: 13.5, logged_date: TODAY })
     expect(mocks.S.ptdFoodDays).toEqual([TODAY])
+  })
+
+  it('never writes ptdFoodDays into a newly switched account if addFat or Undo resolves after account change', async () => {
+    mocks.S = { ...mocks.S, ptdFoodDays: [TODAY] }
+    let releaseLog
+    api.logMemberMeal.mockImplementationOnce(() => new Promise(resolve => { releaseLog = resolve }))
+    await mount(<FoodStudio />)
+    act(() => { byText(host, '+Oil +119').click() })
+    await settle()
+    // Account switches on shared phone before POST finishes
+    mocks.user = { id: 'u_ben' }
+    mocks.S = { ptdRollover: true, ptdFoodDays: [] }
+    releaseLog({ ok: true, saved: true, meal: { id: 'm_oil', title: 'Cooking olive oil', kcal: 119 } })
+    await settle()
+    expect(mocks.S.ptdFoodDays).toEqual([])
+  })
+
+  it('still clears ptdFoodDays when deleting the day\'s only meal even if the post-delete refresh fails', async () => {
+    const yesterday = shiftDate(TODAY, -1)
+    mocks.S = { ...mocks.S, ptdFoodDays: [yesterday, TODAY] }
+    await mount(<FoodStudio />)
+    api.deleteMemberMeal.mockImplementationOnce(async id => {
+      mocks.removed.push(id)
+      mocks.dayError = new Error('temporary 503')
+      return { ok: true }
+    })
+    await click(host.querySelector('.fs-del'))
+    expect(mocks.S.ptdFoodDays).toEqual([yesterday])
   })
 
   it('opens the way in the dock asked for, once, and clears the request', async () => {

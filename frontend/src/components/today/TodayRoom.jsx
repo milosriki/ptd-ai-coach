@@ -7,7 +7,7 @@ import { COACHES, coachOf, coachPortrait } from '../../lib/ptd-coaches.js'
 import { READINESS, briefFor, comebackFor, dayPart, firstMission, flavorOf, nextFlavor, readinessOf, ringsFor, stageFor, stagesSeenAfter } from '../../lib/ptd-today.js'
 import { FIXED_MEAL, prescribeNextMeal } from '../../lib/ptd-meal-pick.js'
 import { plannedMinutes } from '../../lib/quick-adapt.js'
-import { foodDaysToRemember, habitDays, habitWalk } from '../../lib/ptd-habit.js'
+import { habitDays, habitWalk, reconcileFoodDays } from '../../lib/ptd-habit.js'
 import { Button, Slider } from '../ui.jsx'
 import Icon from '../Icon.jsx'
 import CoachFace from '../CoachFace.jsx'
@@ -49,13 +49,13 @@ export default function TodayRoom({ fuel, tally, session, restDay, done, onStart
     const { days, activeDays } = habitDays(S, fuel?.days)
     return [habitWalk({ activeDays, flexWeekday: Number.isInteger(S.ptdFlexDay) ? S.ptdFlexDay : null, restoredDays: restoredDaysOf(S), today }), Object.values(days).filter(d => d.meal).length, activeDays]
   }, [S.workouts, S.ptdFoodDays, S.ptdFlexDay, S.ptdRestores, fuel, today]) // eslint-disable-line react-hooks/exhaustive-deps
-  // The service answers for two weeks only; remember the meal days it named for the 12-week grid.
-  // Check live store state before calling update() so unchanged fuel loads never trigger a spurious PUT /api/data.
+  // The service answers for two weeks only; remember logged days and drop days explicitly marked
+  // logged: false. Check live store state first so unchanged fuel loads never trigger a PUT /api/data.
   useEffect(() => {
-    if (!fuel?.days || !foodDaysToRemember(useStore.getState().S, fuel.days).fresh.length) return
+    if (!fuel?.days || !reconcileFoodDays(useStore.getState().S, fuel.days).changed) return
     update(s => {
-      const { fresh, next } = foodDaysToRemember(s, fuel.days)
-      if (fresh.length) s.ptdFoodDays = next
+      const { changed, next } = reconcileFoodDays(s, fuel.days)
+      if (changed) s.ptdFoodDays = next
     })
   }, [fuel, update])
 
