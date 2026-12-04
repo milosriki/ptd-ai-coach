@@ -43,6 +43,7 @@ import { MOBILE } from '../lib/mobile.js'
 import { loadLink, onNutritionChange, refresh as refreshNutrition } from '../lib/sister-nutrition.js'
 import { openBrainWebSurface, resolveBrainUrl } from '../lib/ptd-mobile-auth.js'
 import { useMemberFuel } from '../lib/use-member-fuel.js'
+import TodayRoom from '../components/today/TodayRoom.jsx'
 
 // Home = what to do now + a quick glance. Deep charts & history live in Stats.
 export default function Home() {
@@ -158,19 +159,30 @@ export default function Home() {
   const apartSessions = S.active ? [] : daySessionsStatus(S, todayISO()).filter(x => x.routines.length)
   const splitDay = apartSessions.length > 1
 
+  // The member's one way into the Coach: intake first, then the chat. In the Today room it sits
+  // on the coach's card, beside Scan meal.
+  const coachButton = member && <Button variant="primary" icon="chat" disabled={!config?.coach?.enabled}
+    onClick={() => nav(S.coach?.intakeDraft || !returningToCoach ? '/coach/intake' : '/coach', { state: { from: '/home' } })}>
+    {/* No config yet (a slow network on a cold start) is not "no coach": say it is loading. */}
+    {config?.coach?.enabled ? S.coach?.intakeDraft ? t('Continue intake') : returningToCoach ? t('Open Coach') : t('Build my plan') : config ? t('Coach unavailable') : t('Loading…')}
+  </Button>
+
+  if (member) {
+    return <div className="narrow">
+      <TodayRoom fuel={memberFuel} tally={weekTally(S, todayISO())} session={todayName || null} restDay={!todayRoutines.length}
+        done={!!doneToday} onStart={() => { if (S.active) nav('/workout'); else if (todayRoutines.length) startOrPreview(effectiveRoutineIds(S, todayISO())); else startPickerSheet() }}
+        coachAction={coachButton} trouble={trouble} />
+      <TrainerNotice />
+      {S.homeMuscleSets === true && <div className="card wsets-solo"><WeeklySetsHomeLine S={S} onOpen={() => nav('/stats?section=lifts')} /></div>}
+    </div>
+  }
+
   return <div className="narrow">
     <div className="hdr">
       <SeasonDeco spot="header-bats" />
       <div><h1>{user ? t('Hi {0}', user.name) : 'PTD AI Coach'}</h1><div className="sub">{today.toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long' })}</div></div>
       <button className="iconbtn" data-tour="settings-gear" onClick={() => nav('/settings')} aria-label={trouble ? t('Settings') + ', ' + t('Connection problem') : t('Settings')}><Icon name="gear" />{trouble && <span className="tab-dot" aria-hidden="true" />}</button>
     </div>
-    {member && <div className="card">
-      <CardHead icon="sparkles" title={t('Coach')} />
-      <Button variant="primary" icon="chat" disabled={!config?.coach?.enabled}
-        onClick={() => nav(S.coach?.intakeDraft || !returningToCoach ? '/coach/intake' : '/coach')}>
-        {config?.coach?.enabled ? S.coach?.intakeDraft ? t('Continue intake') : returningToCoach ? t('Open Coach') : t('Build my plan') : t('Coach unavailable')}
-      </Button>
-    </div>}
     <TrainerNotice />
 
     <div className="card">
@@ -237,9 +249,9 @@ export default function Home() {
       </div>}
       {/* openNutrition's fasting window (lib/sister-nutrition.js), when this device is linked. */}
       <FastingLine />
-      {/* D3 Mobile Nutrition Bridge: one compact hairline Today's Fuel row opening Zone B Nutrition
-          and refreshing synced macros on focus/visibility return while keeping all 5 tabs intact. */}
-      {!offlineBuild() && (() => {
+      {/* The nutrition bridge for a profile that is not a member: one hairline Today's Fuel row that
+          opens the linked nutrition site. A member logs meals in the Food room instead (/food). */}
+      {!offlineBuild() && !member && (() => {
         const fuelDay = nutLink?.days?.[todayKey] || null
         const hasFuel = !!(fuelDay && (fuelDay.kcal != null || fuelDay.protein != null))
         const kcalText = fuelDay?.kcal != null
@@ -335,8 +347,9 @@ export default function Home() {
     )}
 
     {/* A new profile picks how forgiving its streak is, once, right under the plan it starts with
-        (components/StreakRule.jsx). */}
-    {on('motivation') && S.streakRuleAsk === true && !S.streakRule && <StreakRuleWelcome />}
+        (components/StreakRule.jsx). Not a member: theirs is the daily streak with shields, in the
+        Today and Progress rooms, and two streak rules on one screen read as a contradiction. */}
+    {!member && on('motivation') && S.streakRuleAsk === true && !S.streakRule && <StreakRuleWelcome />}
 
     {on('body') && S.showWeightCard !== false && <div className="card">
       {/* one trailing action, Log; the goal lives with the goal line and the weigh-ins below (P2) */}
@@ -377,8 +390,10 @@ export default function Home() {
     </div>}
 
     {/* The streak opens its calendar from its text (CardHead open); the weekly-sets line and the
-        party banner are buttons of their own beside it, not inside a card that is a button. */}
-    {on('motivation') ? <div className="card tap-host streak-card">
+        party banner are buttons of their own beside it, not inside a card that is a button.
+        Not a member: this is the weekly streak with freezes, and theirs is the daily one with
+        shields in the Today room above. A member is left what Motivation off leaves. */}
+    {on('motivation') && !member ? <div className="card tap-host streak-card">
       <SeasonDeco spot="home-streak" />
       {/* in season, a Santa hat on the flame (components/Seasonal.jsx) */}
       <CardHead className="streak-head" glyph={<span className="streak-flame-wrap"><StreakFlame lit={streak.current > 0} /><SeasonDeco spot="streak-flame" /></span>}
@@ -392,7 +407,7 @@ export default function Home() {
       {/* Straight to Stats → Lifts, where the card is, not to the top of Overview (P5 deep link). */}
       {S.homeMuscleSets === true && <WeeklySetsHomeLine S={S} onOpen={() => nav('/stats?section=lifts')} />}
     </div>
-      // Motivation off: no streak card, but the weekly sets line it carried keeps a card of its own.
+      // Motivation off, or a member: no streak card, but the weekly sets line it carried keeps a card of its own.
       : S.homeMuscleSets === true && <div className="card wsets-solo"><WeeklySetsHomeLine S={S} onOpen={() => nav('/stats?section=lifts')} /></div>}
   </div>
 }

@@ -17,6 +17,7 @@ import { extractJSON, contractOK } from './parse.js';
 import { classifyFailure, redact } from './failure.js';
 import { validatePlan, validateReview, validateDebrief, validateAsk, validateAdapt } from './validate.js';
 import { isChangeList, changesOntoPlan } from './refine-changes.js';
+import { validateBrief } from './brief.js';
 
 /**
  * One attempt: prompt → provider → parse → validate.
@@ -86,6 +87,8 @@ export async function attemptOnce({ adapter, cfg, kind, payload, model, timeoutM
       ? validateAsk(parsed.value, payload, { customIds, equipment, noDumbbells, machines })
       : kind === 'adapt'
       ? validateAdapt(parsed.value, payload.today, { customIds, equipment, noDumbbells, machines })
+      : kind === 'brief'
+      ? validateBrief(parsed.value)
       : validatePlan(answer, {
       customIds, equipment, noDumbbells, machines,
       workingWeights: payload.history?.workingWeights,

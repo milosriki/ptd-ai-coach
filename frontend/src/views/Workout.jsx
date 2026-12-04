@@ -73,6 +73,8 @@ import { canMoveActiveWorkoutUnit, moveActiveWorkoutUnit, canMoveActiveWorkoutEn
 import { nextOpenSet, workoutKeyAction } from '../lib/workout-keys.js'
 import { MUSCLE_NAME } from '../lib/muscles.js'
 import FocusView from './FocusView.jsx'
+import { StudioStage, fireStudioBurst } from '../components/train/StudioHeader.jsx'
+import { ptdMember } from '../lib/ptd-member.js'
 import { startOrPreview } from '../components/StartSheets.jsx'
 import { isPaused, canPause, pauseWorkout, resumeWorkout } from '../lib/workout-pause.js'
 import { SeasonDeco } from '../components/Seasonal.jsx'
@@ -1277,6 +1279,9 @@ function ActiveWorkout() {
   const readyRestEnds = useUI(s => (s.timer?.ready ? s.timer.endsAt : undefined))
   const A = S.active
   const editing = !!A.editingWorkoutId
+  // PTD v2: a member's live session is the dark studio (components/train/StudioHeader.jsx). Not
+  // the editor of a saved workout, and not one logged after the fact.
+  const studio = useStore(s => ptdMember(s.config, s.user)) && !editing && !A.backfill
   const paused = isPaused(A)
   // Paused here, by a reload of a paused workout or on another device (#976): the timers hold too.
   useEffect(() => { if (paused) useUI.getState().pauseAuto() }, [paused])
@@ -2262,6 +2267,8 @@ function ActiveWorkout() {
       }
     }, true)
     if (editing) return
+    // The studio's sparks, where the tick was tapped; nothing without the studio on screen.
+    if (checked) fireStudioBurst()
     if (checked && !quiet) cheerRecord(idx, i)
     if (workoutDone) workoutCompleteSheet()
     else if (exJustDone && cardioEntry) useUI.getState().toast(t('Cardio logged'))
@@ -2708,6 +2715,7 @@ function ActiveWorkout() {
   }, [])
 
   return <WorkoutScrollAnchor enabled={collapseOn} collapsed={[...collapsed].join(',')}>
+    {studio && <StudioStage />}
     {/* In list mode the whole session scrolls under the header, so the header (name, clock,
         set counter, discard/finish, progress) stays pinned — the one thing you want in view
         while you are somewhere in the middle of a long stack. Cards mode never scrolls far. */}

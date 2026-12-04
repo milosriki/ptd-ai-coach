@@ -43,11 +43,11 @@ export function probeMarks(probe) {
   return { s: id => mark('s', id), e: id => mark('e', id), h: id => mark('h', id) }
 }
 
-// The PTD AI Coach mark (apex chevron inside rounded cobalt tile), beside "PTD AI Coach".
+// The PTD AI Coach mark (apex chevron inside rounded violet tile), beside "PTD AI Coach".
 export const LOGO_SVG = '<svg class="logo-mark" viewBox="0 0 64 64" aria-hidden="true">'
-  + '<rect x="2" y="2" width="60" height="60" rx="16" fill="#1d42d8"/>'
+  + '<rect x="2" y="2" width="60" height="60" rx="16" fill="#5233db"/>'
   + '<path d="M20 45L32 18L44 45" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>'
-  + '<path d="M25.5 36H38.5" stroke="#93c5fd" stroke-width="4.5" stroke-linecap="round" fill="none"/>'
+  + '<path d="M25.5 36H38.5" stroke="#8ce0ff" stroke-width="4.5" stroke-linecap="round" fill="none"/>'
   + '<circle cx="32" cy="45.5" r="3" fill="#93c5fd"/></svg>'
 
 // "Page {0} of {1}" in the reader's language, as the content of an @page margin box: the text
@@ -75,9 +75,9 @@ export const PRINT_CSS = `
     @bottom-right { font: 7.5pt/1 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: #64748b; }
   }
   :root {
-    --ink: #0b1220; --ink-2: #334155; --muted: #52627a; --faint: #7b8aa1;
-    --rule: #dce3ee; --rule-soft: #eef2f7; --tint: #f4f7fb;
-    --lime: #1d42d8; --lime-ink: #1435b8; --lime-soft: #eaf1ff;
+    --ink: #1e1a24; --ink-2: #334155; --muted: #52627a; --faint: #7b8aa1;
+    --rule: #dce3ee; --rule-soft: #eef2f7; --tint: #f8f8fd;
+    --lime: #5233db; --lime-ink: #4a2fcb; --lime-soft: #efeaff;
   }
   * { box-sizing: border-box; }
   html { color-scheme: light; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -98,7 +98,7 @@ export const PRINT_CSS = `
   .mast { display: block; border-bottom: 1.5px solid var(--ink); padding-bottom: 9pt; margin-bottom: 14pt; }
   .mast-top { display: flex; align-items: center; justify-content: space-between; gap: 12pt; margin-bottom: 11pt; }
   .brand { display: flex; align-items: center; gap: .38em; font-weight: 700; font-size: 12pt; letter-spacing: -.03em; color: #0b1220; white-space: nowrap; direction: ltr; unicode-bidi: isolate; }
-  .brand .g { color: #1d42d8; }
+  .brand .g { color: #5233db; }
   .logo-mark { height: 1.25em; width: 1.25em; flex: none; }
   .mast-meta { font-size: 8pt; color: var(--muted); text-align: end; line-height: 1.35; }
   .mast-meta b { color: var(--ink-2); font-weight: 600; }

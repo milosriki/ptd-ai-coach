@@ -199,6 +199,14 @@ function media(e) {
   }))
 }
 
+// The screen a push is about (the server's `url`: '#/food' on a meal reminder, '#/coach' on the
+// missed-workout nudge), or null. Only the app's own hash routes: anything else, another site or
+// a path, is ignored and a tap opens the app as it always did.
+const targetOf = data => {
+  const u = data && data.url
+  return typeof u === 'string' && u.length <= 200 && /^#\/[^\s<>"'`\\]*$/.test(u) ? u : null
+}
+
 // The payload is parsed inside waitUntil: a push whose handler throws before showing anything is
 // a "silent push", which Chrome counts against the site and eventually revokes. A body that is
 // not JSON still shows a notification.
@@ -217,15 +225,30 @@ self.addEventListener('push', e => {
       // The status bar draws the badge as a mask: the mark in white on clear, not the square icon.
       badge: 'badge-96.png',
       tag,
-      renotify: true
+      renotify: true,
+      // Kept for the tap below.
+      data: targetOf(data) ? { url: targetOf(data) } : {}
     })
   })())
 })
+// A tap brings the app forward on the screen the push is about: an open window is focused first
+// (while the tap still counts as the person's own act) and then moved to the route, its own
+// address kept, so only the hash changes and the app does not reload. With no window, the app
+// opens at the route. A window that cannot be moved stays focused where it was.
 self.addEventListener('notificationclick', e => {
   e.notification.close()
-  e.waitUntil(self.clients.matchAll({ type: 'window' }).then(clients => {
+  const target = targetOf(e.notification.data)
+  e.waitUntil(self.clients.matchAll({ type: 'window' }).then(async clients => {
     const c = clients.find(c => 'focus' in c)
-    return c ? c.focus() : self.clients.openWindow('./')
+    if (!c) return self.clients.openWindow(target ? './' + target : './')
+    const focused = await c.focus()
+    if (!target || typeof c.navigate !== 'function') return focused
+    try {
+      const to = new URL(c.url)
+      to.hash = target
+      if (to.href !== c.url) await c.navigate(to.href)
+    } catch { /* not this worker's window: it stays focused where it was */ }
+    return focused
   }))
 })
 // The push service rotated the subscription (key change, expiry): subscribe again with the same

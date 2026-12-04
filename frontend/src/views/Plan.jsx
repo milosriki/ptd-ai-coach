@@ -36,6 +36,8 @@ import { groupRoutines, folderOpen, setFolderOpen, folderOf } from '../lib/routi
 import { isFavRoutine } from '../lib/routine-favs.js'
 import { routineFromWorkoutSheet } from '../components/RoutineFromWorkout.jsx'
 import { routineSources } from '../lib/session-routines.js'
+import { ptdMember } from '../lib/ptd-member.js'
+import TrainHub from '../components/train/TrainHub.jsx'
 
 // Plan has two views (v1.3.11): Schedule (how you train, and when) and Routines (what you
 // train). The last one you looked at comes back: a per-device convenience, never synced, so it
@@ -176,6 +178,9 @@ export default function Plan() {
   }
   const pickFile = ev => { const f = ev.target.files[0]; ev.target.value = ''; importPlanFile(f) }
 
+  const member = ptdMember(config, user)
+  const [showManualPlan, setShowManualPlan] = useState(false)
+
   const mode = scheduleModeOf(S)
   // A running programme wrote the schedule below (lib/programmes.js); the strip says whose it is.
   const progChip = programmeChip(S)
@@ -183,21 +188,59 @@ export default function Plan() {
   return <div className="narrow plan">
     <div className="hdr">
       <SeasonDeco spot="header-bats" />
-      <div><h1>{t('Plan')}</h1><div className="sub">{mode === 'rotation' ? t('Your routines in a loop') : t('Your weekly routine')}</div></div>
+      <div><h1>{member ? t('Train') : t('Plan')}</h1><div className="sub">{member ? t('Your Coach’s plan for this week') : mode === 'rotation' ? t('Your routines in a loop') : t('Your weekly routine')}</div></div>
       <div className="hdr-actions">
-        {showCoach && <Button size="sm" variant="tinted" icon="sparkles" onClick={() => nav('/coach')}>{t('Coach')}</Button>}
-        <button className="iconbtn" data-tour="plan-menu" onClick={openMenu} aria-label={t('Plan options')} title={t('Plan options')}><Icon name="share" /></button>
+        {showCoach && <Button size="sm" variant="tinted" icon="sparkles" style={member ? { minHeight: 44 } : undefined} onClick={() => (member ? nav('/coach', { state: { from: '/plan' } }) : nav('/coach'))}>{member ? t('Ask Coach') : t('Coach')}</Button>}
+        {!member && <button className="iconbtn" data-tour="plan-menu" onClick={openMenu} aria-label={t('Plan options')} title={t('Plan options')}><Icon name="share" /></button>}
       </div>
     </div>
     <input ref={fileRef} type="file" accept="application/json,.json" onChange={pickFile} hidden />
-    <Segmented className="plan-views" tour="plan-views" value={view} onChange={setView}
-      options={[{ value: 'schedule', label: t('Schedule') }, { value: 'routines', label: t('Routines') }]} />
-    {progChip && <button type="button" className="prog-strip" onClick={() => nav('/plan/programmes')}>
-      <Icon name="calendar" /><span className="grow">{S.programmes?.[S.programme?.id]?.name || t('Programme')}</span><span className="tag acc">{progChip}</span>
-    </button>}
-    {view === 'routines'
-      ? <Routines S={S} update={update} nav={nav} />
-      : <Schedule S={S} update={update} nav={nav} mode={mode} />}
+    {/* PTD v2, Room 3: today's session, one tap to start it and one to adapt it (members only). */}
+    {member && <TrainHub />}
+    {member ? (
+      <>
+        <button type="button" className="ptd-card plan-manual-toggle" aria-expanded={showManualPlan}
+          onClick={() => setShowManualPlan(v => !v)}>
+          <Icon name="calendar" />
+          <span className="grow">
+            <strong>{t('Manage full week & routines')}</strong>
+            <small>{t('Your Coach handles this automatically — open only to override manually')}</small>
+          </span>
+          <Icon name={showManualPlan ? 'chevronUp' : 'chevronDown'} className="chev" />
+        </button>
+        {showManualPlan && (
+          <div className="plan-manual-body">
+            <Segmented className="plan-views" tour="plan-views" value={view} onChange={setView}
+              options={[{ value: 'schedule', label: t('Schedule') }, { value: 'routines', label: t('Routines') }]} />
+            {progChip && <button type="button" className="prog-strip" onClick={() => nav('/plan/programmes')}>
+              <Icon name="calendar" /><span className="grow">{S.programmes?.[S.programme?.id]?.name || t('Programme')}</span><span className="tag acc">{progChip}</span>
+            </button>}
+            {view === 'routines'
+              ? <Routines S={S} update={update} nav={nav} />
+              : <Schedule S={S} update={update} nav={nav} mode={mode} />}
+            <div style={{ marginTop: 10 }}>
+              <Button size="sm" variant="ghost" icon="share" onClick={openMenu}>{t('Export, import & plan options')}</Button>
+            </div>
+          </div>
+        )}
+      </>
+    ) : (
+      <>
+        <Segmented className="plan-views" tour="plan-views" value={view} onChange={setView}
+          options={[{ value: 'schedule', label: t('Schedule') }, { value: 'routines', label: t('Routines') }]} />
+        {progChip && <button type="button" className="prog-strip" onClick={() => nav('/plan/programmes')}>
+          <Icon name="calendar" /><span className="grow">{S.programmes?.[S.programme?.id]?.name || t('Programme')}</span><span className="tag acc">{progChip}</span>
+        </button>}
+        {view === 'routines'
+          ? <Routines S={S} update={update} nav={nav} />
+          : <Schedule S={S} update={update} nav={nav} mode={mode} />}
+      </>
+    )}
+    {/* The members' dock has no Exercises tab: the library is reached from here,
+        under the same tour anchor the tab carried. */}
+    {member && <Section className="plan-link" tour="tab-library">
+      <Row icon="dumbbell" iconTint="var(--acc)" title={t('Exercises')} accessory="chevron" onClick={() => nav('/library')} />
+    </Section>}
   </div>
 }
 

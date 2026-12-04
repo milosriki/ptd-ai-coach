@@ -2,7 +2,7 @@
 // server.js. Pure function, no server needed: the tick only calls this one export.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { effectiveRoutineId, pinState } from '../queue.js';
+import { effectiveRoutineId, effectiveRoutineIds, pinState } from '../queue.js';
 
 const routines = [
   { id: 'r1', name: 'Push' },
@@ -345,4 +345,23 @@ test('queue: a crafted state of any shape is read in time linear in its size', (
   assert.ok(within({ ...base, routines: ids(R).map(id => ({ id })), workouts: Array.from({ length: R }, () => ({ d: '2026-01-01', routineId: 'x' })), queue: { ids: ids(R), since: 9e15, startsOn: '2099-01-01' } }, '2099-01-02') < 1000);
   // a long weekday list against many routines
   assert.ok(within({ ...base, routines: ids(R).map(id => ({ id })), week: { 1: ids(R).map(i => i + 'x') } }, '2026-10-12') < 1000);
+});
+
+test('effectiveRoutineIds: the whole day, as the frontend\'s effectiveRoutineIds reads it', () => {
+  // No queue: the weekday's list, unknown ids dropped; overrides and rest as for the single id.
+  const plain = { ...base, week: { 1: ['r1', 'gone', 'r2'] }, dayPlan: { '2026-09-09': 'rest', '2026-09-10': 'r3' } };
+  assert.deepEqual(effectiveRoutineIds(plain, '2026-09-07'), ['r1', 'r2']);
+  assert.deepEqual(effectiveRoutineIds(plain, '2026-09-09'), []);
+  assert.deepEqual(effectiveRoutineIds(plain, '2026-09-10'), ['r3']);
+  assert.deepEqual(effectiveRoutineIds(plain, '2026-09-08'), []);
+  // A live queue: its next session first, then the weekday's own routines that are not in it.
+  const q = { ...base, week: { 1: ['r3', 'r1'] }, queue: { ids: ['r1', 'r2'], since: 1000, startsOn: '2026-09-07', label: 'W1' } };
+  assert.deepEqual(effectiveRoutineIds(q, '2026-09-07'), ['r1', 'r3']);
+  // r1 finished after the apply: r2 is next.
+  const after = { ...q, workouts: [{ d: '2026-09-07', start: 2000, routineIds: ['r1'], name: 'Push' }] };
+  assert.deepEqual(effectiveRoutineIds(after, '2026-09-14'), ['r2', 'r3']);
+  // The first id matches the single-id reader whenever the day has a session.
+  for (const S of [plain, q, after]) for (const d of ['2026-09-07', '2026-09-10', '2026-09-14']) {
+    assert.equal(effectiveRoutineIds(S, d)[0] ?? null, effectiveRoutineId(S, d));
+  }
 });

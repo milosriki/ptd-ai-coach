@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { unlink as unlinkNutrition } from '../lib/sister-nutrition.js'
 import { api, setRemoteAuth } from '../lib/api.js'
 import { localTZ } from '../lib/format.js'
+import { zoneToStamp } from '../lib/reminder-zone.js'
 import { t } from '../lib/i18n.js'
 import { registerCustom, healCustomEx } from '../lib/exercises.js'
 import { syncGymInventory } from '../lib/gym-inventory.js'
@@ -33,6 +34,7 @@ import { DEFAULT_TEMPLATE_ID } from '../lib/structuralBalanceTemplates.js'
 import { WC_DEFAULT } from '../lib/workout-controls.js'
 import { sanitizeAccent, NEW_ACCENT } from '../lib/accent.js'
 import { registerExerciseAliases } from '../lib/exercise-aliases.js'
+import { applyPtdDefaults, newPtdMember } from '../lib/ptd-member.js'
 
 const KEY = 'gym_state_v1'
 // Where the saved copy stands with the server: the revision it descends from, and its own `_ts`
@@ -1358,8 +1360,11 @@ export const useStore = create((set, get) => {
       confirmed(get().S)
     }
     const S0 = get().S
+    // The PTD iPhone's quiz, answered before this account existed (views/CoachIntake.jsx guest):
+    // made on this phone for this sign-up a moment ago, it goes with a new account unasked.
+    const guestQuiz = !!S0.coach?.intakeDraft?.guestDone
     if (!state) {
-      const push = hasData(S0) && (!alwaysAsk || sameAccount || await askAbout(localExtras(S0, null)))
+      const push = (hasData(S0) || guestQuiz) && (guestQuiz || !alwaysAsk || sameAccount || await askAbout(localExtras(S0, null)))
       if (gone()) return STALE
       releaseAdopt()
       if (hasData(get().S) && !push) {
@@ -2113,18 +2118,10 @@ export const useStore = create((set, get) => {
       const curState = get().S
       const curCfg = get().config
       const isManagedPtd = import.meta.env?.VITE_PTD_COACH === '1' || curCfg?.ptdMode === true
-      if (isManagedPtd && !curState.routines?.length && !curState.workouts?.length && !curState.coach?.profile) {
+      if (isManagedPtd && newPtdMember(curState)) {
         let localTz = 'UTC'
         try { localTz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' } catch { /* fallback UTC */ }
-        get().update(s => {
-          s.modules = { ...(s.modules || {}), seasonal: false, checkin: false, coach: true }
-          if (!s.reminder?.on) {
-            s.reminder = { ...(s.reminder || DEF.reminder), on: true, nudge: true, tz: s.reminder?.tz || localTz }
-          }
-          if (!s.coach?.cadence || s.coach.cadence === 'off') {
-            s.coach = { ...(s.coach || {}), cadence: 'weekly' }
-          }
-        })
+        get().update(s => { applyPtdDefaults(s, localTz, DEF.reminder) })
       }
       await nativePersist(true)   // the file holds this account's copy before anything else can happen
       // Paired from the first-launch screen: the permission steps come next. From Settings later
@@ -2164,11 +2161,29 @@ export const useStore = create((set, get) => {
       const left = get().unsyncedChanges()
       if (left.owed && !force) return owedResult(left)
       await stopTimers()
-      await api('/api/logout/all', { method: 'POST', body: '{}' })
+      // Before the sessions end: a token relayed through this server is removed while the session
+      // is still valid; if /api/logout/all fails, preserve listeners and restore registration so
+      // the still-signed-in user keeps notifications cleanly.
+      let savedPushToken = ''
       if (MOBILE) {
-        await import('../lib/native-push-client.js')
-          .then(m => m.deregisterNativePushToken({ config: get().config }))
-          .catch(() => {})
+        const pushMod = await import('../lib/native-push-client.js').catch(() => null)
+        savedPushToken = pushMod?.readStoredPushToken?.() || ''
+        if (pushMod) {
+          await pushMod.deregisterNativePushToken({ config: get().config, clearSession: false, preserveOnFail: true }).catch(() => {})
+        }
+      }
+      try {
+        await api('/api/logout/all', { method: 'POST', body: '{}' })
+      } catch (e) {
+        if (MOBILE && savedPushToken) {
+          await import('../lib/native-push-client.js')
+            .then(m => m.registerNativePushToken(savedPushToken, { config: get().config }))
+            .catch(() => {})
+        }
+        throw e
+      }
+      if (MOBILE && import.meta.env?.VITE_PTD_COACH === '1') {
+        await import('../lib/ptd-mobile-auth.js').then(m => m.clearBrainSession()).catch(() => {})
       }
       if (left.owed && !(await stashOwed())) return owedResult(left, { stashed: false })
       if (!left.owed && !(await stashActive())) return { owed: true, count: 0, stashed: false }
@@ -2185,7 +2200,29 @@ export const useStore = create((set, get) => {
     // proof, the last admin) or not answered, nothing here changes and the caller says why.
     async deleteAccount(name, proof = {}) {
       const uid = get().user?.id
-      const result = await api('/api/account/delete', { method: 'POST', body: JSON.stringify({ name, ...proof }) })
+      // Deregister native push while the Zone A session is still valid (so relay DELETE works);
+      // preserve listeners and restore registration if /api/account/delete is refused or fails.
+      let savedPushToken = ''
+      let pushMod = null
+      if (MOBILE) {
+        pushMod = await import('../lib/native-push-client.js').catch(() => null)
+        savedPushToken = pushMod?.readStoredPushToken?.() || ''
+        if (pushMod) {
+          await pushMod.deregisterNativePushToken({ config: get().config, clearSession: false, preserveOnFail: true }).catch(() => {})
+        }
+      }
+      let result
+      try {
+        result = await api('/api/account/delete', { method: 'POST', body: JSON.stringify({ name, ...proof }) })
+      } catch (e) {
+        if (MOBILE && pushMod && savedPushToken) {
+          await pushMod.registerNativePushToken(savedPushToken, { config: get().config }).catch(() => {})
+        }
+        throw e
+      }
+      if (MOBILE && pushMod) {
+        await pushMod.deregisterNativePushToken({ config: get().config, token: '', clearSession: import.meta.env?.VITE_PTD_COACH === '1' }).catch(() => {})
+      }
       if (MOBILE && import.meta.env?.VITE_PTD_COACH === '1') {
         await import('../lib/ptd-mobile-auth.js').then(m => m.clearBrainSession())
       }
@@ -2351,12 +2388,11 @@ export const useStore = create((set, get) => {
           return
         }
         // Re-stamp the reminder's timezone on every load — keeps it correct if you're travelling,
-        // without needing to revisit Settings.
+        // without needing to revisit Settings. Meal reminders count as much as the workout
+        // reminder (lib/reminder-zone.js).
         const restampTz = () => {
-          const tz = localTZ()
-          if (get().S.reminder?.on && get().S.reminder.tz !== tz) {
-            get().update(s => { s.reminder = { ...s.reminder, tz } })
-          }
+          const tz = zoneToStamp(get().S, localTZ())
+          if (tz) get().update(s => { s.reminder = { ...(s.reminder || DEF.reminder), tz } })
         }
         // Closed with the sign-in's question still open: asked again once the app is up (see the
         // phone's boot above); the adoption applies the stash, the timezone follows its copy.

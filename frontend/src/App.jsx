@@ -1,7 +1,7 @@
 import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { DEMO } from './lib/demo.js'
 import { useDailyWebdav } from './lib/use-daily-webdav.js'
-import { offerMemberIntake, ptdMember } from './lib/ptd-member.js'
+import { offerMemberIntake, ptdCoachApp, ptdMember } from './lib/ptd-member.js'
 import { offlineBuild } from './lib/build-caps.js'
 import { hideBoot } from './lib/boot.js'
 import { HashRouter, Routes, Route, Navigate, useNavigate, useLocation, useNavigationType } from 'react-router-dom'
@@ -10,13 +10,14 @@ import { useUI } from './store/useUI.js'
 import { bindUI } from './components/ui.jsx'
 import { setWeightDecimals } from './lib/format.js'
 import { accentValue, applyAccent } from './lib/accent.js'
+import { liveSession, roomOf, roomTheme, roomThemeColor } from './lib/rooms.js'
 import { seasonAccent } from './lib/seasonal.js'
 import { setLang, useLang, baseLang, t } from './lib/i18n.js'
 import { effectiveLang } from './lib/default-lang.js'
 import { setPlayOnSilent, setVibrate, setAlarmBuzzer, setNativeBuzzer } from './lib/sound.js'
 import { setKnownBands } from './lib/bands.js'
 import { buzzAsAlarm } from './lib/rest-alert.js'
-import { setNav, notePath, keyBefore, navToWorkout, nav } from './lib/nav.js'
+import { setNav, setLoc, notePath, keyBefore, navToWorkout, nav } from './lib/nav.js'
 import { onGymReminderOpen, readGymConfig, readGymLeft, onGymLeft } from './lib/gym-reminder.js'
 import { startForgotten, keepGoing } from './lib/forgotten-phone.js'
 import { openForgottenPrompt } from './components/ForgottenPrompt.jsx'
@@ -49,6 +50,7 @@ import { installViewportGuard } from './lib/viewport-guard.js'
 import { installChipDrag } from './lib/hchips.js'
 import { syncPushSubscription } from './lib/push.js'
 import { startNativePush } from './lib/native-push-client.js'
+import { useFirstPlanAutoApply } from './lib/coach-api.js'
 import { MOBILE, nativePlatform } from './lib/mobile.js'
 import { isOn } from './lib/modules.js'
 import { useTour } from './lib/tour.js'
@@ -102,6 +104,8 @@ const CoachSetup = lazyView(() => import('./views/CoachSetup.jsx'))
 const Assistants = lazyView(() => import('./views/Assistants.jsx'))
 const StructuralBalance = lazyView(() => import('./views/StructuralBalance.jsx'))
 const Tools = lazyView(() => import('./views/Tools.jsx'))
+// Room 2 of the PTD v2 app (lib/rooms.js): the Food Studio, for members only.
+const FoodStudio = lazyView(() => import('./views/FoodStudio.jsx'))
 const Journal = lazyView(() => import('./views/Journal.jsx'))
 const ProgressPhotos = lazyView(() => import('./views/ProgressPhotos.jsx'))
 // The trainer dashboard (docs/TRAINERS.md): only for sessions that train someone or lead a gym.
@@ -141,12 +145,18 @@ const resolveTheme = theme => theme === 'light' || theme === 'dark'
   ? theme
   : (window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
 
-function applyPrefs(theme, accent) {
+// `room` is the PTD v2 atmosphere of the route (lib/rooms.js), only with the brand accent: it tints
+// the page and holds the theme at dark while a workout runs. Any other accent has no room.
+function applyPrefs(theme, accent, room, flavor) {
   const de = document.documentElement
-  de.dataset.theme = resolveTheme(theme)
+  const inRoom = accent === 'brand' ? room : undefined
+  de.dataset.theme = inRoom ? roomTheme(inRoom, resolveTheme(theme)) : resolveTheme(theme)
+  if (inRoom) de.dataset.room = inRoom; else delete de.dataset.room
+  // Today's daylight atmosphere, the member's pick (lib/ptd-today.js): only 'apricot' changes anything.
+  if (inRoom && flavor === 'apricot') de.dataset.flavor = 'apricot'; else delete de.dataset.flavor
   applyAccent(de, accent, de.dataset.theme)
   const meta = document.querySelector('meta[name="theme-color"]')
-  if (meta) meta.content = de.dataset.theme === 'light' ? '#f4f7fb' : '#0b1220'
+  if (meta) meta.content = roomThemeColor(inRoom, de.dataset.theme)
   if (MOBILE) { setSystemBarsLight(de.dataset.theme === 'light'); setSystemAccent(accent) }
 }
 
@@ -197,6 +207,7 @@ function Shell() {
   const permSteps = useStore(s => s.permSteps)
   const langV = useLang()   // re-renders the whole shell when the language (pack) changes
   useEffect(() => { setNav(navigate) }, [navigate])
+  useLayoutEffect(() => { setLoc(loc) }, [loc])
   // Android: Settings → Screen orientation (#821), this device's own choice.
   useEffect(() => { if (MOBILE) applyOrientation() }, [])
   const lastEditPath = useRef(loc.pathname)
@@ -215,8 +226,12 @@ function Shell() {
   // A preset key, or the user's own colour as '#rrggbb' (lib/accent.js), already checked. A
   // seasonal theme's colours stand in for it while that theme shows, and only when chosen
   // (Settings → Look & Home → Seasonal themes); the saved accent itself is never touched.
-  const accent = seasonAccent(S) || accentValue(S)
-  useEffect(() => { applyPrefs(S.theme, accent) }, [S.theme, accent])
+  const config = useStore(s => s.config)
+  const isPtd = ptdCoachApp(config)
+  const effectiveTheme = isPtd && !S.ptdThemeChosen ? 'light' : S.theme
+  const accent = seasonAccent(S) || (isPtd && !S.accentCustom && (!S.accent || S.accent === 'lime') ? 'brand' : accentValue(S))
+  const room = roomOf(loc.pathname, { live: liveSession(S.active) })
+  useEffect(() => { applyPrefs(effectiveTheme, accent, room, S.ptdFlavor) }, [effectiveTheme, accent, room, S.ptdFlavor])
   // Settings → Icons: openGym's own or the emoji (components/Glyph.jsx, index.css .glyph).
   useEffect(() => { document.documentElement.dataset.icons = S.icons === 'emoji' ? 'emoji' : 'opengym' }, [S.icons])
   // Settings → Icons → your own streak flame and freeze: the tints around them come from their
@@ -239,15 +254,14 @@ function Shell() {
   // the next mount — a fixed 'dark'/'light' choice never re-fires this since matchMedia
   // isn't consulted for those.
   useEffect(() => {
-    if (S.theme !== 'system' || !window.matchMedia) return
+    if (effectiveTheme !== 'system' || !window.matchMedia) return
     const mql = window.matchMedia('(prefers-color-scheme: dark)')
-    const onChange = () => applyPrefs(S.theme, accent)
+    const onChange = () => applyPrefs(effectiveTheme, accent, room, S.ptdFlavor)
     mql.addEventListener('change', onChange)
     return () => mql.removeEventListener('change', onChange)
-  }, [S.theme, accent])
+  }, [effectiveTheme, accent, room, S.ptdFlavor])
   // A profile that never picked a language follows the instance default or the browser (#303) —
   // worked out here, on this device, and never written into the synced state (lib/default-lang.js).
-  const config = useStore(s => s.config)
   const lang = effectiveLang(S, config)
   useEffect(() => { setLang(lang, S.enParens?.[baseLang(lang)] ?? true, S.enOnly?.[baseLang(lang)] === true) }, [lang, S.enParens, S.enOnly])
   // Same shape as the language: a module-level display setting, pushed when it changes (#139).
@@ -275,6 +289,8 @@ function Shell() {
     if (MOBILE || !user || !ready) return
     syncPushSubscription().catch(() => {})
   }, [user?.id, ready])
+  // The onboarding's plan goes in by itself when it is ready, with Undo (lib/coach-api.js).
+  useFirstPlanAutoApply()
   // Native mobile (iOS APNs / Android FCM): register push token against Zone B and route
   // lock-screen notification taps directly into /coach (lib/native-push-client.js).
   useEffect(() => {
@@ -370,15 +386,16 @@ function Shell() {
   // bottom edge in its place. Its header's ⌄ goes back to the app, where the tab bar's Resume
   // brings it back. Finishing stays in the workout's own header and list, not in a bottom button
   // (owner, 2026-10-14: the bottom Complete / Finish button of #563 is gone again).
+  const member = ptdMember(config, user)
+  const inMemberSettings = member && (loc.pathname === '/settings' || loc.pathname.startsWith('/settings/'))
   const inWorkout = loc.pathname === '/workout' && !!S.active
   useEffect(() => {
-    document.body.classList.toggle('no-tabbar', inWorkout)
+    document.body.classList.toggle('no-tabbar', inWorkout || inMemberSettings)
     return () => document.body.classList.remove('no-tabbar')
-  }, [inWorkout])
+  }, [inWorkout, inMemberSettings])
   // The chat owns the bottom of the screen as well: its composer sits where the tabs would be.
   // The first-launch card has no tabs either: they changed the route behind it.
-  const member = ptdMember(config, user)
-  const noTabs = inWorkout || loc.pathname === '/coach' || (member && loc.pathname === '/coach/intake') || needsMobileOnboarding || permSteps
+  const noTabs = inWorkout || loc.pathname === '/coach' || (member && loc.pathname === '/coach/intake') || inMemberSettings || needsMobileOnboarding || permSteps
 
   const authed = user || isGuest
   // The first setup is through (sign-in or "Use on this device", and the phone's permission
@@ -438,6 +455,7 @@ function Shell() {
       {isOn(S, 'community') && <Route path="/community" element={<Community />} />}
       <Route path="/structural-balance" element={<StructuralBalance />} />
       <Route path="/tools" element={<Tools />} />
+      {member && <Route path="/food" element={<FoodStudio />} />}
       <Route path="/journal" element={<Journal />} />
       {isOn(S, 'body') && <Route path="/progress-photos" element={<ProgressPhotos />} />}
       {isOn(S, 'body') && <Route path="/measurements" element={<Measurements />} />}
@@ -534,7 +552,8 @@ export default function App() {
   // Android system back — sheet, then page, then press-again-to-exit (see lib/back.js)
   useEffect(() => {
     let stop = null, gone = false
-    initBackButton().then(fn => { if (gone) fn(); else stop = fn })
+    initBackButton({ isMember: () => { const st = useStore.getState(); return ptdMember(st.config, st.user) } })
+      .then(fn => { if (gone) fn(); else stop = fn })
     return () => { gone = true; stop?.() }
   }, [])
   // iOS: swipe from the left edge for the page's own back button (lib/edge-swipe-back.js)

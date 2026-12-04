@@ -14,7 +14,8 @@
 // on this screen.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { closeThenNav } from '../lib/nav.js'
+import { closeThenNav, useSafeLocation } from '../lib/nav.js'
+import { resolveBackPath, backLabelFor, goBack } from '../lib/back-target.js'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import { t, tn } from '../lib/i18n.js'
@@ -23,7 +24,6 @@ import { effectiveRoutineIds, exLine, nextTrainingDay } from '../lib/history.js'
 import { speedUnitOf } from '../lib/speed.js'
 import { DEMO } from '../lib/demo.js'
 import { MOBILE } from '../lib/mobile.js'
-import { api } from '../lib/api.js'
 import { scheduleModeOf } from '../lib/rotation.js'
 import { previewSheet, startOrPreview } from '../components/StartSheets.jsx'
 import ChatInput from '../components/ChatInput.jsx'
@@ -41,7 +41,11 @@ import { AiConsentSection } from '../components/CoachConsentSheet.jsx'
 import { ActionCards, Sources } from '../components/CoachActions.jsx'
 import { CoachSeesSection } from '../components/CoachSees.jsx'
 import { BrandMark } from '../components/BrandLogo.jsx'
+import { OutputMeta, openCoachOverflow } from '../components/CoachOutputMeta.jsx'
 import { useCoachGate } from '../lib/use-coach-gate.js'
+import { ptdMember } from '../lib/ptd-member.js'
+import { coachOf } from '../lib/ptd-coaches.js'
+import CoachFace from '../components/CoachFace.jsx'
 import { confirmSheet } from '../sheets.jsx'
 import { EXIDX, isCustomEx } from '../lib/exercises.js'
 // The Coach names exercises in English, title-cased by its CSS: your own keep the casing you typed.
@@ -55,12 +59,10 @@ import { Button, Check, Switch, Section, Row, SelectRow } from '../components/ui
 import '../coach.css'
 import { isoRun } from '../lib/bidi.js'
 
-const REPORT_REASONS = [
-  { value: 'unsafe', label: 'Unsafe advice' },
-  { value: 'wrong_exercise', label: 'Wrong exercise' },
-  { value: 'off_topic', label: 'Off-topic' },
-  { value: 'other', label: 'Other' },
-]
+// Hands-free talk: how long a turn waits for the member to start speaking, and the pause after
+// their last words that sends what they said.
+const TALK_WAIT_MS = 8000
+const TALK_PAUSE_MS = 1500
 
 function summarizePending(p) {
   if (!p) return ''
@@ -81,20 +83,15 @@ function summarizePending(p) {
   return String(p.summary || p.answer || '')
 }
 
-function copyTextToClipboard(text) {
-  try {
-    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      return navigator.clipboard.writeText(text).then(() => true, () => false)
-    }
-  } catch { /* fallback below */ }
-  return Promise.resolve(false)
-}
-
 export default function CoachChat() {
   const nav = useNavigate()
+  const loc = useSafeLocation()
   const S = useStore(s => s.S)
   const user = useStore(s => s.user)
   const config = useStore(s => s.config)
+  const member = ptdMember(config, user)
+  const backPath = resolveBackPath({ loc, fallback: member ? '/home' : '/plan' })
+  const backLabel = member ? backLabelFor(backPath, t) : t('Back')
   const coachLocal = useStore(s => s.coachLocal)
   const update = useStore(s => s.update)
   const storeReady = useStore(s => s.ready)
@@ -103,7 +100,10 @@ export default function CoachChat() {
   // Before the status poll: it only runs where there is a Coach to ask (see useCoachStatus).
   const gate = useCoachGate()
   const { job, pending, cap, loading, lastError, last, refresh, maxMessageLen } = useCoachStatus(gate.ok)
-  const [text, setText] = useState('')
+  const [text, setText] = useState(() => (typeof loc?.state?.prompt === 'string' ? loc.state.prompt : ''))
+  useEffect(() => {
+    if (typeof loc?.state?.prompt === 'string' && loc.state.prompt) setText(loc.state.prompt)
+  }, [loc?.state?.prompt])
   // The message box opened into a tall editor (components/ChatInput.jsx); closed again on send.
   const [expanded, setExpanded] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -112,6 +112,12 @@ export default function CoachChat() {
   const [liveTranscript, setLiveTranscript] = useState('')
   const [micDenied, setMicDenied] = useState(false)
   const [speakingId, setSpeakingId] = useState(null)
+  // Hands-free talk, which the member turns on: null when off, else 'listening' | 'waiting' |
+  // 'speaking'. The ref is what the voice callbacks read, so they see the phase as it is now.
+  // Only in this mode does the Coach read a reply aloud without a tap.
+  const [talk, setTalk] = useState(null)
+  const talkRef = useRef(null)
+  const talkSpeakRef = useRef(null)
   const [flaggedIds, setFlaggedIds] = useState(() => new Set())
   const nutritionSub = useCoachNutritionLine(S, config, user)
   const draftBeforeListen = useRef('')
@@ -120,6 +126,7 @@ export default function CoachChat() {
   const coachMode = coachLocal?.mode
 
   useEffect(() => () => {
+    talkRef.current = null
     stopSpeaking()
     cancelDictation()
   }, [])
@@ -151,25 +158,34 @@ export default function CoachChat() {
     if (!was && !endedUnseen) return
     settleAwaited(was ? was.id : mine)
     const ms = was?.startedAt ? Date.now() - was.startedAt : 0
+    // A proposal already applied or discarded was settled on another device (#779): its reply is
+    // in that device's thread, which syncs here. "Nothing I would change" would be wrong.
+    const settled = last?.outcome === 'applied' || last?.outcome === 'dismissed' || last?.outcome === 'ready'
+    const cls = lastError?.errorClass || (last?.outcome === 'failed' ? (last.errorClass || 'internal') : null)
+    const reply = !pending && !settled
+      ? (cls
+        // The server's own line for the class rides along on `last` (api/coach/jobs.js): a
+        // failure it sorts by cause says which cause, even in a build that has no translated
+        // line for that class yet.
+        ? { role: 'coach', kind: 'error', text: jobErrorText(cls, lastError?.detail, last?.message) }
+        : { role: 'coach', kind: 'nochange', text: last?.reading
+          ? last.reading
+          : t('I looked through everything and there is nothing I would change right now. Keep it up, and ask me again after a few more sessions.') })
+      : null
     update(s => {
       // A run that ended unseen has no duration worth learning from.
       if (was) recordTiming(s, ms)
-      // A proposal already applied or discarded was settled on another device (#779): its reply is
-      // in that device's thread, which syncs here. "Nothing I would change" would be wrong.
-      const settled = last?.outcome === 'applied' || last?.outcome === 'dismissed' || last?.outcome === 'ready'
-      if (!pending && !settled) {
-        const cls = lastError?.errorClass || (last?.outcome === 'failed' ? (last.errorClass || 'internal') : null)
-        appendChat(s, cls
-          // The server's own line for the class rides along on `last` (api/coach/jobs.js): a
-          // failure it sorts by cause says which cause, even in a build that has no translated
-          // line for that class yet.
-          ? { role: 'coach', kind: 'error', text: jobErrorText(cls, lastError?.detail, last?.message) }
-          : { role: 'coach', kind: 'nochange', text: last?.reading
-            ? last.reading
-            : t('I looked through everything and there is nothing I would change right now. Keep it up, and ask me again after a few more sessions.') })
-      }
+      if (reply) appendChat(s, reply)
     })
+    if (reply) talkSpeakRef.current?.(reply.text)
   }, [job, pending, loading, last?.id])
+
+  // In hands-free talk a proposal waits on screen for a decision; the Coach says what it is,
+  // then the next turn opens. Outside talk the ref's guard makes this nothing.
+  useEffect(() => {
+    if (!pending || job || pending.kind === 'ask') return
+    talkSpeakRef.current?.(summarizePending(pending))
+  }, [pending?.id, !!job])
 
   // An answer to a question (an `ask` job) has nothing to decide: it goes into the thread as the
   // Coach's reply, once — `pid` names the job it answers, so a second render or a poll that still
@@ -186,17 +202,24 @@ export default function CoachChat() {
       })
     })
     resolvePending({ accepted: ['ask'] }).catch(() => {}).finally(() => refresh())
+    talkSpeakRef.current?.(String(pending.answer || ''))
   }, [pending?.id, !!job])
 
   useEffect(() => { if (typeof endRef.current?.scrollIntoView === 'function') endRef.current.scrollIntoView({ block: 'end' }) }, [S.coach?.chat?.length, !!job, !!pending])
 
-  if (!ready) return null
+  // Until the gate settles (a slow network on a cold start) the screen says so instead of staying
+  // blank; when the gate sends the member elsewhere this shows for a moment only.
+  if (!ready) return <div className="narrow"><p className="sub" role="status" aria-busy="true" style={{ padding: '24px 4px' }}>{t('Loading…')}</p></div>
   const coach = S.coach || emptyCoach()
   const community = !!config?.coach?.community && !DEMO && !(MOBILE && coachMode === 'byok')
 
-  const send = async () => {
-    const msg = text.trim()
-    if (!msg || busy) return
+  // `said` is a spoken turn in hands-free talk; the composer's draft stays as it was. Resolves true
+  // when the Coach took the message.
+  const send = async said => {
+    const spoken = typeof said === 'string'
+    const msg = (spoken ? said : text).trim()
+    if (!msg || busy) return false
+    let taken = false
     setBusy(true)
     try {
       // A message about a proposed plan refines it. With no plan at all — the first attempt
@@ -207,9 +230,12 @@ export default function CoachChat() {
       if (pending?.kind === 'create' || !(S.routines || []).length) await refinePlan(msg)
       else await askCoach(msg)
       update(s => appendChat(s, { role: 'user', kind: 'text', text: msg }))
-      setText('')
-      setExpanded(false)
+      if (!spoken) {
+        setText('')
+        setExpanded(false)
+      }
       refresh()
+      taken = true
     } catch (e) {
       // A server that refuses the job says so in English, with its class beside it: the class
       // picks the translated line. One with no line here ('shared') keeps the server's words.
@@ -217,6 +243,7 @@ export default function CoachChat() {
       if (!isDeclined(e)) toast(JOB_ERRORS[e.data?.code] || e.message || t('Could not ask the Coach'))
     }
     setBusy(false)
+    return taken
   }
 
   const ask = async (fn, line) => {
@@ -280,7 +307,7 @@ export default function CoachChat() {
     }
   })
 
-  const status = job || pending?.kind === 'ask' ? t('thinking…') : pending ? t('has a suggestion for you') : t('here when you need it')
+  const status = job || pending?.kind === 'ask' ? t('thinking…') : pending ? t('has a suggestion for you') : member ? t('Training & nutrition coach') : t('here when you need it')
   const placeholder = pending?.kind === 'create'
     ? t('What should change?')
     : job ? t('Coach is thinking…') : t('Message your coach…')
@@ -321,6 +348,58 @@ export default function CoachChat() {
     }
   }
 
+  /* Hands-free talk: listen → the member's pause sends it → the Coach's reply is read aloud → the
+     next turn opens, until they tap End talk or say nothing for a whole turn. Opt-in per visit;
+     the default chat (type, tap the mic, tap Listen) is unchanged. */
+  const canTalk = canMic && canListen
+  const setPhase = phase => { talkRef.current = phase; setTalk(phase) }
+  const endTalk = async () => {
+    setPhase(null)
+    setLiveTranscript('')
+    await cancelDictation()
+    await stopSpeaking()
+  }
+  const listenTurn = async () => {
+    if (!talkRef.current) return
+    setPhase('listening')
+    setLiveTranscript('')
+    const res = await startDictation({
+      lang: S.lang || 'en-US',
+      silenceTimeoutMs: TALK_WAIT_MS,
+      endOfSpeechMs: TALK_PAUSE_MS,
+      onPartial: partial => setLiveTranscript(partial),
+      onError: err => {
+        endTalk()
+        if (err?.code === 'permission_denied') setMicDenied(true)
+        else toast(err?.message || t('Voice dictation unavailable. You can type below.'))
+      },
+      onEnd: ({ text: said, cancelled } = {}) => {
+        if (talkRef.current !== 'listening' || cancelled) return
+        const msg = String(said || '').trim()
+        if (!msg) { endTalk(); return }
+        setPhase('waiting')
+        setLiveTranscript('')
+        send(msg).then(taken => { if (!taken && talkRef.current === 'waiting') endTalk() })
+      }
+    })
+    if (res?.busy) endTalk()
+  }
+  talkSpeakRef.current = async said => {
+    if (talkRef.current !== 'waiting') return
+    if (!String(said || '').trim()) { listenTurn(); return }
+    setPhase('speaking')
+    const next = () => { if (talkRef.current === 'speaking') listenTurn() }
+    await speakText(said, { lang: S.lang || 'en-US', onEnd: next, onError: next })
+  }
+  const startTalk = async () => {
+    if (!canTalk || busy || job || listening || talkRef.current) return
+    setMicDenied(false)
+    await stopSpeaking()
+    setSpeakingId(null)
+    talkRef.current = 'listening'
+    listenTurn()
+  }
+
   const handleStopMic = async () => {
     await stopDictation()
   }
@@ -352,46 +431,20 @@ export default function CoachChat() {
     }
   }
 
-  const openOutputOverflow = ({ id, snippet, messageId = '', isChatMessage = false }) => {
-    const invoker = typeof document !== 'undefined' ? document.activeElement : null
-    openSheet(close => <div className="chat-menu">
-      <h3>{t('Coach reply')}</h3>
-      <div className="sect-b">
-        {!!snippet && (
-          <Row icon="copy" iconTint="var(--acc)" title={t('Copy reply')} onClick={async () => {
-            const copied = await copyTextToClipboard(snippet)
-            close()
-            toast(copied ? t('Copied') : t('Could not copy'))
-          }} />
-        )}
-        <Row icon="flag" iconTint="var(--red)" title={t('Report AI response')} onClick={() => {
-          close()
-          openSheet(closeReport => (
-            <ReportCoachSheet
-              chatId={user?.id || 'local'}
-              messageId={messageId || id}
-              snippet={snippet}
-              invoker={invoker}
-              close={closeReport}
-              onFlagged={() => {
-                if (isChatMessage && messageId) {
-                  update(s => {
-                    const list = s.coach?.chat || []
-                    const target = list.find(item => item.id === messageId)
-                    if (target) target.flagged = true
-                  })
-                } else if (id) {
-                  setFlaggedIds(prev => { const next = new Set(prev); next.add(id); return next })
-                }
-                toast(t('Flagged for review'))
-              }}
-            />
-          ))
-        }} />
-      </div>
-      <div style={{ height: 10 }} />
-    </div>)
-  }
+  const openOutputOverflow = ({ id, snippet, messageId = '', isChatMessage = false }) => openCoachOverflow({
+    openSheet, toast, chatId: user?.id || 'local', id, snippet, messageId,
+    onFlagged: () => {
+      if (isChatMessage && messageId) {
+        update(s => {
+          const list = s.coach?.chat || []
+          const target = list.find(item => item.id === messageId)
+          if (target) target.flagged = true
+        })
+      } else if (id) {
+        setFlaggedIds(prev => { const next = new Set(prev); next.add(id); return next })
+      }
+    }
+  })
 
   const outputActions = {
     canListen,
@@ -401,21 +454,68 @@ export default function CoachChat() {
     isFlagged: (id, m) => !!(m?.flagged || (id && flaggedIds.has(id))),
   }
 
-  const welcomeText = t('Hi, I’m your Coach. I build your plan from your answers and adjust it from what you actually log. Nothing changes until you say so.')
+  const welcomeText = member
+    ? t('I run your training and nutrition together from your answers and daily logs. Tell me what changed today, or pick a quick action below.')
+    : t('Hi, I’m your Coach. I build your plan from your answers and adjust it from what you actually log. Nothing changes until you say so.')
+  const todayRoutineNames = effectiveRoutineIds(S, todayISO())
+    .map(id => (S.routines || []).find(r => r.id === id)?.name)
+    .filter(Boolean)
+    .join(' + ')
 
   return <div className="narrow chat">
     <div className="chat-hdr">
-      <button className="iconbtn" data-back="/plan" onClick={() => nav('/plan')} aria-label={t('Back')}><Icon name="chevronLeft" /></button>
-      <div className="chat-av"><BrandMark height={24} /></div>
+      <button type="button" className={member ? 'chat-back' : 'iconbtn'} data-back={backPath}
+        onClick={() => goBack(nav, { loc, fallback: member ? '/home' : '/plan' })} aria-label={t('Back')}>
+        <Icon name="chevronLeft" />{member && <span>{backLabel}</span>}
+      </button>
+      <div className="chat-av">{member ? <CoachFace coach={coachOf(S.ptdCoach)} size={38} /> : <BrandMark height={24} />}</div>
       <div className="grow">
-        <h1>PTD AI Coach</h1>
+        <div className="chat-name">
+          <h1>{member ? coachOf(S.ptdCoach).name : 'PTD AI Coach'}</h1>
+          {member && <span className="chat-ai">{t('AI Coach')}</span>}
+        </div>
         <div className={'chat-st' + (job ? ' live' : '')}>{status}</div>
         {nutritionSub && <div className="chat-nut">{nutritionSub}</div>}
       </div>
-      <button className="iconbtn" onClick={menu} aria-label={t('More')}><Icon name="more" /></button>
+      <button type="button" className="iconbtn chat-more" onClick={menu} aria-label={t('More')}><Icon name="more" /></button>
     </div>
 
     <div className="msgs">
+      {member && idle && (
+        <section className="ptd-card coach-cmd" aria-label={t('Today’s coaching')}>
+          <div className="coach-cmd-head">
+            <span className="coach-cmd-k">{t('TODAY WITH {0}', coachOf(S.ptdCoach).name.toUpperCase())}</span>
+          </div>
+          <div className="coach-cmd-stats">
+            <div className="coach-cmd-row">
+              <Icon name="dumbbell" />
+              <span>{todayRoutineNames ? t('Training: {0}', todayRoutineNames) : t('Training: Rest day')}</span>
+            </div>
+            <div className="coach-cmd-row">
+              <Icon name="utensils" />
+              <span>{nutritionSub || t('Nutrition: Ready when you log your first meal')}</span>
+            </div>
+          </div>
+          <div className="coach-cmd-grid">
+            <button type="button" className="coach-cmd-btn" disabled={busy || !!job}
+              onClick={() => send(t('Adapt today’s workout for my time and energy right now.'))}>
+              <Icon name="bolt" /><span>{t('Adapt today’s workout')}</span>
+            </button>
+            <button type="button" className="coach-cmd-btn" disabled={busy || !!job}
+              onClick={() => send(t('What should I eat next based on my remaining calories, protein and foods I like?'))}>
+              <Icon name="utensils" /><span>{t('What to eat next?')}</span>
+            </button>
+            <button type="button" className="coach-cmd-btn" disabled={busy || !!job}
+              onClick={() => nav('/food?log=photo', { state: { from: '/coach' } })}>
+              <Icon name="camera" /><span>{t('Scan or log a meal')}</span>
+            </button>
+            <button type="button" className="coach-cmd-btn" disabled={busy || !!job}
+              onClick={() => send(t('Review my training and daily calorie targets for this week and suggest any adjustment.'))}>
+              <Icon name="sparkles" /><span>{t('Review week & targets')}</span>
+            </button>
+          </div>
+        </section>
+      )}
       <Bubble role="coach" outputId="welcome" speakText={welcomeText} actions={outputActions}>{welcomeText}</Bubble>
 
       {(coach.chat || []).map(m => <Message key={m.id} m={m} S={S} profile={coach.profile} openSheet={openSheet} actions={outputActions} />)}
@@ -452,13 +552,30 @@ export default function CoachChat() {
           </button>
         </div>
       )}
-      {idle && !busy && !listening && <div className="chips-row">
-        <button className="qchip" onClick={askReview}><Icon name="sparkles" />{t('Review my training')}</button>
-        {!!lastWorkout && <button className="qchip" onClick={askDebrief}><Icon name="checkCircle" />{t('Last workout')}</button>}
-        {!!(S.routines || []).length && <button className="qchip" onClick={pickRoutine}><Icon name="wrench" />{t('Improve a routine')}</button>}
-        {community && <button className="qchip" onClick={showCohort}><Icon name="person" />{t('Compare')}</button>}
+      {/* Talk is offered whenever the Coach is not mid-run, a waiting proposal included: a new
+          member's first visit always has one, and "make it four days" is a fine thing to say to it.
+          The quick asks stay for an idle Coach. */}
+      {(idle || (canTalk && !job)) && !busy && !listening && !talk && <div className="chips-row">
+        {canTalk && !job && <button className="qchip talk" onClick={startTalk} aria-label={t('Talk to your coach')}><Icon name="mic" />{t('Talk to your coach')}</button>}
+        {idle && <>
+          {member && <button className="qchip" onClick={() => send(t('What should I eat next based on my remaining calories and protein?'))}><Icon name="utensils" />{t('Next meal')}</button>}
+          <button className="qchip" onClick={askReview}><Icon name="sparkles" />{t('Review my training')}</button>
+          {!!lastWorkout && <button className="qchip" onClick={askDebrief}><Icon name="checkCircle" />{t('Last workout')}</button>}
+          {!!(S.routines || []).length && <button className="qchip" onClick={pickRoutine}><Icon name="wrench" />{t('Improve a routine')}</button>}
+          {community && <button className="qchip" onClick={showCohort}><Icon name="person" />{t('Compare')}</button>}
+        </>}
       </div>}
-      {listening ? (
+      {talk ? (
+        <div className="voice-bar talk-bar" role="region" aria-label={t('Hands-free talk')}>
+          <div className="voice-live" aria-live="polite">
+            <span className={'voice-dot' + (talk === 'listening' ? '' : ' idle')} aria-hidden="true" />
+            <span>{talk === 'listening' ? (liveTranscript || t('Listening…')) : talk === 'waiting' ? t('Coach is thinking…') : t('Speaking…')}</span>
+          </div>
+          <button type="button" className="voice-ctl stop" onClick={endTalk} aria-label={t('End talk')}>
+            <Icon name="xmark" />
+          </button>
+        </div>
+      ) : listening ? (
         <div className="voice-bar" role="region" aria-label={t('Voice dictation')}>
           <button type="button" className="voice-ctl" onClick={handleCancelMic} aria-label={t('Cancel dictation')}>
             <Icon name="xmark" />
@@ -495,135 +612,6 @@ export default function CoachChat() {
 }
 
 /* ---------------------------------- bubbles & output meta ---------------------------------- */
-
-function OutputMeta({ outputId, at, speakable, snippet, messageId = '', isChatMessage = false, flagged = false, actions }) {
-  if (!actions) return at ? <div className="msg-t">{fmtChatTimestamp(at)}</div> : null
-  const isSpeaking = actions.speakingId === outputId
-  return (
-    <div className="coach-meta">
-      <div className="coach-meta-left">
-        {at && <span className="msg-t">{fmtChatTimestamp(at)}</span>}
-        {flagged && <span className="coach-flagged">{t('Flagged')}</span>}
-      </div>
-      <div className="coach-meta-right">
-        {actions.canListen && !!speakable && (
-          <button
-            type="button"
-            className={'coach-meta-btn' + (isSpeaking ? ' on' : '')}
-            aria-label={isSpeaking ? t('Stop reading aloud') : t('Listen to reply')}
-            aria-pressed={isSpeaking}
-            onClick={() => actions.toggleSpeak(outputId, speakable)}
-          >
-            <Icon name={isSpeaking ? 'stop' : 'speaker'} />
-          </button>
-        )}
-        <button
-          type="button"
-          className="coach-meta-btn"
-          aria-label={t('More reply actions')}
-          onClick={() => actions.openOverflow({ id: outputId, snippet: snippet || speakable || '', messageId, isChatMessage })}
-        >
-          <Icon name="more" />
-        </button>
-      </div>
-    </div>
-  )
-}
-
-function ReportCoachSheet({ chatId, messageId, snippet, invoker, close, onFlagged }) {
-  const [reason, setReason] = useState('')
-  const [note, setNote] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-
-  const closeAndRestore = () => {
-    close()
-    try { invoker?.focus?.({ preventScroll: true }) } catch { /* detached */ }
-  }
-
-  useEffect(() => {
-    const onKey = e => {
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        closeAndRestore()
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => {
-      window.removeEventListener('keydown', onKey)
-      // Also restore focus on backdrop tap / swipe-down dismissal when activeElement falls back to body
-      requestAnimationFrame(() => {
-        if (!document.activeElement || document.activeElement === document.body) {
-          try { invoker?.focus?.({ preventScroll: true }) } catch { /* detached */ }
-        }
-      })
-    }
-  }, [])
-
-  const submit = async e => {
-    e?.preventDefault?.()
-    if (!reason || busy) return
-    setBusy(true)
-    setError('')
-    try {
-      if (!DEMO) {
-        await api('/api/coach/report', {
-          method: 'POST',
-          body: JSON.stringify({ chatId, messageId, reason, note: note.trim(), snippet: String(snippet || '').slice(0, 1000) }),
-        })
-      }
-      onFlagged?.()
-      closeAndRestore()
-    } catch (err) {
-      setError(err?.message || t('Could not submit report. Check your connection and try again.'))
-      setBusy(false)
-    }
-  }
-
-  return (
-    <form className="chat-menu report-sheet" onSubmit={submit}>
-      <h3>{t('Report AI response')}</h3>
-      <p className="muted" style={{ fontSize: '1rem', margin: '0 0 12px', lineHeight: 1.45 }}>
-        {t('Select what was wrong with this response so our coaching team can review it.')}
-      </p>
-      <div className="report-reasons" role="radiogroup" aria-label={t('Reason for report')}>
-        {REPORT_REASONS.map(opt => (
-          <button
-            key={opt.value}
-            type="button"
-            role="radio"
-            aria-checked={reason === opt.value}
-            className={'report-reason' + (reason === opt.value ? ' on' : '')}
-            onClick={() => setReason(opt.value)}
-            disabled={busy}
-          >
-            <span>{opt.label}</span>
-            {reason === opt.value && <Icon name="check" />}
-          </button>
-        ))}
-      </div>
-      <label htmlFor="report-coach-note" className="report-label">{t('Additional details (optional)')}</label>
-      <textarea
-        id="report-coach-note"
-        className="input report-note"
-        rows={3}
-        maxLength={1000}
-        value={note}
-        onChange={e => setNote(e.target.value)}
-        disabled={busy}
-      />
-      {error && <div role="alert" className="report-err">{error}</div>}
-      <div className="report-actions">
-        <Button type="submit" variant="primary" disabled={!reason || busy} style={{ minHeight: 48 }}>
-          {busy ? t('Submitting…') : t('Submit report')}
-        </Button>
-        <Button type="button" onClick={closeAndRestore} disabled={busy} style={{ minHeight: 44 }}>
-          {t('Cancel')}
-        </Button>
-      </div>
-    </form>
-  )
-}
 
 function Bubble({ role, kind, at, outputId, speakText: speakable, messageId = '', isChatMessage = false, flagged = false, actions, children }) {
   const cls = kind === 'error' ? ' err' : ''
@@ -775,7 +763,7 @@ function PlanCard({ p, S, update, toast, nav, refresh, actions }) {
           ? tn('Your routine is saved and your week is set.', 'Imported! {0} routines are in your plan and your week is set. See you at the next session.', n)
           : tn('Your routine is saved. You can schedule it in Plan.', 'Imported! {0} routines are in your plan. Your week is unchanged; schedule them whenever you like.', n) })
       })
-      resolvePending({ accepted: ['plan'] }).catch(() => toast(t('Your plan is saved. Tap again to confirm it with the Coach.'))).finally(refresh)
+      resolvePending({ accepted: ['plan'], proposalId: p.id }).catch(() => toast(t('Your plan is saved. Tap again to confirm it with the Coach.'))).finally(refresh)
       if (n) toast(t('Your plan is live'))
     } catch (e) { toast(e.message || t('That proposal can’t be read.')) }
   }
@@ -813,7 +801,8 @@ function PlanCard({ p, S, update, toast, nav, refresh, actions }) {
         {inRotation
           ? <span className="lrow-m"><span className="lrow-t">{t('Use this plan in your rotation')}</span><span className="lrow-s">{t('Replaces the sessions in your rotation and starts it over with the first one.')}</span></span>
           : <span className="lrow-m"><span className="lrow-t">{t('Use this weekly schedule')}</span><span className="lrow-s">{t('Replaces your current week. Days this plan leaves empty become rest days.')}</span></span>}
-        <Switch checked={schedule} onChange={setSchedule} />
+        {/* .pcard-row is not an .lrow, so the Switch cannot find its own name: give it the row's title. */}
+        <Switch checked={schedule} onChange={setSchedule} aria-label={inRotation ? t('Use this plan in your rotation') : t('Use this weekly schedule')} />
       </div>}
       <div className="pcard-note">{t('The Coach is not a doctor or a physiotherapist. If something hurts, ask a professional.')}</div>
       <div className="pcard-ft">
@@ -1247,7 +1236,7 @@ function CohortSheet({ S, toast }) {
 const cadenceLabel = coach => {
   const c = coach.cadence && coach.cadence !== 'off' ? coach.cadence : null
   if (!c) return t('Off')
-  if (c.weekly) return t('Weekly')
+  if (c.weekly || c === 'weekly') return t('Weekly')
   return t('After every few workouts')
 }
 
@@ -1257,7 +1246,7 @@ function cadenceSheet(openSheet, update) {
 function CadenceSheet({ update }) {
   const coach = useStore(s => s.S.coach) || emptyCoach()
   const cadence = coach.cadence && coach.cadence !== 'off' ? coach.cadence : null
-  const mode = !cadence ? 'off' : cadence.weekly ? 'weekly' : 'every'
+  const mode = !cadence ? 'off' : cadence.weekly || cadence === 'weekly' ? 'weekly' : 'every'
   // A phone with its own key runs them itself, and only while the app is open (lib/coach-schedule.js).
   const deviceMode = useStore(s => s.coachLocal?.mode)
   const onPhone = MOBILE && deviceMode === 'byok'

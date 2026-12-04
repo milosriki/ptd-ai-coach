@@ -7,10 +7,10 @@
 // hand-made SVG the script renders instead of the glyph; `bg`/`fg` are then just its main colours.
 export const APP_ICON_VARIANTS = [
   { id: 'default', name: 'Original', bg: '#0b1220', fg: '#7cc4ff', ios: null, android: 'IconDefault' },
-  { id: 'light', name: 'Light', bg: '#ffffff', fg: '#1d42d8', ios: 'AppIcon-Light', android: 'IconLight' },
+  { id: 'light', name: 'Light', bg: '#ffffff', fg: '#5233db', ios: 'AppIcon-Light', android: 'IconLight' },
   { id: 'mono', name: 'Mono', bg: '#0b1220', fg: '#f4f7fb', ios: 'AppIcon-Mono', android: 'IconMono' },
   { id: 'neon', name: 'Green', bg: '#34d399', fg: '#0b1220', ios: 'AppIcon-Neon', android: 'IconNeon' },
-  { id: 'sky', name: 'Blue', bg: '#1d42d8', fg: '#ffffff', ios: 'AppIcon-Sky', android: 'IconSky' },
+  { id: 'sky', name: 'Blue', bg: '#1f6fb5', fg: '#ffffff', ios: 'AppIcon-Sky', android: 'IconSky' },
   { id: 'orange', name: 'Orange', bg: '#ff9f0a', fg: '#0c0e12', ios: 'AppIcon-Orange', android: 'IconOrange' },
   { id: 'pink', name: 'Pink', bg: '#ff375f', fg: '#ffffff', ios: 'AppIcon-Pink', android: 'IconPink' },
   { id: 'violet', name: 'Purple', bg: '#bf5af2', fg: '#ffffff', ios: 'AppIcon-Violet', android: 'IconViolet' },

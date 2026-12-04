@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
+import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import MobileOnboarding from './MobileOnboarding.jsx'
 import { useStore } from '../store/useStore.js'
@@ -13,6 +14,13 @@ const coachApiMocks = vi.hoisted(() => ({
   mobile: true,
 }))
 
+const ln = vi.hoisted(() => ({ perm: 'prompt', scheduled: [] }))
+vi.mock('@capacitor/local-notifications', () => ({ LocalNotifications: {
+  checkPermissions: async () => ({ display: ln.perm }),
+  requestPermissions: async () => { ln.perm = 'granted'; return { display: 'granted' } },
+  cancel: async () => {},
+  schedule: async ({ notifications }) => { ln.scheduled.push(...notifications) },
+} }))
 vi.mock('../lib/mobile.js', async orig => ({
   ...(await orig()),
   get MOBILE() { return coachApiMocks.mobile },
@@ -68,6 +76,12 @@ afterEach(async () => {
   await act(async () => { root.unmount() })
   host.remove()
 })
+
+// A returning member's path on the iPhone (the welcome screen of the best flow comes first).
+const pastWelcome = async () => {
+  const b = [...document.querySelectorAll('button')].find(x => x.textContent.trim() === 'I already have an account')
+  if (b) await act(async () => { b.click() })
+}
 
 describe('PTD Auth-First MobileOnboarding (iOS dual-door, Android sign-in-only) & BYOK gate', () => {
   it('Android: sign-in-only with visible labels, zero checkout URL/price/CTA, and calm inactive recovery', async () => {
@@ -140,6 +154,7 @@ describe('PTD Auth-First MobileOnboarding (iOS dual-door, Android sign-in-only) 
     await act(async () => {
       root.render(<MobileOnboarding platformOverride="ios" authDeps={{ fetchFn, Purchases, sleep: async () => {} }} />)
     })
+    await pastWelcome()
 
     // Signed out iOS shows Create account toggle
     expect(findBtn('Create account')).toBeTruthy()
@@ -175,6 +190,99 @@ describe('PTD Auth-First MobileOnboarding (iOS dual-door, Android sign-in-only) 
     expect(connectWithProvider).toHaveBeenCalledWith('https://ptdcoach.ai', 'PTD AI Coach', expect.any(Function))
   })
 
+  it('a new iPhone starts with the quiz before any account; Android keeps sign-in first', async () => {
+    useStore.setState({ config: { ptdMode: true, brainUrl: 'https://my.ptdcoach.ai' } })
+    await act(async () => { root.render(<MemoryRouter><MobileOnboarding platformOverride="ios" /></MemoryRouter>) })
+    expect(host.textContent).toContain('Your coach builds your plan in about 3 minutes')
+    expect(host.querySelector('#ptd-email')).toBeNull()
+    expect(host.querySelectorAll('img.coach-face')).toHaveLength(4)
+    await clickAndFlush(findBtn('Get started'))
+    for (let i = 0; i < 50 && !host.querySelector('[data-intake-step]'); i++) await act(async () => { await new Promise(r => setTimeout(r, 20)) })
+    expect(host.querySelector('[data-intake-step]')?.dataset.intakeStep).toBe('welcome')
+    expect(host.querySelector('#ptd-email')).toBeNull()
+
+    await act(async () => { root.unmount() })
+    root = createRoot(host)
+    await act(async () => { root.render(<MobileOnboarding platformOverride="android" />) })
+    expect(findBtn('Get started')).toBeUndefined()
+    expect(host.querySelector('#ptd-email')).not.toBeNull()
+  })
+
+  it('a quiz already answered on this phone opens on "Save your plan", ready to create the account', async () => {
+    const before = useStore.getState().S
+    useStore.setState({ config: { ptdMode: true, brainUrl: 'https://my.ptdcoach.ai' },
+      S: { ...useStore.getState().S, ptdCoach: 'marcus', coach: { ...(useStore.getState().S.coach || {}), intakeDraft: { step: 'review', answers: {}, guestDone: true } } } })
+    await act(async () => { root.render(<MobileOnboarding platformOverride="ios" />) })
+    expect(host.textContent).toContain('Save your plan')
+    expect(host.textContent).toContain('Coach Marcus finishes your plan as soon as you start.')
+    expect(host.querySelector('#ptd-name')).not.toBeNull()
+    useStore.setState({ S: before })
+  })
+
+  it('iOS free trial the App Store grants: three screens, no payment due now, the reminder asked for and scheduled', async () => {
+    const connectWithProvider = vi.fn(async () => {})
+    useStore.setState({ connectWithProvider, config: { ptdMode: true, brainUrl: 'https://my.ptdcoach.ai' }, S: { ...useStore.getState().S, ptdCoach: 'elena' } })
+    ln.perm = 'prompt'; ln.scheduled = []
+    const fetchFn = vi.fn(async url => {
+      if (url.endsWith('/api/auth/mobile-session')) return { ok: true, status: 200, json: async () => ({ userId: 'usr_t', email: 't@example.com', active: false, sessionToken: 'tok_t' }) }
+      if (url.endsWith('/api/billing/sync-revenuecat')) return { ok: true, status: 200, json: async () => ({ active: true }) }
+      return { ok: false, status: 404, json: async () => ({}) }
+    })
+    const monthlyPkg = { identifier: '$rc_monthly', packageType: 'MONTHLY', product: { identifier: 'ptd_coach_monthly', priceString: 'AED 369.00',
+      introPrice: { price: 0, periodUnit: 'WEEK', periodNumberOfUnits: 1, cycles: 1 } } }
+    const ends = new Date(Date.now() + 7 * 86400000).toISOString()
+    const Purchases = {
+      configure: vi.fn(async () => {}),
+      logIn: vi.fn(async () => ({ customerInfo: { entitlements: { active: {} } } })),
+      getOfferings: vi.fn(async () => ({ current: { monthly: monthlyPkg, availablePackages: [monthlyPkg] } })),
+      checkTrialOrIntroductoryPriceEligibility: vi.fn(async () => ({ ptd_coach_monthly: { status: 2 } })),
+      purchasePackage: vi.fn(async () => ({ customerInfo: { entitlements: { active: { pro: { periodType: 'TRIAL', willRenew: true, expirationDate: ends } } } } })),
+      restorePurchases: vi.fn(),
+    }
+    await act(async () => { root.render(<MobileOnboarding platformOverride="ios" authDeps={{ fetchFn, Purchases, sleep: async () => {} }} />) })
+    await pastWelcome()
+    await setInput(host.querySelector('#ptd-email'), 't@example.com')
+    await setInput(host.querySelector('#ptd-password'), 'secretpass123')
+    await clickAndFlush(findBtn('Sign in'))
+
+    expect(host.textContent).toContain('Try PTD AI Coach free for 7 days')
+    expect(host.textContent).toContain('No payment due now. Coach Elena and your plan are ready')
+    await clickAndFlush(findBtn('Continue'))
+    expect(host.textContent).toContain('We will remind you before your trial ends')
+    await clickAndFlush(findBtn('Continue'))
+    expect(ln.perm).toBe('granted')
+    expect(host.textContent).toContain('Start your 7-day free trial')
+    expect(host.textContent).toContain('Free for 7 days, then AED 369.00/month')
+    expect(host.textContent).toContain('automatically renews monthly')
+    await clickAndFlush(findBtn('Start free trial'))
+    await act(async () => { await new Promise(r => setTimeout(r, 20)) })
+    expect(ln.scheduled).toHaveLength(1)
+    expect(new Date(ln.scheduled[0].schedule.at).getTime()).toBe(Date.parse(ends) - 86400000)
+    expect(connectWithProvider).toHaveBeenCalled()
+  })
+
+  it('iOS with an introductory offer this Apple ID cannot have: the price screen only, no trial words', async () => {
+    useStore.setState({ config: { ptdMode: true, brainUrl: 'https://my.ptdcoach.ai' } })
+    const fetchFn = vi.fn(async url => url.endsWith('/api/auth/mobile-session')
+      ? { ok: true, status: 200, json: async () => ({ userId: 'usr_x', email: 'x@example.com', active: false, sessionToken: 'tok_x' }) }
+      : { ok: false, status: 404, json: async () => ({}) })
+    const monthlyPkg = { identifier: '$rc_monthly', packageType: 'MONTHLY', product: { identifier: 'ptd_coach_monthly', priceString: 'AED 369.00',
+      introPrice: { price: 0, periodUnit: 'WEEK', periodNumberOfUnits: 1, cycles: 1 } } }
+    const Purchases = {
+      configure: vi.fn(async () => {}), logIn: vi.fn(async () => ({})),
+      getOfferings: vi.fn(async () => ({ current: { monthly: monthlyPkg, availablePackages: [monthlyPkg] } })),
+      checkTrialOrIntroductoryPriceEligibility: vi.fn(async () => ({ ptd_coach_monthly: { status: 1 } })),
+    }
+    await act(async () => { root.render(<MobileOnboarding platformOverride="ios" authDeps={{ fetchFn, Purchases, sleep: async () => {} }} />) })
+    await pastWelcome()
+    await setInput(host.querySelector('#ptd-email'), 'x@example.com')
+    await setInput(host.querySelector('#ptd-password'), 'secretpass123')
+    await clickAndFlush(findBtn('Sign in'))
+    expect(host.textContent).toContain('Your PTD AI Coach membership')
+    expect(host.textContent).not.toMatch(/free trial|No payment due/i)
+    expect(findBtn('Subscribe')).toBeTruthy()
+  })
+
   it('Active member with idToken signs in ONCE via direct exchange without launching Safari OIDC', async () => {
     const connectWithProvider = vi.fn(async () => {})
     const connectWithIdToken = vi.fn(async () => {})
@@ -194,6 +302,7 @@ describe('PTD Auth-First MobileOnboarding (iOS dual-door, Android sign-in-only) 
     await act(async () => {
       root.render(<MobileOnboarding platformOverride="ios" authDeps={{ fetchFn }} />)
     })
+    await pastWelcome()
     await setInput(host.querySelector('#ptd-email'), 'milos@ptdcoach.ai')
     await setInput(host.querySelector('#ptd-password'), 'secretpass123')
     await clickAndFlush(findBtn('Sign in'))
@@ -216,6 +325,7 @@ describe('PTD Auth-First MobileOnboarding (iOS dual-door, Android sign-in-only) 
     await act(async () => {
       root.render(<MobileOnboarding platformOverride="ios" authDeps={{ fetchFn }} />)
     })
+    await pastWelcome()
     await setInput(host.querySelector('#ptd-email'), 'webbuyer@example.com')
     await setInput(host.querySelector('#ptd-password'), 'secretpass123')
     await clickAndFlush(findBtn('Sign in'))
@@ -250,12 +360,14 @@ describe('PTD Auth-First MobileOnboarding (iOS dual-door, Android sign-in-only) 
     await act(async () => {
       root.render(<MobileOnboarding platformOverride="ios" />)
     })
+    await pastWelcome()
 
     const forgot = findBtn('Forgot password?')
     expect(forgot).toBeTruthy()
     await clickAndFlush(forgot)
     await vi.waitFor(() => {
-      expect(openSpy).toHaveBeenCalledWith('https://my.ptdcoach.ai/reset-password', '_blank', 'noopener,noreferrer')
+      // app=ios: my.ptdcoach.ai shows no sign-up, checkout or price inside the iPhone app (3.1.1)
+      expect(openSpy).toHaveBeenCalledWith('https://my.ptdcoach.ai/reset-password?app=ios', '_blank', 'noopener,noreferrer')
     })
     openSpy.mockRestore()
 

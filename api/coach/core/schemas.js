@@ -155,9 +155,10 @@ export const ASK_SCHEMA = {
       items: {
         type: 'object',
         properties: {
-          type: { type: 'string', enum: ['routine', 'schedule', 'swap', 'target', 'workout', 'start', 'note', 'exercise', 'show', 'import'] },
-          name: STR, routineId: STR, exId: STR, to: STR, libraryId: STR, text: STR, why: STR, bp: STR, mode: STR,
+          type: { type: 'string', enum: ['routine', 'schedule', 'swap', 'target', 'workout', 'start', 'note', 'exercise', 'show', 'import', 'meal_log', 'nutrition_targets'] },
+          name: STR, routineId: STR, exId: STR, to: STR, libraryId: STR, text: STR, why: STR, bp: STR, mode: STR, slot: STR,
           day: { type: 'integer' }, sets: { type: 'integer' }, reps: { type: 'integer' }, sec: { type: 'integer' },
+          kcal: { type: 'integer' }, proteinG: { type: 'integer' }, carbsG: { type: 'integer' }, fatG: { type: 'integer' },
           items: { type: 'array', maxItems: 14, items: ITEM }
         },
         required: ['type']
@@ -194,4 +195,11 @@ export const ADAPT_SCHEMA = {
   required: ['coach_contract']
 };
 
-export const SCHEMAS = { review: REVIEW_SCHEMA, create: CREATE_SCHEMA, refine: CREATE_SCHEMA, debrief: DEBRIEF_SCHEMA, ask: ASK_SCHEMA, adapt: ADAPT_SCHEMA };
+// The Today brief (core/brief.js): one or two short sentences, nothing else.
+export const BRIEF_SCHEMA = {
+  type: 'object',
+  properties: { coach_contract: INT, lines: { type: 'array', maxItems: 2, items: STR } },
+  required: ['coach_contract', 'lines']
+};
+
+export const SCHEMAS = { review: REVIEW_SCHEMA, create: CREATE_SCHEMA, refine: CREATE_SCHEMA, debrief: DEBRIEF_SCHEMA, ask: ASK_SCHEMA, adapt: ADAPT_SCHEMA, brief: BRIEF_SCHEMA };

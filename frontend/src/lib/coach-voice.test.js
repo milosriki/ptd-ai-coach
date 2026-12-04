@@ -143,4 +143,29 @@ describe('lib/coach-voice', () => {
     await stopSpeaking({ mobile: true, deps: { TextToSpeech: tts } })
     expect(tts.stop).toHaveBeenCalledTimes(3)
   })
+
+  // Hands-free talk: a turn ends shortly after the member stops speaking, while the wait for them
+  // to start stays long. Without endOfSpeechMs nothing changes.
+  it('ends a spoken turn endOfSpeechMs after the last words, but waits silenceTimeoutMs for the first', async () => {
+    vi.useFakeTimers()
+    const plugin = mockSpeechPlugin()
+    const onEnd = vi.fn()
+    await startDictation({ mobile: true, deps: { SpeechRecognition: plugin }, onEnd, silenceTimeoutMs: 8000, endOfSpeechMs: 1500 })
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(onEnd).not.toHaveBeenCalled()
+    plugin.listeners.partialResults({ matches: ['how long should I rest'] })
+    await vi.advanceTimersByTimeAsync(1400)
+    expect(onEnd).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(200)
+    expect(onEnd).toHaveBeenCalledWith(expect.objectContaining({ text: 'how long should I rest', empty: false, reason: 'silence_timeout' }))
+  })
+
+  it('still ends an empty turn after silenceTimeoutMs when nothing was said', async () => {
+    vi.useFakeTimers()
+    const plugin = mockSpeechPlugin()
+    const onEnd = vi.fn()
+    await startDictation({ mobile: true, deps: { SpeechRecognition: plugin }, onEnd, silenceTimeoutMs: 8000, endOfSpeechMs: 1500 })
+    await vi.advanceTimersByTimeAsync(8000)
+    expect(onEnd).toHaveBeenCalledWith(expect.objectContaining({ empty: true }))
+  })
 })

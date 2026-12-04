@@ -18,13 +18,13 @@ export function BrandMark({ height = 24, color, className, style }) {
       {!mono && (
         <defs>
           <linearGradient id="ptd-mark-bg" x1="20%" y1="0%" x2="80%" y2="100%">
-            <stop offset="0%" stopColor="#3B6EFF" />
-            <stop offset="52%" stopColor="#1D42D8" />
-            <stop offset="100%" stopColor="#122B9C" />
+            <stop offset="0%" stopColor="#6D4AFF" />
+            <stop offset="52%" stopColor="#5233DB" />
+            <stop offset="100%" stopColor="#21164A" />
           </linearGradient>
           <linearGradient id="ptd-mark-rim" x1="50%" y1="0%" x2="50%" y2="100%">
             <stop offset="0%" stopColor="#A5F3FC" stopOpacity="0.62" />
-            <stop offset="100%" stopColor="#7CC4FF" stopOpacity="0.12" />
+            <stop offset="100%" stopColor="#8CE0FF" stopOpacity="0.12" />
           </linearGradient>
         </defs>
       )}

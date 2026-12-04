@@ -1,7 +1,11 @@
 // Mobile build only, first launch: the choice useStore.boot() couldn't make on its own — keep
 // everything on this device, or connect to a self-hosted openGym server instead. See
 // lib/remote.js for the pairing flow this hands off to.
-import { useState, useRef, useEffect } from 'react'
+import CoachFace from '../components/CoachFace.jsx'
+import Icon from '../components/Icon.jsx'
+import { COACHES, coachOf } from '../lib/ptd-coaches.js'
+import { syncTrialReminder } from '../lib/ptd-trial.js'
+import { useState, useRef, useEffect, lazy, Suspense } from 'react'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import { openLostAccess } from '../components/LostAccess.jsx'
@@ -28,8 +32,21 @@ import {
   restoreIosPurchases,
   syncRevenueCatEntitlement,
   clearBrainSession,
-  openBrainWebSurface,
+  deleteMobileAccount,
+  openInAppBrowser,
+  withIosAppFlag,
+  PTD_TERMS_URL,
+  PTD_PRIVACY_URL,
 } from '../lib/ptd-mobile-auth.js'
+
+// Why a self-delete on the paywall did not go through, in words a member can act on.
+export function paywallDeleteError(e) {
+  if (e?.status === 409) return t('This account can’t be deleted in the app. Email support@ptdcoach.ai and we will delete it for you.')
+  if (e?.status === 401) return t('Your sign-in has ended. Sign in again, then delete the account.')
+  if (e?.status === 429) return t('Too many tries. Wait a few minutes and try again.')
+  if (e?.code === 'network') return t('Could not reach PTD AI Coach. Check your connection and try again.')
+  return t('Couldn’t delete the account. Nothing was removed. Try again.')
+}
 
 // Whether the server being typed in offers sign-in with an identity provider, asked once the
 // address has been still for a moment. null while unknown or when it offers none.
@@ -181,7 +198,7 @@ export function ConnectSheet({ close, initialUrl = '', again = false }) {
     <div style={{ height: 10 }} />
     <input ref={codeRef} className="input" placeholder={t('Pairing code')} maxLength={8} value={code}
       onFocus={onFocus} onChange={e => setCode(e.target.value.toUpperCase())} style={{ letterSpacing: '.14em', fontWeight: 600, textAlign: 'center' }} />
-    {error && <div className="small" role="alert" style={{ color: 'var(--red)', marginTop: 10, lineHeight: 1.45, overflowWrap: 'anywhere' }}>{error}</div>}
+    {error && <div className="small" role="alert" style={{ color: 'var(--red)', marginTop: 10, lineHeight: 1.45, overflowWrap: 'anywhere' }}>{t(error)}</div>}
     <div style={{ height: 12 }} />
     <Button variant={provider ? undefined : 'primary'} onClick={go} disabled={busy}>{busy ? t('Connecting…') : t('Connect')}</Button>
     <div style={{ height: 10 }} />
@@ -190,13 +207,29 @@ export function ConnectSheet({ close, initialUrl = '', again = false }) {
   </div>
 }
 
+// The quiz before sign-in (iPhone): loaded when it is opened, like the other views.
+const CoachIntake = lazy(() => import('./CoachIntake.jsx'))
+
 export function PtdMobileOnboarding({ platformOverride = null, authDeps = {} } = {}) {
   const config = useStore(s => s.config)
   const connectWithProvider = useStore(s => s.connectWithProvider)
   const connectWithIdToken = useStore(s => s.connectWithIdToken)
-  const [platform, setPlatform] = useState(() => platformOverride || 'ios')
-  const [step, setStep] = useState('auth') // 'auth' | 'checking' | 'ios_offer' | 'ios_syncing' | 'android_inactive'
-  const [authMode, setAuthMode] = useState('signin') // 'signin' | 'signup' (iOS only)
+  // The coach chosen in the quiz before sign-in (lib/ptd-coaches.js), named on the trial screens.
+  const coachName = useStore(s => coachOf(s.S?.ptdCoach).name)
+  const initialPlatform = (() => {
+    if (platformOverride) return platformOverride
+    const p = globalThis.Capacitor?.getPlatform?.()
+    return p === 'ios' || p === 'android' ? p : 'ios'
+  })()
+  const [platform, setPlatform] = useState(initialPlatform)
+  // iPhone, best flow (2 Dec 2026): a new install starts with the quiz, before any account
+  // ('welcome', then 'quiz': views/CoachIntake.jsx guest mode), and signs up to save the plan.
+  // Android keeps sign-in first: it has no purchase path in the app. A returning member taps
+  // "I already have an account". A quiz already answered on this phone goes straight to saving it.
+  const quizDone = useStore(s => !!s.S?.coach?.intakeDraft?.guestDone)
+  const [step, setStep] = useState(() => initialPlatform !== 'ios' ? 'auth' : quizDone ? 'auth' : 'welcome')
+  // 'welcome' | 'quiz' | 'auth' | 'checking' | 'ios_offer' | 'ios_syncing' | 'android_inactive'
+  const [authMode, setAuthMode] = useState(() => quizDone ? 'signup' : 'signin') // 'signin' | 'signup' (iOS only)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [name, setName] = useState('')
@@ -204,12 +237,21 @@ export function PtdMobileOnboarding({ platformOverride = null, authDeps = {} } =
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [session, setSession] = useState(null)
-  const [offering, setOffering] = useState({ pkg: null, priceLabel: FALLBACK_IOS_PRICE, loading: false })
+  const [offering, setOffering] = useState({ pkg: null, priceLabel: FALLBACK_IOS_PRICE, loading: false, trial: null })
+  // The trial's three screens (lib/ptd-trial.js): 0 "try free", 1 "we'll remind you", 2 start.
+  // Without a trial the App Store really grants, only the price screen shows.
+  const [trialStep, setTrialStep] = useState(0)
+  const [remind, setRemind] = useState(null)   // notifications allowed for the reminder: true / false / unknown
+  const [confirmDelete, setConfirmDelete] = useState(false)
 
   useEffect(() => {
     if (platformOverride) { setPlatform(platformOverride); return }
     let live = true
-    nativePlatform().then(p => { if (live && p) setPlatform(p) }).catch(() => {})
+    nativePlatform().then(p => {
+      if (!live || !p) return
+      setPlatform(p)
+      if (p !== 'ios') setStep(st => (st === 'welcome' || st === 'quiz' ? 'auth' : st))
+    }).catch(() => {})
     return () => { live = false }
   }, [platformOverride])
 
@@ -250,9 +292,10 @@ export function PtdMobileOnboarding({ platformOverride = null, authDeps = {} } =
     try {
       await initRevenueCat({ appUserId: sess.userId }, authDeps)
       const off = await loadIosOffering(authDeps)
-      setOffering({ pkg: off.pkg, priceLabel: off.priceLabel || FALLBACK_IOS_PRICE, loading: false })
+      setOffering({ pkg: off.pkg, priceLabel: off.priceLabel || FALLBACK_IOS_PRICE, loading: false, trial: off.trial || null })
+      setTrialStep(0)
     } catch (e) {
-      setOffering({ pkg: null, priceLabel: FALLBACK_IOS_PRICE, loading: false })
+      setOffering({ pkg: null, priceLabel: FALLBACK_IOS_PRICE, loading: false, trial: null })
       setError(e?.message || 'Could not load App Store membership details. Try again.')
     } finally {
       setBusy(false)
@@ -314,9 +357,41 @@ export function PtdMobileOnboarding({ platformOverride = null, authDeps = {} } =
     setPassword('')
     setError('')
     setNotice('')
+    setConfirmDelete(false)
     setBusy(false)
     setStep('auth')
   }
+
+  // App Store rule 5.1.1(v): an account made here can be deleted here, before any membership.
+  const deleteAccountIos = async () => {
+    if (!session || busy) return
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      await deleteMobileAccount(brainUrl, session.sessionToken, authDeps)
+      await resetAccount()
+      setEmail('')
+      setName('')
+      setAuthMode('signin')
+      setNotice(t('Your account was deleted.'))
+    } catch (err) {
+      setError(paywallDeleteError(err))
+      setBusy(false)
+    }
+  }
+
+  const openForgotPassword = () => {
+    const page = `${brainUrl}/reset-password`
+    openInAppBrowser(isIos ? withIosAppFlag(page) : page).catch(() => {})
+  }
+
+  const legalLink = (url, label) => (
+    <a href={url} style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, padding: '0 6px', color: 'var(--label)', textDecoration: 'underline' }}
+      onClick={e => { e.preventDefault(); openInAppBrowser(url).catch(() => {}) }}>
+      {label}
+    </a>
+  )
 
   const subscribeIos = async () => {
     if (!session || busy) return
@@ -331,6 +406,13 @@ export function PtdMobileOnboarding({ platformOverride = null, authDeps = {} } =
         return
       }
       setStep('ios_syncing')
+      // The reminder the trial screens promised, from the subscription's own end date.
+      if (offering.trial) {
+        import('@capacitor/local-notifications')
+          .then(({ LocalNotifications }) => syncTrialReminder(purchase.customerInfo, { LocalNotifications,
+            body: t('Your free trial ends tomorrow. Keep going, or cancel in Apple ID settings before then.') }))
+          .catch(() => {})
+      }
       const synced = await syncRevenueCatEntitlement(brainUrl, session.sessionToken, authDeps)
       if (synced.active) {
         await finishOidc({ ...session, active: true, idToken: synced.idToken || session.idToken || null })
@@ -376,13 +458,41 @@ export function PtdMobileOnboarding({ platformOverride = null, authDeps = {} } =
   const head = <h1 style={{ margin: '0 0 14px', display: 'flex', justifyContent: 'center' }}><BrandLogo size={36} /></h1>
   const wrap = { display: 'flex', flexDirection: 'column', justifyContent: 'center', minHeight: '78vh', textAlign: 'center', maxWidth: 420, margin: '0 auto' }
 
+  if (step === 'quiz') return (
+    <Suspense fallback={null}>
+      <CoachIntake guest onGuestDone={how => {
+        if (how === 'back') { setStep('welcome'); return }
+        setAuthMode('signup'); setError(''); setStep('auth')
+      }} />
+    </Suspense>
+  )
+
   return (
     <div className="narrow ptd-onboarding" style={wrap}>
       {head}
 
+      {step === 'welcome' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14, textAlign: 'center' }}>
+          <div aria-hidden="true" style={{ display: 'flex', justifyContent: 'center', gap: 8 }}>
+            {COACHES.map(c => <CoachFace key={c.id} coach={c} size={52} />)}
+          </div>
+          <h2 tabIndex={-1} style={{ margin: 0, fontSize: '1.5rem', fontWeight: 700 }}>{t('Your coach builds your plan in about 3 minutes')}</h2>
+          <p style={{ margin: 0, fontSize: '1.0625rem', lineHeight: 1.5, color: 'var(--label-2)' }}>
+            {t('Answer a few questions, choose who trains you, and see your plan before you pay anything.')}
+          </p>
+          <Button type="button" variant="primary" style={primaryStyle} onClick={() => setStep('quiz')}>{t('Get started')}</Button>
+          <Button type="button" style={secondaryStyle} onClick={() => { setAuthMode('signin'); setStep('auth') }}>{t('I already have an account')}</Button>
+        </div>
+      )}
+
       {step === 'auth' && (
         <form onSubmit={submitAuth} noValidate style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <h2 style={{ margin: '0 0 6px', fontSize: '1.375rem', fontWeight: 600 }}>Sign in to PTD AI Coach</h2>
+          <h2 style={{ margin: '0 0 6px', fontSize: '1.375rem', fontWeight: 600 }}>{quizDone && authMode === 'signup' ? t('Save your plan') : 'Sign in to PTD AI Coach'}</h2>
+          {quizDone && authMode === 'signup' && (
+            <p style={{ margin: '0 0 6px', fontSize: '1rem', lineHeight: 1.5, color: 'var(--label-2)' }}>
+              {t('Create your account to keep your answers. {0} finishes your plan as soon as you start.', coachName)}
+            </p>
+          )}
           {isIos && authMode === 'signup' && (
             <div>
               <label htmlFor="ptd-name" style={labelStyle}>Full name</label>
@@ -402,7 +512,8 @@ export function PtdMobileOnboarding({ platformOverride = null, authDeps = {} } =
               placeholder={isIos && authMode === 'signup' ? 'Minimum 10 characters' : undefined}
               onChange={e => setPassword(e.target.value)} autoComplete={isIos && authMode === 'signup' ? 'new-password' : 'current-password'} required />
           </div>
-          {error && <div role="alert" style={{ color: 'var(--red)', fontSize: '1rem', textAlign: 'left', lineHeight: 1.45 }}>{error}</div>}
+          {error && <div role="alert" style={{ color: 'var(--red)', fontSize: '1rem', textAlign: 'left', lineHeight: 1.45 }}>{t(error)}</div>}
+          {notice && <div role="status" aria-live="polite" style={{ color: 'var(--label-2)', fontSize: '1rem', textAlign: 'left', lineHeight: 1.45 }}>{notice}</div>}
           <Button type="submit" variant="primary" disabled={busy} style={primaryStyle}>
             {isIos && authMode === 'signup' ? 'Create account' : 'Sign in'}
           </Button>
@@ -412,7 +523,7 @@ export function PtdMobileOnboarding({ platformOverride = null, authDeps = {} } =
               variant="ghost"
               style={secondaryStyle}
               disabled={busy}
-              onClick={() => openBrainWebSurface(brainUrl, '/reset-password', authDeps).catch(() => {})}
+              onClick={openForgotPassword}
             >
               Forgot password?
             </Button>
@@ -445,23 +556,59 @@ export function PtdMobileOnboarding({ platformOverride = null, authDeps = {} } =
         </div>
       )}
 
-      {step === 'ios_offer' && (
+      {step === 'ios_offer' && offering.trial && trialStep < 2 && (
+        <TrialIntro step={trialStep} trial={offering.trial} coachName={coachName}
+          onNext={async () => {
+            if (trialStep === 1) setRemind(await askReminderPermission())
+            setTrialStep(n => n + 1)
+          }} />
+      )}
+      {step === 'ios_offer' && !(offering.trial && trialStep < 2) && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <h2 style={{ margin: 0, fontSize: '1.375rem', fontWeight: 600 }}>Your PTD AI Coach membership</h2>
+          <h2 style={{ margin: 0, fontSize: '1.375rem', fontWeight: 600 }}>{offering.trial ? t('Start your {0}-day free trial', String(offering.trial.days)) : 'Your PTD AI Coach membership'}</h2>
           <p className="muted" style={{ margin: 0, fontSize: '1rem', lineHeight: 1.5 }}>
             Personalized training plans, meal &amp; barcode nutrition sync, and your PTD AI Coach in one place.
           </p>
           <div style={{ fontSize: '1.5rem', fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: 'var(--label)' }}>
-            {offering.loading ? 'Loading App Store price...' : offering.priceLabel}
+            {offering.loading ? 'Loading App Store price...' : offering.trial ? t('Free for {0} days, then {1}', String(offering.trial.days), offering.priceLabel) : offering.priceLabel}
           </div>
+          {offering.trial && (
+            <p style={{ margin: 0, fontSize: '1rem', lineHeight: 1.5, color: 'var(--label)' }}>
+              {remind === false
+                ? t('Your trial ends on {0}. Cancel before then in Apple ID settings and you pay nothing.', trialEndLabel(offering.trial.days))
+                : t('No payment due now. We will remind you the day before your trial ends on {0}.', trialEndLabel(offering.trial.days))}
+            </p>
+          )}
           <p className="muted" style={{ margin: 0, fontSize: '1rem', lineHeight: 1.5 }}>
             Subscription automatically renews monthly unless canceled at least 24 hours before the end of the current period. Manage or cancel anytime in Apple ID Account Settings.
           </p>
-          {error && <div role="alert" style={{ color: 'var(--red)', fontSize: '1rem', lineHeight: 1.45 }}>{error}</div>}
+          <p className="muted" style={{ margin: '-8px 0 0', fontSize: '1rem', lineHeight: 1.5 }}>
+            {legalLink(PTD_TERMS_URL, t('Terms of Use'))}
+            <span aria-hidden="true"> · </span>
+            {legalLink(PTD_PRIVACY_URL, t('Privacy Policy'))}
+          </p>
+          {error && <div role="alert" style={{ color: 'var(--red)', fontSize: '1rem', lineHeight: 1.45 }}>{t(error)}</div>}
           {notice && <div role="status" aria-live="polite" style={{ color: 'var(--label-2)', fontSize: '1rem', lineHeight: 1.45 }}>{notice}</div>}
+          {confirmDelete ? (
+            <div role="group" aria-labelledby="ptd-delete-title" style={{ display: 'flex', flexDirection: 'column', gap: 12, textAlign: 'left' }}>
+              <h3 id="ptd-delete-title" style={{ margin: 0, fontSize: '1.125rem', fontWeight: 600 }}>{t('Delete your account?')}</h3>
+              <p style={{ margin: 0, fontSize: '1rem', lineHeight: 1.5 }}>
+                {t('This deletes your PTD AI Coach account: your sign-in, name and email, and anything saved with it, such as workout history, meal and weight logs and notification settings. It cannot be undone.')}
+              </p>
+              <p className="muted" style={{ margin: 0, fontSize: '1rem', lineHeight: 1.5 }}>
+                {t('An App Store subscription is billed by Apple. Deleting the account does not cancel it: cancel it in Apple ID Account Settings.')}
+              </p>
+              <Button type="button" variant="danger" style={primaryStyle} disabled={busy} onClick={deleteAccountIos}>
+                {busy ? t('Deleting…') : t('Delete forever')}
+              </Button>
+              <Button type="button" style={secondaryStyle} disabled={busy} onClick={() => { setConfirmDelete(false); setError('') }}>
+                {t('Keep my account')}
+              </Button>
+            </div>
+          ) : <>
           <Button type="button" variant="primary" style={primaryStyle} disabled={busy || offering.loading}
             onClick={offering.pkg ? subscribeIos : () => prepareIosOffer(session)}>
-            {offering.pkg ? 'Subscribe' : 'Retry App Store price'}
+            {offering.pkg ? (offering.trial ? t('Start free trial') : 'Subscribe') : 'Retry App Store price'}
           </Button>
           <Button type="button" style={secondaryStyle} disabled={busy} onClick={restoreIos}>
             Restore Purchases
@@ -474,6 +621,11 @@ export function PtdMobileOnboarding({ platformOverride = null, authDeps = {} } =
           <Button type="button" variant="ghost" style={secondaryStyle} disabled={busy} onClick={resetAccount}>
             Use another account
           </Button>
+          <Button type="button" variant="ghost" style={{ ...secondaryStyle, color: 'var(--red)' }} disabled={busy}
+            onClick={() => { setError(''); setNotice(''); setConfirmDelete(true) }}>
+            {t('Delete account')}
+          </Button>
+          </>}
         </div>
       )}
 
@@ -500,7 +652,7 @@ export function PtdMobileOnboarding({ platformOverride = null, authDeps = {} } =
               Signed in as {session.email}
             </p>
           )}
-          {error && <div role="alert" style={{ color: 'var(--red)', fontSize: '1rem', lineHeight: 1.45 }}>{error}</div>}
+          {error && <div role="alert" style={{ color: 'var(--red)', fontSize: '1rem', lineHeight: 1.45 }}>{t(error)}</div>}
           <Button type="button" variant="primary" style={primaryStyle} disabled={busy} onClick={recheckMembership}>
             Check again
           </Button>
@@ -546,4 +698,45 @@ export default function MobileOnboarding({ platformOverride = null, authDeps = {
       </>}
     </div>
   )
+}
+
+/* The trial's first two screens, as Cal AI's three-step paywall: "try it free, no payment due
+   now", then "we'll remind you before it ends" (where the notification question is asked). The
+   third is the price screen above, with the trial's own words. Shown only for a real trial. */
+function TrialIntro({ step, trial, coachName, onNext }) {
+  const [busy, setBusy] = useState(false)
+  const first = step === 0
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14, textAlign: 'center' }}>
+      <div aria-hidden="true" style={{ display: 'flex', justifyContent: 'center', fontSize: '2.75rem', color: 'var(--acc)' }}><Icon name={first ? 'gift' : 'bell'} /></div>
+      <h2 tabIndex={-1} style={{ margin: 0, fontSize: '1.5rem', fontWeight: 700 }}>
+        {first ? t('Try PTD AI Coach free for {0} days', String(trial.days)) : t('We will remind you before your trial ends')}
+      </h2>
+      <p style={{ margin: 0, fontSize: '1.0625rem', lineHeight: 1.5, color: 'var(--label-2)' }}>
+        {first
+          ? t('No payment due now. {0} and your plan are ready the moment you start.', coachName)
+          : t('A notification the day before, so nothing renews by surprise. Then {0}, cancel any time.', trial.after || '')}
+      </p>
+      <Button type="button" variant="primary" style={{ minHeight: 50, fontSize: '1.0625rem', width: '100%' }} disabled={busy}
+        onClick={async () => { setBusy(true); try { await onNext() } finally { setBusy(false) } }}>
+        {t('Continue')}
+      </Button>
+    </div>
+  )
+}
+
+// The day the trial would end if it started now, in the phone's own words.
+function trialEndLabel(days) {
+  const d = new Date(Date.now() + days * 86400000)
+  try { return d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }) } catch { return d.toDateString() }
+}
+
+// Asked on the "we'll remind you" screen, the moment the reason for it is on screen.
+async function askReminderPermission() {
+  try {
+    const { LocalNotifications } = await import('@capacitor/local-notifications')
+    let p = (await LocalNotifications.checkPermissions())?.display
+    if (p === 'prompt' || p === 'prompt-with-rationale') p = (await LocalNotifications.requestPermissions())?.display
+    return p === 'granted'
+  } catch { return null }
 }

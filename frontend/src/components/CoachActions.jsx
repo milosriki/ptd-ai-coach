@@ -8,6 +8,10 @@ import { useUI } from '../store/useUI.js'
 import { EXIDX } from '../lib/exercises.js'
 import { confirmSheet, exerciseDetailSheet, customExSheet, startBuiltSession, startFlow, planImportSheet } from '../sheets.jsx'
 import { parsePlan } from '../lib/plan-share.js'
+import { nav } from '../lib/nav.js'
+import { ptdMember } from '../lib/ptd-member.js'
+import { setMemberTargets } from '../lib/api.js'
+import { fmtNum } from '../lib/format.js'
 import Icon from './Icon.jsx'
 
 const exName = id => (EXIDX[id]?.n) || t('Unknown exercise')
@@ -15,7 +19,7 @@ const itemLine = it => `${exName(it.id)} · ${it.sec ? t('{0} × {1} s', it.sets
 const NOTE_MAX = 600
 
 /** The card's title and icon for one action. */
-function look(a, S) {
+function look(a, S, member = false) {
   switch (a.type) {
     case 'workout': return { icon: 'play', title: t('Start “{0}” now', a.name), sub: tn('{0} exercise', '{0} exercises', a.items.length) }
     case 'start': return { icon: 'play', title: t('Start “{0}” now', (S.routines || []).find(r => r.id === a.routineId)?.name || t('this routine')) }
@@ -23,6 +27,12 @@ function look(a, S) {
     case 'exercise': return { icon: 'plusCircle', title: t('Add “{0}” to your exercises', a.name) }
     case 'show': return { icon: 'info', title: exName(a.exId), sub: t('How it’s done') }
     case 'import': return { icon: 'download', title: t('Add “{0}” to my plan', a.title || t('this plan')), sub: t('From the routines library') }
+    case 'meal_log': return member ? { icon: 'utensils', title: t('Log meal'), sub: a.text } : null
+    case 'nutrition_targets': return member ? {
+      icon: 'target',
+      title: t('Update daily targets to {0} kcal', fmtNum(a.kcal)),
+      sub: `${fmtNum(a.proteinG)}g P · ${fmtNum(a.carbsG)}g C · ${fmtNum(a.fatG)}g F`,
+    } : null
     default: return null
   }
 }
@@ -72,12 +82,47 @@ export function runAction(a) {
         if (!b) return toast(t('That plan isn’t in the library any more.'))
         planImportSheet(parsePlan(b, S.unit || 'kg'))
       }).catch(() => toast(t('That plan isn’t in the library any more.')))
+    case 'meal_log': {
+      const q = encodeURIComponent(String(a.text || '').trim())
+      const slot = a.slot && a.slot !== 'meal' ? '&slot=' + encodeURIComponent(a.slot) : ''
+      nav('/food?log=voice&q=' + q + slot, { state: { from: '/coach' } })
+      return
+    }
+    case 'nutrition_targets': {
+      const prev = S.ptdTargets ? { ...S.ptdTargets } : null
+      const next = { kcal: a.kcal, protein_g: a.proteinG, carbs_g: a.carbsG, fat_g: a.fatG }
+      const detail = `${fmtNum(next.kcal)} kcal · ${fmtNum(next.protein_g)}g P · ${fmtNum(next.carbs_g)}g C · ${fmtNum(next.fat_g)}g F`
+      return confirmSheet({
+        title: t('Update daily nutrition targets?'),
+        message: a.why ? `${detail}\n\n${a.why}` : detail,
+        confirmText: t('Apply targets'),
+        onConfirm: async () => {
+          try {
+            await setMemberTargets(next)
+            st.update(s => { s.ptdTargets = { ...next, at: Date.now() } })
+            toast(t('Nutrition targets updated'), prev?.kcal ? {
+              action: t('Undo'),
+              onAction: async () => {
+                try {
+                  await setMemberTargets({ kcal: prev.kcal, protein_g: prev.protein_g, carbs_g: prev.carbs_g, fat_g: prev.fat_g })
+                  st.update(s => { s.ptdTargets = prev })
+                  toast(t('Previous targets restored'))
+                } catch { toast(t('Could not restore targets')) }
+              }
+            } : undefined)
+          } catch {
+            toast(t('Could not update targets right now. Try again in a moment.'))
+          }
+        }
+      })
+    }
   }
 }
 
 export function ActionCards({ actions }) {
   const S = useStore(s => s.S)
-  const list = (actions || []).map(a => ({ a, l: look(a, S) })).filter(x => x.l)
+  const member = useStore(s => ptdMember(s.config, s.user))
+  const list = (actions || []).map(a => ({ a, l: look(a, S, member) })).filter(x => x.l)
   if (!list.length) return null
   return <div className="coach-acts">
     {list.map(({ a, l }, i) => <button key={i} type="button" className="coach-act" onClick={() => runAction(a)}>

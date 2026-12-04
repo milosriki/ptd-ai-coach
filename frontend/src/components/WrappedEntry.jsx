@@ -13,14 +13,16 @@ import { Button } from './ui.jsx'
 import Icon from './Icon.jsx'
 import CardHead from './CardHead.jsx'
 import { EmojiText } from './Glyph.jsx'
+import { ptdMember } from '../lib/ptd-member.js'
 
 const Wrapped = lazy(() => import('./Wrapped.jsx'))
 
 /** Home, from Dec 1 to Jan 31: "Your 2026 in openGym is ready", until it is opened or put away. */
 export function WrappedHomeCard({ S }) {
   const update = useStore(s => s.update)
+  const member = useStore(s => ptdMember(s.config, s.user))
   const year = homeCardYear(S, wrappedNow())
-  if (!year) return null
+  if (member || !year) return null
   return <div className="card wr-home" data-wrapped-home>
     <CardHead icon="sparkles" eyebrow={t('Your year in openGym')} title={<EmojiText text={t('Your {0} in openGym is ready 🎉', String(year))} />}
       sub={t('Workouts, records and one very honest personality test. Tap to see your year.')}

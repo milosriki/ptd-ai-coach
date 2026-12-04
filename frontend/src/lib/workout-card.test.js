@@ -236,12 +236,12 @@ describe('cardPalette', () => {
   it('is the app’s dark or light look with the accent, darker accent text on light paper', () => {
     const dark = cardPalette('dark', '#30d158')
     const light = cardPalette('light', '#30d158')
-    expect(dark).toMatchObject({ bg: '#0b1220', surface: '#131f35', label: '#ffffff', acc: '#30d158', accText: '#30d158' })
-    expect(light).toMatchObject({ bg: '#f4f7fb', surface: '#ffffff', label: '#0b1220', acc: '#30d158' })
+    expect(dark).toMatchObject({ bg: '#0c2332', surface: '#143648', label: '#ffffff', acc: '#30d158', accText: '#30d158' })
+    expect(light).toMatchObject({ bg: '#f8f8fd', surface: '#ffffff', label: '#1e1a24', acc: '#30d158' })
     expect(light.accText).not.toBe('#30d158')
     expect(parseColor(light.accText)[1]).toBeLessThan(parseColor('#30d158')[1])
     // no usable accent: the brand's cobalt
-    expect(cardPalette('dark', 'nonsense').acc).toBe('#1d42d8')
+    expect(cardPalette('dark', 'nonsense').acc).toBe('#5233db')
   })
   it('accent text on light paper reads at 4.5:1, also for the brand’s light green', () => {
     const ratio = (a, b) => {

@@ -43,10 +43,10 @@ function seed() {
   for (const [id, p] of Object.entries(PEOPLE)) fs.writeFileSync(path.join(dataDir, `state-${id}.json`), JSON.stringify(p.state));
   return dataDir;
 }
-async function start(t, dataDir) {
+async function start(t, dataDir, extraEnv = {}) {
   const child = spawn(process.execPath, ['--import', './test/fake-clock.mjs', 'server.js'], {
     cwd: API, stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
-    env: { ...process.env, TZ: 'UTC', PORT: '0', DATA_DIR: dataDir, ORIGIN: 'http://localhost:8080', RP_ID: 'localhost', REMINDER_TICK_MS: '100' },
+    env: { ...process.env, TZ: 'UTC', PORT: '0', DATA_DIR: dataDir, ORIGIN: 'http://localhost:8080', RP_ID: 'localhost', REMINDER_TICK_MS: '100', ...extraEnv },
   });
   const h = { child, log: '' };
   child.stdout.on('data', d => h.log += d);
@@ -112,4 +112,16 @@ test('switched on again before the evening, the opted-out user is owed one after
   await wait(500);
   assert.equal(firings(h.log, 'u_off'), 1, h.log);
   assert.equal(firings(h.log, 'u_owed'), 1, h.log);
+});
+
+test('a PTD members instance never sends "Your year in openGym"', async t => {
+  const dataDir = seed();
+  t.after(() => fs.rmSync(dataDir, { recursive: true, force: true }));
+  const h = await start(t, dataDir, { PTD_COACH_MODE: '1' });
+  await h.at(at('2026-12-01T18:05:00Z'));
+  await wait(1500);
+  assert.doesNotMatch(h.log, /wrapped push firing/, h.log);
+  const db = JSON.parse(fs.readFileSync(path.join(dataDir, 'db.json'), 'utf8'));
+  assert.equal(db.users.find(u => u.id === 'u_owed').wrappedPush, undefined, 'nothing is marked as sent');
+  assert.equal(h.child.exitCode, null, h.log);
 });

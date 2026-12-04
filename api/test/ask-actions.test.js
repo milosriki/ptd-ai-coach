@@ -99,4 +99,29 @@ test('a bodyweight question narrows the library to exercises that need nothing',
   const { LIB_BY_ID } = awaitLib;
   assert.ok(p.library.every(e => e.custom || ['body weight'].includes(LIB_BY_ID.get(e.id)?.eq)));
 });
+
+test('nutrition actions: meal_log and nutrition_targets validate cleanly, enforce macro math, and gate on nutrition/member', () => {
+  const memberPayload = { ...payload, nutrition: { days: [] } };
+  const askMember = actions => validateAsk({ coach_contract: 1, answer: 'Here you go.', actions }, memberPayload);
+  const ok = askMember([
+    { type: 'meal_log', text: '200g grilled chicken breast and rice', slot: 'lunch' },
+    { type: 'nutrition_targets', kcal: 2150, proteinG: 180, carbsG: 195, fatG: 70, why: 'Supports steady fat loss while keeping strength.' },
+  ]);
+  assert.equal(ok.ok, true, JSON.stringify(ok.errors));
+  assert.deepEqual(ok.proposal.actions.map(a => a.type), ['meal_log', 'nutrition_targets']);
+  assert.equal(ok.proposal.actions[0].slot, 'lunch');
+  assert.equal(ok.proposal.actions[1].kcal, 2150);
+  // Reject invalid types, null coercion, URLs, and macro-to-kcal mismatches
+  assert.equal(askMember([{ type: 'meal_log', text: '' }]).ok, false);
+  assert.equal(askMember([{ type: 'meal_log', text: {} }]).ok, false);
+  assert.equal(askMember([{ type: 'meal_log', text: 'visit https://evil.test' }]).ok, false);
+  assert.equal(askMember([{ type: 'nutrition_targets', kcal: 500, proteinG: 180, carbsG: 100, fatG: 50 }]).ok, false);
+  assert.equal(askMember([{ type: 'nutrition_targets', kcal: 2200, proteinG: 900, carbsG: 100, fatG: 50 }]).ok, false);
+  assert.equal(askMember([{ type: 'nutrition_targets', kcal: 2150, proteinG: 180, carbsG: null, fatG: 70 }]).ok, false);
+  assert.equal(askMember([{ type: 'nutrition_targets', kcal: 1000, proteinG: 350, carbsG: 800, fatG: 250 }]).ok, false);
+  // Non-PTD / nutrition-disabled payloads drop nutrition actions silently
+  const nonMember = ask([{ type: 'meal_log', text: 'eggs', slot: 'breakfast' }]);
+  assert.equal(nonMember.ok, true);
+  assert.deepEqual(nonMember.proposal.actions || [], []);
+});
 const awaitLib = await import('../coach/core/library.js');

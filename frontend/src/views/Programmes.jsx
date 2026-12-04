@@ -2,6 +2,8 @@
 // model is lib/programmes.js; this screen only ever writes through it.
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
+import { useSafeLocation } from '../lib/nav.js'
+import { resolveBackPath, backLabelFor, goBack } from '../lib/back-target.js'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import { t, tn } from '../lib/i18n.js'
@@ -105,6 +107,9 @@ function RunningCard({ S, nav }) {
 
 export default function Programmes() {
   const nav = useNavigate()
+  const loc = useSafeLocation()
+  const resolvedBack = resolveBackPath({ loc, fallback: '/plan' })
+  const backPath = resolvedBack.startsWith('/plan/prog/') ? '/plan' : resolvedBack
   const S = useStore(s => s.S)
   const update = useStore(s => s.update)
   const list = programmesOf(S)
@@ -128,7 +133,7 @@ export default function Programmes() {
 
   return <div className="narrow">
     <div className="hdr">
-      <button className="iconbtn" data-back="/plan" onClick={() => nav('/plan')} aria-label={t('Plan')}><Icon name="chevronLeft" /></button>
+      <button className="iconbtn" data-back={backPath} onClick={() => (backPath === resolvedBack ? goBack(nav, { loc, fallback: '/plan' }) : nav('/plan'))} aria-label={backLabelFor(backPath, t)}><Icon name="chevronLeft" /></button>
       <div style={{ flex: 1, margin: '0 12px', minWidth: 0 }}><h1>{t('Programmes')}</h1>
         <div className="sub">{t('Your routines as a block of weeks, each week with its own %1RM or RPE.')}</div></div>
     </div>
@@ -228,12 +233,14 @@ const weekSheet = (id, index) => useUI.getState().openSheet(close => <WeekSheet 
 
 export function ProgrammeEdit() {
   const nav = useNavigate()
+  const loc = useSafeLocation()
   const { id } = useParams()
   const S = useStore(s => s.S)
   const update = useStore(s => s.update)
   const p = programmeById(S, id)
+  const backPath = resolveBackPath({ loc, fallback: '/plan/programmes' })
   if (!p) return <div className="narrow"><div className="hdr">
-    <button className="iconbtn" data-back="/plan/programmes" onClick={() => nav('/plan/programmes')} aria-label={t('Programmes')}><Icon name="chevronLeft" /></button>
+    <button className="iconbtn" data-back={backPath} onClick={() => goBack(nav, { loc, fallback: '/plan/programmes' })} aria-label={t('Programmes')}><Icon name="chevronLeft" /></button>
   </div><div className="empty">{t('This programme is gone.')}</div></div>
   const st = programmeStatus(S)
   const running = st?.programme.id === id
@@ -243,12 +250,12 @@ export function ProgrammeEdit() {
     title: t('Delete “{0}”?', p.name || t('Programme')),
     message: running ? t('It is running: ending it brings your plan back. Its routines stay.') : t('Its routines stay.'),
     confirmText: t('Delete'), danger: true,
-    onConfirm: () => { update(s => { deleteProgramme(s, id) }); nav('/plan/programmes') },
+    onConfirm: () => { update(s => { deleteProgramme(s, id) }); nav('/plan/programmes', { replace: true, state: { from: '/plan' } }) },
   })
 
   return <div className="narrow">
     <div className="hdr">
-      <button className="iconbtn" data-back="/plan/programmes" onClick={() => nav('/plan/programmes')} aria-label={t('Programmes')}><Icon name="chevronLeft" /></button>
+      <button className="iconbtn" data-back={backPath} onClick={() => goBack(nav, { loc, fallback: '/plan/programmes' })} aria-label={t('Programmes')}><Icon name="chevronLeft" /></button>
       <div style={{ flex: 1, margin: '0 12px', minWidth: 0 }}>
         <input className="input" defaultValue={p.name} aria-label={t('Name')} style={{ fontWeight: 600, fontSize: 'var(--fs-title3)', letterSpacing: '-.021em', width: '100%' }}
           onChange={e => { const v = e.target.value.trim(); edit(cur => ({ ...cur, name: v || t('Programme') })) }} />

@@ -176,6 +176,25 @@ export function effectiveRoutineId(S, iso) {
   return list.find(id => known.has(id) && !(live && queued.has(id))) || null;
 }
 
+// Every routine the day holds, in the order the app starts them: the frontend's
+// effectiveRoutineIds (lib/history.js). A per-date override or an open pin first, else the live
+// queue's next session ahead of the weekday's own routines (minus the queue's sessions while the
+// queue speaks for the day), else the weekday's list. Unknown ids are dropped. The Today brief
+// reads this (coach/jobs.js), so it names the session Home and the reminders name.
+export function effectiveRoutineIds(S, iso) {
+  const ov = S.dayPlan?.[iso];
+  if (ov === 'rest') return [];
+  const pin = pinState(S, ov, iso);
+  const sq = stateQueue(S);
+  const known = sq ? sq.known : new Set((S.routines || []).map(r => r?.id));
+  if (!pin && ov && known.has(ov)) return [ov];
+  const wd = new Date(iso + 'T12:00:00').getDay();
+  const weekday = [...new Set([].concat(S.week?.[wd] || []))].filter(id => known.has(id));
+  const q = pin === 'open' ? ov : queueNext(S, iso);
+  const own = q || queueLiveOn(S, iso) ? weekday.filter(id => !sq.queue.want.has(id)) : weekday;
+  return q ? [q, ...own.filter(id => id !== q)] : own;
+}
+
 // Is `iso` a day the queue speaks for, with sessions still to do? (`today === iso` here, so
 // "the queue's day" is any day from startsOn on.)
 export function queueLiveOn(S, iso) {

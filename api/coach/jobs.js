@@ -20,7 +20,7 @@ import * as cfgStore from './config.js';
 import { adapterFor } from './adapters/index.js';
 import * as payloadLib from './core/payload.js';
 import { shareOf } from './core/categories.js';
-import { runPipeline } from './core/pipeline.js';
+import { runPipeline, attemptOnce } from './core/pipeline.js';
 import { extractJSON } from './core/parse.js';
 import { userMessageFor } from './core/failure.js';
 import { hashPlan } from './core/plan-hash.js';
@@ -30,6 +30,7 @@ import { handleFor } from './handle.js';
 import { fetchFor } from './node-fetch.js';
 import { privilegeRefusal, unprivilegedIds } from './adapters/spawn.js';
 import { cohortForPayload, invalidate as invalidateCohort } from './cohort.js';
+import { effectiveRoutineIds } from '../queue.js';
 
 // The prompt assembly, the plan fingerprint and the invoke→parse→validate→repair loop all
 // live in ./core now, where the phone can import them too. Re-exported so nothing that
@@ -529,12 +530,105 @@ async function execute(job) {
   }
 }
 
+/* ---------- the Today brief ----------
+ *
+ * Two short sentences for the top of the members' Today room, written once per member per local
+ * day (core/brief.js has the rules, prompts/brief.md the task). Same payload builder, prompt,
+ * provider call and validator as a job, but not a job: it never enters the queue, so it is never
+ * `pending`, never a line in `history` (which the chat reads), never counted against the member's
+ * daily questions, and never makes them wait behind, or busy, a question they asked.
+ *
+ * At most one model call a day: the day is written to the profile's record before the call, so a
+ * second open, a crash mid-call or an answer the validator refused all leave it at that, and the
+ * app shows its own fixed sentences. One attempt, no repair round, for the same reason. The call
+ * is counted on the instance's daily total (it spends the owner's account) and logged for the
+ * admin card like any job. */
+export const BRIEF_TIMEOUT_MS = 90000;
+const briefRuns = new Map();   // uid → the brief being written, so two opens at once share it
+const isDay = d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && Number.isFinite(Date.parse(d + 'T12:00:00Z'));
+const dayGap = (a, b) => Math.round((Date.parse(a + 'T12:00:00Z') - Date.parse(b + 'T12:00:00Z')) / 86400000);
+
+export function brief(uid, { d, lang } = {}) {
+  const none = { d: isDay(d) ? d : null, lines: null };
+  // The member's own date, within a day of the server's (every time zone is), and never one
+  // before the day already written: a client cycling dates must not buy extra calls.
+  if (!none.d || Math.abs(dayGap(d, todayISO())) > 1) return Promise.resolve(none);
+  // Asked first: the record already says "written today" while the call is still out.
+  if (briefRuns.has(uid)) return briefRuns.get(uid);
+  const held = readUser(uid).brief;
+  if (held?.d === d) return Promise.resolve({ d, lines: Array.isArray(held.lines) ? held.lines : null });
+  if (held?.d && held.d > d) return Promise.resolve(none);
+  const run = writeBrief(uid, d, lang).catch(e => { console.error('coach brief crashed', e); return none; })
+    .finally(() => briefRuns.delete(uid));
+  briefRuns.set(uid, run);
+  return run;
+}
+
+async function writeBrief(uid, d, lang) {
+  const none = { d, lines: null };
+  if (!cfgStore.isEnabled() || !cfgStore.isConnected()) return none;
+  let S = readState(uid);
+  if (!S?.coach?.consent?.agreedAt) return none;
+  if (!cfgStore.credentialFor(uid).ok) return none;
+  const cfg = cfgStore.load();
+  const adapter = adapterFor(cfg.provider);
+  if (!adapter || privilegeRefusal(adapter)) return none;
+  if ((cfg.caps?.instanceDaily || 0) > 0 && instanceUsedToday() >= cfg.caps.instanceDaily) return none;
+
+  const seq = forgetSeq.get(uid) || 0;
+  patchUser(uid, { brief: { d, lines: null } });
+  cfgStore.bindInstanceCredential(uid);
+  bumpInstanceDaily();
+  const startedAt = Date.now();
+
+  let nutrition = null;
+  if (onNutrition && shareOf(S).nutrition) {
+    nutrition = await Promise.resolve().then(() => onNutrition(uid)).catch(() => null);
+    S = readState(uid);
+    if (!S?.coach?.consent?.agreedAt) return none;
+  }
+  const payload = payloadLib.build(S, {
+    handle: handleFor(uid), kind: 'brief', nutrition,
+    lang: payloadLib.langTag(lang) || (S.langAuto === true ? payloadLib.langTag(process.env.DEFAULT_LANG) : null),
+    // The member's day, not the server's: memberOf matches readiness and today's change by it.
+    now: Date.parse(d + 'T12:00:00Z'),
+    // Today's routines by the same queue-aware rule as Home and the reminders (api/queue.js).
+    todayIds: effectiveRoutineIds(S, d)
+  });
+  const jobDir = adapter.spawns === false ? null : fs.mkdtempSync(path.join(os.tmpdir(), 'coach-'));
+  let attempt;
+  try {
+    const ids = jobDir && unprivilegedIds();
+    if (ids) shareJobDir(jobDir, ids);
+    attempt = await attemptOnce({
+      adapter, cfg, kind: 'brief', payload, model: cfgStore.modelFor(cfg), timeoutMs: BRIEF_TIMEOUT_MS,
+      extraSystemRules: loadVoiceRules(),
+      invokeOpts: { jobDir, env: cfgStore.jobEnv(jobDir || os.tmpdir(), cfgStore.credentialFor(uid)), fetch: fetchFor(BRIEF_TIMEOUT_MS), maxTokens: cfg.maxOutputTokens }
+    }, null);
+  } finally {
+    if (jobDir) removeJobDir(jobDir, unprivilegedIds());
+  }
+  const lines = attempt.ok && Array.isArray(attempt.result?.lines) ? attempt.result.lines : null;
+  cfgStore.logJob({
+    at: new Date().toISOString(), uid, kind: 'brief', trigger: 'manual',
+    outcome: lines ? 'ready' : 'failed', errorClass: lines ? null : (attempt.errorClass || 'unusable'),
+    ms: Date.now() - startedAt, detail: lines ? null : (attempt.detail || whyUnusable(attempt.errors) || null), message: null
+  });
+  // Forgotten while it ran: the record is gone and stays gone.
+  if ((forgetSeq.get(uid) || 0) !== seq) return none;
+  if (lines) patchUser(uid, { brief: { d, lines } });
+  return { d, lines };
+}
+
 /* ---------- decisions ---------- */
 
 /** The client has applied (or discarded) the pending proposal. Record it and clear. */
-export function resolvePending(uid, { accepted = [], rejected = [], dismissed = false } = {}) {
+export function resolvePending(uid, { accepted = [], rejected = [], dismissed = false, proposalId = null } = {}) {
   const rec = readUser(uid);
   if (!rec.pending) return { ok: true };
+  // An answer that names the proposal it is for only resolves that one: a late or retried answer
+  // (two phones, a slow network) must not clear a newer proposal that arrived in between.
+  if (proposalId && rec.pending.id !== proposalId) return { ok: true, stale: true };
   const history = [...(rec.history || []), {
     id: rec.pending.id, kind: rec.pending.kind,
     outcome: dismissed ? 'dismissed' : 'applied',

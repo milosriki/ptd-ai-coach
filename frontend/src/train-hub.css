@@ -1,0 +1,264 @@
+/* ============================================================================
+   PTD v2, Room 3: the Train hub on Plan and the dark studio of a workout in progress
+   ----------------------------------------------------------------------------
+   Loaded by components/train/*. The hero card and the studio header carry their own colours (a
+   violet card on the peach room, a photograph under a dark scrim), so their text is spelled out
+   and does not follow the theme. Everything else reads the room's tokens. No colour-mix here.
+   ========================================================================== */
+
+/* --- the week as ovals --- */
+.th-strip{display:flex;gap:6px;margin:0 0 12px}
+.th-day{
+  flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
+  min-height:64px;padding:8px 0;border-radius:99px;background:var(--surface);border:1px solid var(--sep-op);
+  font-size:var(--fs-caption);color:var(--label-2);font-variant-numeric:tabular-nums;
+}
+.th-day b{font-size:var(--fs-subhead);font-weight:600;color:var(--label)}
+.th-day .th-mark{display:flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;font-size:.8125rem}
+.th-day.done .th-mark{background:var(--ptd-mint-success);color:#fff}
+.th-day.plan .th-mark::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--label-3)}
+.th-day.today{border:2px solid var(--ptd-crimson-coral)}
+.th-day.today b{color:var(--label)}
+
+.th-eyebrow-row{display:flex;align-items:center;gap:8px;margin:0 0 10px}
+
+/* --- the hero card: twilight violet, in either theme --- */
+.th-hero{
+  position:relative;overflow:hidden;border-radius:28px;padding:16px;margin:0 0 14px;color:#fff;
+  background:linear-gradient(145deg,#6d4aff 0%,#3b2299 55%,#21164a 100%);
+  border:1px solid rgba(180,160,255,.22);box-shadow:0 18px 40px -22px rgba(33,22,74,.75);
+}
+.th-hero-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.th-hero-top .th-ready{font-size:var(--fs-callout);font-weight:600;color:#fff;min-width:0;overflow-wrap:anywhere}
+.th-hero .th-live{font-size:var(--fs-caption);font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#bfeeff}
+.th-hero h2{font-size:var(--fs-title2);line-height:var(--lh-title);font-weight:700;letter-spacing:var(--ls-title);color:#fff;margin:2px 0 0;overflow-wrap:anywhere}
+.th-hpill{
+  display:inline-flex;align-items:center;gap:5px;min-height:28px;padding:4px 10px;border-radius:99px;
+  font-size:var(--fs-footnote);font-weight:600;white-space:nowrap;color:#fff;background:rgba(20,12,60,.42);box-shadow:inset 0 0 0 1px rgba(255,255,255,.22);
+}
+.th-hpill.special{background:#7c4dff;box-shadow:none}
+.th-hpill.gold{background:rgba(245,176,66,.22);color:#ffd88a;box-shadow:none}
+.th-hpill.ice{background:rgba(140,224,255,.16);color:#bfeeff;box-shadow:none}
+.th-hpill.mint{background:rgba(52,224,161,.18);color:#8ff2cf;box-shadow:none}
+.th-glass{
+  border-radius:20px;padding:14px;margin-top:12px;background:rgba(255,255,255,.10);
+  border:1px solid rgba(180,160,255,.22);
+}
+.th-pills{display:flex;flex-wrap:wrap;gap:6px}
+.th-big{display:flex;align-items:baseline;gap:8px;margin-top:10px;font-variant-numeric:tabular-nums}
+.th-big strong{font-size:2.5rem;line-height:1;font-weight:700;letter-spacing:-.03em;color:#fff}
+.th-big span{font-size:var(--fs-callout);color:rgba(255,255,255,.86)}
+.th-sub{font-size:var(--fs-subhead);color:rgba(255,255,255,.86);margin-top:2px}
+.th-thumbs{display:flex;align-items:center;gap:8px;margin-top:12px}
+.th-thumbs .th-thumb{
+  width:48px;height:48px;border-radius:12px;overflow:hidden;flex:none;background:#fff;
+  display:flex;align-items:center;justify-content:center;
+}
+.th-thumbs .th-thumb .thumb{width:100%;height:100%;object-fit:cover;border-radius:0}
+.th-go{
+  margin-inline-start:auto;width:48px;height:48px;border-radius:14px;flex:none;background:#fff;color:#21164a;
+  display:flex;align-items:center;justify-content:center;font-size:1.25rem;transition:transform var(--fast) var(--ease);
+}
+.th-go:active{transform:scale(var(--press-scale-sm))}
+.th-first{display:flex;align-items:center;gap:12px;border-radius:18px;padding:10px;margin-top:10px;background:rgba(255,255,255,.07);border:1px solid rgba(180,160,255,.18)}
+.th-first img{width:64px;height:64px;border-radius:14px;object-fit:cover;flex:none}
+.th-first .th-first-n{font-size:var(--fs-callout);font-weight:600;color:#fff;overflow-wrap:anywhere}
+.th-first .th-first-s{font-size:var(--fs-footnote);color:rgba(255,255,255,.82);font-variant-numeric:tabular-nums}
+.th-fuel{display:flex;align-items:center;justify-content:space-between;gap:10px;border-radius:18px;padding:10px 12px;margin-top:10px;background:rgba(255,255,255,.07);border:1px solid rgba(180,160,255,.18)}
+.th-fuel .th-fuel-k{font-size:var(--fs-caption);font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#8ce0ff}
+.th-fuel .th-fuel-v{font-size:var(--fs-callout);font-weight:600;color:#fff;font-variant-numeric:tabular-nums}
+.th-cta{
+  display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:52px;margin-top:14px;
+  border-radius:16px;font-size:var(--fs-body);font-weight:700;letter-spacing:-.012em;color:#1e1a24;
+  background:linear-gradient(135deg,#ffd26e 0%,#f5a623 100%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 12px 26px -12px rgba(245,166,35,.8);
+  transition:transform var(--fast) var(--ease);
+}
+.th-cta:active{transform:scale(var(--press-scale))}
+.th-custom{
+  display:flex;align-items:center;gap:10px;width:100%;min-height:48px;margin-top:10px;padding:8px 12px;border-radius:16px;
+  background:rgba(18,11,46,.55);color:#fff;font-size:var(--fs-callout);font-weight:600;text-align:start;
+}
+.th-custom .grow{flex:1;min-width:0}
+.th-custom .icn{font-size:1.125rem}
+
+/* --- the adapter: time, kit, what changed --- */
+.th-adapt{margin:0 0 14px}
+.th-adapt-toggle,.plan-manual-toggle{
+  display:flex;align-items:center;gap:12px;width:100%;min-height:52px;text-align:start;color:var(--label);
+}
+.plan-manual-toggle{margin:0 0 12px}
+.plan-manual-toggle .icn:first-child{color:var(--acc-ink);font-size:1.25rem;flex:none}
+.th-adapt-toggle-t,.plan-manual-toggle .grow{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+.th-adapt-toggle-t strong,.plan-manual-toggle strong{font-size:var(--fs-callout);font-weight:600;color:var(--label)}
+.th-adapt-toggle-t small,.plan-manual-toggle small{font-size:var(--fs-footnote);color:var(--label-2);line-height:1.35}
+.th-adapt-toggle .chev,.plan-manual-toggle .chev{color:var(--label-2);flex:none}
+.th-adapt-body{margin-top:14px;padding-top:14px;border-top:var(--hair) solid var(--sep)}
+.th-ready-inline{margin-top:14px;padding-top:14px;border-top:var(--hair) solid var(--sep)}
+.plan-manual-body{margin-bottom:14px}
+.th-adapt h3{font-size:var(--fs-callout);font-weight:600;margin:0 0 8px}
+.th-adapt .th-hint{font-size:var(--fs-footnote);color:var(--label-2);margin:0 0 10px}
+.th-chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px}
+.th-chip{
+  min-height:44px;padding:8px 14px;border-radius:99px;font-size:var(--fs-subhead);font-weight:500;
+  background:var(--surface-2);color:var(--label);border:1px solid transparent;font-variant-numeric:tabular-nums;
+  transition:transform var(--fast) var(--ease),background var(--fast);
+}
+.th-chip:active{transform:scale(var(--press-scale))}
+.th-chip.on{background:var(--acc);color:var(--on-acc);font-weight:600}
+.th-chip:disabled{opacity:.5}
+.th-diff{border-radius:16px;padding:12px;background:var(--acc-soft);border:1px solid var(--acc-line);margin-top:4px}
+.th-diff-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.th-diff-head strong{font-size:var(--fs-subhead);font-weight:600;min-width:0}
+.th-diff ul{list-style:none;margin:8px 0 0;padding:0;font-size:var(--fs-footnote);color:var(--label-2)}
+.th-diff li{padding:3px 0;overflow-wrap:anywhere}
+.th-undo{min-height:44px;padding:8px 14px;border-radius:99px;font-size:var(--fs-subhead);font-weight:600;background:var(--surface);color:var(--acc-ink);flex:none}
+
+/* --- the readiness map --- */
+.th-ready-card .bodymap{max-width:340px;margin:6px auto 0}
+.th-sore{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.th-sore button{min-height:44px;padding:6px 12px;border-radius:99px;background:rgba(200,30,58,.10);color:#a61b34;font-size:var(--fs-footnote);font-weight:600;display:inline-flex;align-items:center;gap:6px}
+:root:not([data-theme="light"]) .th-sore button{background:rgba(242,163,163,.16);color:#f2a3a3}
+.th-ready-card .bm-m.sel{fill:var(--ptd-crimson-coral);stroke:var(--ptd-crimson-coral)}
+
+/* ============================================================================
+   The dark studio: a workout in progress (data-room="ladder" sets the tokens in index.css)
+   ========================================================================== */
+.studio-hero{
+  position:relative;overflow:hidden;border-radius:24px;margin:0 0 12px;min-height:168px;color:#fff;
+  background:#0c0e14 center/cover no-repeat;border:1px solid rgba(245,176,66,.20);
+  display:flex;flex-direction:column;justify-content:space-between;
+}
+.studio-hero::before{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(12,14,20,.62) 0%,rgba(12,14,20,.38) 42%,rgba(12,14,20,.90) 100%)}
+.studio-hero>*{position:relative}
+.studio-top{display:flex;align-items:center;gap:10px;padding:12px 12px 0}
+.studio-top img{width:44px;height:44px;border-radius:50%;object-fit:cover;flex:none;border:2px solid rgba(245,176,66,.7)}
+.studio-greet{min-width:0;flex:1}
+.studio-greet b{display:block;font-size:var(--fs-callout);font-weight:600;color:#fff;overflow-wrap:anywhere}
+.studio-greet span{display:block;font-size:var(--fs-footnote);color:rgba(255,255,255,.86)}
+.studio-streak{display:inline-flex;align-items:center;gap:4px;min-height:28px;padding:4px 10px;border-radius:99px;background:rgba(236,152,56,.22);color:#ffc47a;font-size:var(--fs-footnote);font-weight:600;flex:none}
+.studio-week{display:flex;gap:6px;padding:10px 12px 0}
+.studio-week span{
+  flex:1;max-width:36px;aspect-ratio:1;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  font-size:var(--fs-caption);font-weight:600;color:rgba(255,255,255,.86);border:1.5px solid rgba(255,255,255,.34);
+}
+.studio-week span.done{background:#f5b042;border-color:#f5b042;color:#1e1a24;box-shadow:0 0 12px rgba(245,176,66,.55)}
+.studio-week span.today:not(.done){border-color:#8ce0ff;color:#8ce0ff}
+.studio-foot{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;padding:10px 12px 12px}
+.studio-cue{font-size:var(--fs-subhead);color:#8ce0ff;font-weight:500;min-width:0;overflow-wrap:anywhere}
+.studio-cue b{display:block;color:#fff;font-size:var(--fs-callout);font-weight:600}
+
+/* the rest dial: tick marks round a ring, the time left in the middle, the load beside it */
+.studio-dial{display:flex;align-items:center;gap:10px;flex:none}
+.studio-dial svg{width:76px;height:76px;flex:none}
+.studio-dial .dial-tick{stroke:rgba(255,255,255,.26);stroke-width:2.4;stroke-linecap:round}
+.studio-dial .dial-tick.on{stroke:#f5b042}
+.studio-dial .dial-time{fill:#fff;font-size:17px;font-weight:700;font-variant-numeric:tabular-nums}
+.studio-dial .dial-load{font-size:var(--fs-callout);font-weight:700;color:#fff;font-variant-numeric:tabular-nums;white-space:nowrap}
+.studio-dial .dial-load small{display:block;font-size:var(--fs-caption);font-weight:500;color:rgba(255,255,255,.82)}
+
+/* the spark layer over the whole screen: the burst is drawn where the tick was tapped */
+.studio-burst-layer{position:fixed;inset:0;pointer-events:none;z-index:60}
+
+/* the journal: set rows as a ledger, the tick a rounded square that turns gold */
+:root[data-accent="brand"][data-room="ladder"] .setrow .chk,
+:root[data-accent="brand"][data-room="ladder"] .focus-view .chk{border-radius:10px}
+:root[data-accent="brand"][data-room="ladder"] .chk.on{background:#f5b042;color:#1e1a24;box-shadow:0 0 14px rgba(245,176,66,.45)}
+:root[data-accent="brand"][data-room="ladder"] .setrow.done .chk.on{background:#34e0a1;box-shadow:0 0 14px rgba(52,224,161,.4)}
+:root[data-accent="brand"][data-room="ladder"] .setrow .n{color:#8ce0ff;font-variant-numeric:tabular-nums}
+:root[data-accent="brand"][data-room="ladder"] .sethead{color:var(--label-2);letter-spacing:.04em;text-transform:uppercase;font-size:var(--fs-caption)}
+
+/* --- after the session: how it felt, and the celebration card --- */
+.wc-card{position:relative;text-align:center;padding:6px 2px 2px}
+.wc-card h3{font-size:var(--fs-title2);font-weight:700;letter-spacing:var(--ls-title);margin:6px 0 2px}
+.wc-card .wc-sub{color:var(--label-2);font-size:var(--fs-subhead);margin:0 0 14px}
+.wc-tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 16px}
+.wc-tile{border-radius:16px;padding:12px 6px;background:var(--surface-2);min-width:0}
+.wc-tile b{display:block;font-size:var(--fs-title3);font-weight:700;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.wc-tile span{display:block;font-size:var(--fs-caption);color:var(--label-2);margin-top:2px}
+.wc-effort{text-align:start;margin:0 0 14px}
+.wc-effort h4{font-size:var(--fs-callout);font-weight:600;margin:0 0 8px}
+.wc-effort-row{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.wc-effort-row button{
+  min-height:48px;padding:8px 10px;border-radius:14px;background:var(--surface-2);color:var(--label);
+  font-size:var(--fs-subhead);font-weight:500;border:1px solid transparent;
+}
+.wc-effort-row button.on{background:var(--acc-soft);border-color:var(--acc-line);color:var(--label);font-weight:600}
+.wc-suggest{margin:10px 0 0;font-size:var(--fs-footnote);color:var(--label-2)}
+.wc-flame{font-size:2.5rem;line-height:1;display:inline-block;color:#f5a623;animation:wc-rise .9s var(--ease) both}
+@keyframes wc-rise{from{transform:translateY(10px) scale(.8);opacity:0}to{transform:none;opacity:1}}
+
+@media (max-width:359px){
+  .th-big strong{font-size:2.125rem}
+  .th-thumbs .th-thumb,.th-go{width:44px;height:44px}
+  .studio-dial svg{width:64px;height:64px}
+}
+@media (prefers-reduced-motion: reduce){
+  .wc-flame{animation:none}
+  .th-go,.th-cta,.th-chip{transition:none}
+}
+
+/* --- hub details added with the Build 5 reference in view --- */
+.th-hero{padding:0}
+.th-hero-photo{height:150px;background:#21164a center 22%/cover no-repeat;position:relative}
+.th-hero-photo::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(59,34,153,.10) 0%,rgba(59,34,153,.55) 62%,#4a2fcb 100%)}
+.th-hero-body{position:relative;padding:0 16px 16px;margin-top:-28px}
+.th-first .th-thumb{width:56px;height:56px;border-radius:14px;overflow:hidden;flex:none;background:#fff;display:flex;align-items:center;justify-content:center}
+.th-first .th-thumb .thumb{width:100%;height:100%;object-fit:cover;border-radius:0}
+.th-custom:disabled{opacity:.5}
+
+.th-tiers{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:0 0 10px}
+.th-tier{
+  min-height:56px;padding:8px 4px;border-radius:16px;background:var(--surface-2);color:var(--label);min-width:0;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-variant-numeric:tabular-nums;
+  transition:transform var(--fast) var(--ease),background var(--med) var(--ease),color var(--med) var(--ease);
+}
+/* "Endurance" is the long one: it stays on one line at 360px, a touch smaller, rather than breaking mid-word */
+.th-tier span{font-size:var(--fs-caption);font-weight:500;white-space:nowrap;letter-spacing:-.01em}
+.th-tier{padding-inline:2px}
+.th-tier b{font-size:var(--fs-subhead);font-weight:700}
+.th-tier.on{background:linear-gradient(145deg,#6d4aff 0%,#4a2fcb 100%);color:#fff;box-shadow:0 8px 18px -10px rgba(82,51,219,.8)}
+.th-tier:active{transform:scale(var(--press-scale))}
+.th-tier:disabled{opacity:.5}
+.th-chips .th-chip{flex:1 1 auto}
+
+/* The diff banner grows out of the chips above it instead of jumping in. */
+.th-diff-wrap{display:grid;grid-template-rows:0fr;opacity:0;transition:grid-template-rows var(--med) var(--ease),opacity var(--med) var(--ease)}
+.th-diff-wrap.open{grid-template-rows:1fr;opacity:1}
+.th-diff-in{overflow:hidden;min-height:0}
+
+.th-kicker{font-size:var(--fs-caption);font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#a61b34;margin:0 0 2px}
+:root:not([data-theme="light"]) .th-kicker{color:#f2a3a3}
+.th-ready-card h3{font-size:var(--fs-callout);font-weight:600;margin:0 0 10px}
+.th-regions{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.th-region{
+  min-height:60px;padding:8px 4px;border-radius:16px;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+  background:rgba(36,170,106,.12);color:var(--label);transition:transform var(--fast) var(--ease),background var(--med) var(--ease);
+}
+.th-region span{font-size:var(--fs-footnote);font-weight:500;overflow-wrap:anywhere}
+.th-region b{font-size:var(--fs-subhead);font-weight:700;color:var(--ptd-mint-ink);font-variant-numeric:tabular-nums}
+.th-region.low{background:rgba(236,152,56,.14)}
+.th-region.low b{color:var(--ptd-flame-ink)}
+.th-region.sore{background:rgba(200,30,58,.12)}
+.th-region.sore b{color:#a61b34}
+:root:not([data-theme="light"]) .th-region.sore b{color:#f2a3a3}
+.th-region:active{transform:scale(var(--press-scale))}
+.th-region:disabled{opacity:.5}
+.th-maptoggle{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:44px;margin-top:10px;border-radius:14px;color:var(--acc-ink);font-size:var(--fs-subhead);font-weight:600}
+
+/* embers: a few translucent dots that rise through the studio header on a streak or a ticked set */
+.studio-embers{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.studio-embers i{
+  position:absolute;bottom:-10px;width:8px;height:8px;border-radius:50%;
+  background:radial-gradient(circle,#ffd26e 0%,rgba(245,166,35,.55) 55%,rgba(245,166,35,0) 100%);
+  opacity:0;animation:studio-ember 2.6s ease-out both;
+}
+@keyframes studio-ember{0%{transform:translateY(0) scale(.7);opacity:0}15%{opacity:.85}100%{transform:translateY(-170px) scale(1.25);opacity:0}}
+.studio-dial .dial-arc{fill:none;stroke:#f5b042;stroke-width:3;stroke-linecap:round;transition:stroke-dashoffset .25s linear}
+.studio-dial .dial-track{fill:none;stroke:rgba(255,255,255,.16);stroke-width:3}
+
+@media (prefers-reduced-motion: reduce){
+  .th-diff-wrap,.th-tier,.th-region{transition:none}
+  .studio-embers{display:none}
+  .studio-dial .dial-arc{transition:none}
+}

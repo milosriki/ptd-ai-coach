@@ -1,0 +1,155 @@
+/* Room 1, Today (components/today/TodayRoom.jsx). The canvas comes from index.css (the rooms);
+   this is the room's own furniture. No colour-mix: every tint is spelled out. */
+.today-room{display:flex;flex-direction:column;gap:12px;margin-bottom:12px}
+.today-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px}
+.today-eyebrow{font-size:var(--fs-caption);font-weight:700;letter-spacing:.10em;color:var(--label-2);white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}
+/* On a narrow phone the place name would run into the streak pill: the brand alone. */
+@media (max-width:400px){.today-eyebrow-place{display:none}}
+@media (max-width:340px){.today-eyebrow{letter-spacing:.06em}}
+.today-top-r{display:flex;align-items:center;gap:6px;flex:none}
+.today-flavor{width:44px;height:44px;min-width:44px;min-height:44px}
+.today-top .ptd-pill .icn{font-size:.875rem}
+.today-pill-sep{width:1px;height:12px;background:currentColor;opacity:.3;margin:0 2px}
+.today-top .ptd-pill.flame{background:rgba(255,255,255,.82);color:var(--label);border:1px solid var(--sep-op)}
+.today-streak-btn{cursor:pointer;min-height:36px;transition:transform var(--fast) var(--ease)}
+.today-streak-btn:active{transform:scale(var(--press-scale))}
+:root:not([data-theme="light"]) .today-top .ptd-pill.flame{background:rgba(255,255,255,.10)}
+.today-top .ptd-pill.flame .icn:first-child{color:#ec9838}
+.today-top .ptd-pill.flame .icn:nth-of-type(2){color:#2b9ad8}
+.today-avatar{position:relative;width:44px;height:44px;border-radius:50%;padding:2px;flex:none;display:flex;align-items:center;justify-content:center}
+.today-avatar img{width:40px;height:40px;border-radius:50%;object-fit:cover;object-position:center 18%;background:#eee8fc;box-shadow:0 0 0 2px var(--surface),0 4px 10px -4px rgba(30,26,36,.4)}
+.today-week{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;width:100%;padding:10px 8px;border-radius:20px;background:var(--surface);border:1px solid var(--sep-op);box-shadow:0 8px 22px -18px rgba(30,26,36,.3);cursor:pointer;text-align:center}
+.today-wday{display:flex;flex-direction:column;align-items:center;gap:4px;font-variant-numeric:tabular-nums}
+.today-wday-l{font-size:var(--fs-caption);font-weight:600;color:var(--label-2)}
+.today-wday-c{width:30px;height:30px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:var(--fs-footnote);font-weight:600;background:var(--surface-2);color:var(--label-2)}
+.today-wday.done .today-wday-c{background:var(--ptd-mint-success);color:#ffffff}
+.today-wday.shield .today-wday-c{background:rgba(43,154,216,.18);color:var(--teal-ink,#0e7490)}
+.today-wday.now .today-wday-c{box-shadow:0 0 0 2px var(--ptd-crimson-coral);color:var(--label)}
+.today-wday.now.done .today-wday-c{color:#ffffff}
+.today-menu{display:flex;flex-direction:column;gap:8px}
+.today-settings{display:flex;align-items:center;gap:10px;min-height:48px;padding:0 14px;border-radius:16px;background:var(--surface);border:1px solid var(--sep-op);font-size:var(--fs-callout);font-weight:600;text-align:start}
+.today-settings .chev{margin-inline-start:auto;color:var(--label-2)}
+.today-coaches{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.today-coach{display:flex;flex-direction:column;align-items:center;gap:3px;padding:10px 4px;border-radius:18px;background:var(--surface);border:1px solid var(--sep-op);min-height:44px}
+.today-coach.on{border-color:var(--acc-ink);box-shadow:0 0 0 1px var(--acc-ink)}
+.today-coach img{width:48px;height:48px;border-radius:50%;object-fit:cover;object-position:center 18%;background:#eee8fc}
+.today-coach-n{font-size:var(--fs-footnote);font-weight:600}
+.today-coach-r{font-size:var(--fs-caption);color:var(--label-2)}
+.today-hdr{margin:2px 0 4px}
+.today-hdr h1{font-family:var(--font-greeting);font-weight:600;letter-spacing:-.018em}
+.flavor-apricot .today-hdr h1{color:#a61b34;font-size:var(--fs-title2)}
+.flavor-apricot .today-hdr .sub{color:var(--label);font-size:var(--fs-large);font-weight:700;letter-spacing:var(--ls-large);line-height:var(--lh-tight);font-family:inherit}
+
+/* the three rings */
+.today-rings-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.today-ring-col{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0;text-align:center}
+.today-ring{position:relative;display:inline-flex;align-items:center;justify-content:center}
+.today-ring svg{display:block}
+.today-ring-track{stroke:var(--surface-3)}
+.today-ring-arc{transition:stroke-dashoffset 720ms cubic-bezier(.34,1.24,.64,1)}
+.today-ring-in{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+.today-ring-in b{font-size:var(--fs-subhead);font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.today-ring-t{font-size:var(--fs-footnote);font-weight:600;margin-top:6px}
+.today-ring-s{font-size:var(--fs-caption);color:var(--label-2)}
+.today-pills{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px;padding-top:12px;border-top:var(--hair) solid var(--sep)}
+
+/* the coach */
+.today-coach-row{display:flex;align-items:center;gap:14px}
+.today-brief{min-width:0}
+.today-brief p{font-size:var(--fs-callout);line-height:var(--lh-small);margin-top:2px}
+.today-coach-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
+.today-coach-actions .btn{min-height:48px;white-space:nowrap;padding-inline:10px}
+.today-coach-actions .btn span{white-space:nowrap}
+
+.today-eye-s{font-size:var(--fs-caption);font-weight:700;letter-spacing:.08em;display:flex;align-items:center;gap:6px;color:var(--acc-ink)}
+.today-eye-s.mint{color:var(--ptd-mint-ink)}
+:root:not([data-theme="light"]) .today-coach-card .today-eye-s{color:#8ce0ff !important}
+.today-live{width:7px;height:7px;border-radius:50%;background:#24aa6a;display:inline-block}
+
+/* readiness */
+.today-ready-q{font-size:var(--fs-title3);font-weight:700;letter-spacing:var(--ls-title);margin-top:2px}
+.today-level,.today-sync{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 16px;border-radius:99px;font-size:var(--fs-subhead);font-weight:700;color:#ffffff;flex:none;transition:background var(--med) var(--ease)}
+.today-level{min-height:36px}
+.today-level.tint-ice,.today-sync.tint-ice{background:#0e7490}
+.today-level.tint-gold,.today-sync.tint-gold{background:#8f5e00}
+.today-level.tint-mint,.today-sync.tint-mint{background:#147a49}
+.today-sync:active{transform:scale(var(--press-scale))}
+.today-ready-foot{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.today-slider.tint-ice{--acc:#2b9ad8}
+.today-slider.tint-gold{--acc:#f5b042}
+.today-slider.tint-mint{--acc:#24aa6a}
+.today-ready{display:flex;flex-direction:column;gap:10px}
+.today-ready-l{font-size:var(--fs-title3);font-weight:700;letter-spacing:var(--ls-title)}
+.today-ready-l.tint-ice{color:var(--teal-ink,#8ce0ff)}
+.today-ready-l.tint-gold{color:var(--ptd-gold-ink)}
+.today-ready-l.tint-mint{color:var(--ptd-mint-ink)}
+.today-ready-scale{display:flex;justify-content:space-between;font-size:var(--fs-caption);font-weight:600;color:var(--label-2)}
+.today-ready-a{font-size:var(--fs-callout);color:var(--label-2)}
+.today-ready .btn{min-height:48px}
+
+/* the two signature cards */
+.today-split{display:grid;grid-template-columns:1fr;gap:12px}
+@media (min-width:620px){.today-split{grid-template-columns:1fr 1fr}}
+.today-meal{border-radius:24px;overflow:hidden;background:linear-gradient(180deg,#ffe5d4 0%,#fff8f4 46%,#ffffff 100%);border:1px solid #f7e2d6;color:#1e1a24;display:flex;flex-direction:column}
+.today-meal img{width:100%;height:150px;object-fit:cover;display:block}
+.today-meal-b{padding:14px 16px 16px;display:flex;flex-direction:column;gap:6px;align-items:flex-start;flex:1}
+/* the meal card is the same warm paper in either theme, so its pill keeps its daylight ink */
+.today-room .today-meal .ptd-pill.rose,:root:not([data-theme="light"]) .today-room .today-meal .ptd-pill.rose{background:#fce8ec;color:#a61b34}
+.today-meal h2{font-size:var(--fs-title3);font-weight:700;letter-spacing:var(--ls-title)}
+.today-meal p{font-size:var(--fs-callout);color:#5b5666;line-height:var(--lh-small)}
+.today-session{border-radius:24px;padding:16px;background:linear-gradient(150deg,#3b2299 0%,#21164a 58%,#120b2e 100%);border:1px solid rgba(180,160,255,.22);color:#ffffff;display:flex;flex-direction:column;gap:10px}
+.today-session-ph{position:relative;margin:-16px -16px 2px;height:150px;overflow:hidden;border-radius:24px 24px 0 0}
+.today-session-ph img{width:100%;height:100%;object-fit:cover;display:block}
+.today-session-ph::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(33,22,74,0) 40%,rgba(33,22,74,.85) 100%)}
+.today-session-min{position:absolute;top:10px;inset-inline-end:10px;z-index:1;background:rgba(33,22,74,.82);color:#ffffff;border-radius:99px;padding:4px 10px;font-size:var(--fs-footnote);font-weight:700;font-variant-numeric:tabular-nums}
+.today-session-eye{font-size:var(--fs-caption);font-weight:700;letter-spacing:.08em;color:#8ce0ff}
+.today-session h2{font-size:var(--fs-title2);font-weight:700;letter-spacing:var(--ls-title);overflow-wrap:anywhere}
+.today-session-in{background:rgba(255,255,255,.07);border:1px solid rgba(180,160,255,.22);border-radius:16px;padding:10px 12px;display:flex;flex-direction:column;gap:2px}
+.today-session-k{font-size:var(--fs-caption);font-weight:700;letter-spacing:.08em;color:#8ce0ff}
+.today-session-v{font-size:var(--fs-callout);font-weight:600;font-variant-numeric:tabular-nums}
+.today-cta{width:100%;min-height:48px;border-radius:14px;font-size:var(--fs-callout);font-weight:700;letter-spacing:-.01em;margin-top:auto;transition:transform var(--fast) var(--ease)}
+.today-cta:active{transform:scale(var(--press-scale))}
+.today-cta.coral{background:linear-gradient(180deg,#c81e3a 0%,#a3142c 100%);color:#ffffff;box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 10px 22px -12px rgba(200,30,58,.7)}
+.today-cta.gold{background:linear-gradient(135deg,#ffd26e 0%,#f5a623 100%);color:#1e1a24;box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 10px 24px -12px rgba(245,166,35,.8)}
+.today-cta.ink{background:var(--label);color:var(--surface);box-shadow:0 10px 22px -14px rgba(30,26,36,.6)}
+.today-session-alt{width:100%;min-height:44px;border-radius:14px;background:rgba(255,255,255,.10);color:#ffffff;font-size:var(--fs-subhead);font-weight:600;padding:8px 12px;transition:background var(--fast)}
+.today-session-alt:active{background:rgba(255,255,255,.18)}
+.today-meal-swap{align-self:center;min-height:44px;padding:6px 12px;color:#4a2fcb;font-size:var(--fs-subhead);font-weight:600}
+
+/* a PTD pick without a photo of its own: a warm plate mark in the photo's place, never another meal's photo */
+.today-meal-art{height:112px;display:flex;align-items:center;justify-content:center;background:radial-gradient(120% 95% at 28% 18%,#ffd3bc 0%,#ffe2d1 52%,#fff1e8 100%);border-bottom:1px solid #f7e2d6}
+.today-meal-art span{width:56px;height:56px;border-radius:50%;background:#ffffff;color:#c81e3a;display:flex;align-items:center;justify-content:center;font-size:1.5rem;box-shadow:0 10px 20px -12px rgba(200,30,58,.55)}
+@media (min-width:620px){.today-meal-art{height:150px}}
+
+/* the close button the comeback and stage cards share: a 44px target, a quiet glyph */
+.today-card-x{width:44px;height:44px;flex:none;border-radius:50%;display:flex;align-items:center;justify-content:center;color:var(--label-2);transition:background var(--fast) var(--ease)}
+.today-card-x:active{background:var(--surface-2)}
+
+/* the comeback card: after three quiet days, in the day-1 mission's place */
+.today-comeback{position:relative;display:flex;flex-direction:column;padding:20px 16px 10px}
+.today-comeback > .today-card-x{position:absolute;top:8px;inset-inline-end:8px}
+.today-comeback-h{font-family:var(--font-greeting);font-size:var(--fs-title2);font-weight:700;letter-spacing:-.02em;line-height:var(--lh-title);padding-inline-end:40px;overflow-wrap:anywhere}
+.today-comeback-p{margin-top:6px;font-size:var(--fs-callout);line-height:var(--lh-small);color:var(--label-2)}
+.today-comeback-coach{margin-top:16px;padding:12px 14px;border-radius:18px;background:var(--surface-2);display:flex;flex-direction:column;gap:3px}
+.today-comeback-who{font-size:var(--fs-footnote);font-weight:700;letter-spacing:.01em}
+:root:not([data-theme="light"]) .today-comeback-who{color:#8ce0ff !important}
+.today-comeback-coach p{font-size:var(--fs-callout);font-weight:500;line-height:var(--lh-small)}
+.today-comeback-rows{margin-top:8px;display:flex;flex-direction:column;gap:8px}
+.today-comeback-row{display:flex;align-items:center;gap:12px;width:100%;min-height:60px;padding:10px 12px 10px 10px;border-radius:18px;background:var(--surface);border:1px solid var(--sep-op);text-align:start;transition:transform var(--fast) var(--ease)}
+.today-comeback-row:active{transform:scale(var(--press-scale))}
+.today-comeback-ic{width:40px;height:40px;flex:none;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--acc-soft);color:var(--acc-ink);font-size:1.3125rem}
+.today-comeback-t{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.today-comeback-t b{font-size:var(--fs-callout);font-weight:600}
+.today-comeback-t span{font-size:var(--fs-footnote);line-height:var(--lh-small);color:var(--label-2);overflow-wrap:anywhere}
+.today-comeback-row .chev,.today-stage .chev{flex:none;color:var(--label-2)}
+.today-comeback .today-cta{margin-top:16px}
+.today-comeback-link{align-self:center;min-height:44px;margin-top:2px;padding:0 16px;font-size:var(--fs-callout);font-weight:600;color:var(--acc-ink)}
+
+/* one new thing per stage: a single slim row, dismissible */
+.today-stage{display:flex;align-items:center;gap:2px;padding:8px 4px 8px 14px}
+.today-stage-go{flex:1;min-width:0;display:flex;align-items:center;gap:12px;min-height:56px;text-align:start}
+.today-stage-ic{width:40px;height:40px;flex:none;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--acc-soft);color:var(--acc-ink);font-size:1.3125rem}
+.today-stage-t{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}
+.today-stage-t > span:last-child{font-size:var(--fs-callout);font-weight:600;line-height:var(--lh-small);overflow-wrap:anywhere}
+
+@media (prefers-reduced-motion: reduce){.today-ring-arc{transition:none}}

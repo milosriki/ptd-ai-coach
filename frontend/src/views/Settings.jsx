@@ -66,8 +66,8 @@ import { APK_VARIANT, VARIANT_NAMES } from '../lib/apk-variant.js'
 import { BUILTIN_PX } from '../lib/anim-quality.js'
 import { getChannel, gymReminderBuilt } from '../lib/channel.js'
 import { forgetCoach } from '../lib/coach-api.js'
-import { ptdMember } from '../lib/ptd-member.js'
-import { resolveBrainUrl } from '../lib/ptd-mobile-auth.js'
+import { ptdMember, ptdCoachApp } from '../lib/ptd-member.js'
+import { resolveBrainUrl, openInAppBrowser, withIosAppFlag, PTD_PRIVACY_URL, PTD_TERMS_URL } from '../lib/ptd-mobile-auth.js'
 import { coachAvailable } from '../lib/coach.js'
 import { REST_MAX, REST_PAUSE_MIN, REST_PAUSE_MAX, fmtRest, fmtDuration } from '../lib/duration.js'
 import { starterPlanSheet, confirmSheet, importFromApp, importFromHevy, equipmentProfileSheet, plateInventorySheet, dumbbellInventorySheet, barDefaultsSheet, menuSheet } from '../sheets.jsx'
@@ -93,6 +93,7 @@ import { STEPS, profileStep, stepOverrides, applyStepToAll, fmtStepLabel } from 
 import { PAGES, ROOT_GROUPS, WATCH_PAGES, pageVisible, onRoot, searchSettings, pageTrail } from './settings-pages.js'
 import { platformNow } from '../lib/platform-now.js'
 import { pathBefore } from '../lib/nav.js'
+import { resolveBackPath, backLabelFor, goBack } from '../lib/back-target.js'
 import WatchSettingsPage from './WatchSettings.jsx'
 import GarminSettingsPage from './GarminSettings.jsx'
 import WearSettingsPage from './WearSettings.jsx'
@@ -982,6 +983,11 @@ export default function Settings({ page = null, find = null, via = null, entryKe
               onChange={v => update(s => { s.enOnly = { ...(s.enOnly || {}), [baseLang(lang)]: v } })} />
           </Row>
         </>}
+        {ctx.member && <Row icon="calendar" iconTint="var(--orange)" title={t('Week starts on')}>
+          <Segmented className="seg-inline"
+            options={[{ value: MONDAY, label: t('Monday') }, { value: SUNDAY, label: t('Sunday') }]}
+            value={weekStartOf(S)} onChange={v => update(s => { s.weekStart = v })} />
+        </Row>}
       </Section>
       <Section footer={t('Switching the unit offers to convert every stored weight.')}>
         <Row icon="scale" iconTint="var(--teal)" title={t('Weight unit')}>
@@ -1086,42 +1092,44 @@ export default function Settings({ page = null, find = null, via = null, entryKe
               { value: 'light', icon: 'sun', label: t('Light') },
               { value: 'system', icon: 'gear', label: t('System') },
             ]}
-            value={S.theme || 'dark'}
-            onChange={v => update(s => { s.theme = v })}
+            value={ctx.member && !S.ptdThemeChosen ? 'light' : (S.theme || 'dark')}
+            onChange={v => update(s => { s.theme = v; if (ctx.member) s.ptdThemeChosen = true })}
           />
         </Row>
-        <div className="lrow" style={{ flexWrap: 'wrap', rowGap: 12, paddingBottom: 14 }}>
-          <span className="lrow-i" style={{ '--tint': 'var(--purple)' }}><Icon name="palette" /></span>
-          <span className="lrow-m"><span className="lrow-t">{t('Accent color')}</span></span>
-          <span className="lrow-v">{accentLabel(S)}</span>
-          <AccentSwatches S={S} update={update} />
-        </div>
-        {/* The little pictures in the app (the streak flame, medals, freezes, the advent calendar):
-            openGym's own icons by default, which follow the accent and the theme, or the phone's
-            emoji for those who like them (components/Glyph.jsx). Synced like the theme. */}
-        <Row icon="sparkles" iconTint="var(--orange)" title={t('Icons')} subtitle={t('The flame, the medals and friends.')}>
-          <Segmented className="seg-inline"
-            options={[{ value: 'opengym', label: 'PTD AI' }, { value: 'emoji', label: t('Emoji') }]}
-            value={S.icons === 'emoji' ? 'emoji' : 'opengym'}
-            onChange={v => update(s => { if (v === 'emoji') s.icons = 'emoji'; else delete s.icons })} />
-        </Row>
-        {/* Your own streak flame and freeze, over either choice above (components/StreakIconPicker.jsx). */}
-        {on('motivation') && <StreakIconRows />}
-        {/* How forgiving the streak is (components/StreakRule.jsx), from the moment it is saved. */}
-        {on('motivation') && <StreakRuleRow />}
-        {on('motivation') && <StreakExcuseRow />}
-        {/* Sauna, ice bath, massage (lib/recovery-sessions.js): off, they leave the streak alone. */}
-        {on('motivation') && <Row icon="sparkles" iconTint="var(--teal)" title={t('Recovery counts for the streak')}
-          subtitle={t('A week with only a sauna or an ice bath keeps the streak going.')}>
-          <Switch aria-label={t('Recovery counts for the streak')} checked={S.recoveryStreak === true}
-            onChange={v => update(s => { if (v) s.recoveryStreak = true; else delete s.recoveryStreak })} />
-        </Row>}
-        {/* Runs, rides, matches (lib/activities.js): off, they leave the streak alone. */}
-        {on('motivation') && <Row icon="figureRun" iconTint="var(--blue)" title={t('Sport counts for the streak')}
-          subtitle={t('A week with only a run or a padel match keeps the streak going.')}>
-          <Switch aria-label={t('Sport counts for the streak')} checked={S.activityStreak === true}
-            onChange={v => update(s => { if (v) s.activityStreak = true; else delete s.activityStreak })} />
-        </Row>}
+        {!ctx.member && <>
+          <div className="lrow" style={{ flexWrap: 'wrap', rowGap: 12, paddingBottom: 14 }}>
+            <span className="lrow-i" style={{ '--tint': 'var(--purple)' }}><Icon name="palette" /></span>
+            <span className="lrow-m"><span className="lrow-t">{t('Accent color')}</span></span>
+            <span className="lrow-v">{accentLabel(S)}</span>
+            <AccentSwatches S={S} update={update} />
+          </div>
+          {/* The little pictures in the app (the streak flame, medals, freezes, the advent calendar):
+              openGym's own icons by default, which follow the accent and the theme, or the phone's
+              emoji for those who like them (components/Glyph.jsx). Synced like the theme. */}
+          <Row icon="sparkles" iconTint="var(--orange)" title={t('Icons')} subtitle={t('The flame, the medals and friends.')}>
+            <Segmented className="seg-inline"
+              options={[{ value: 'opengym', label: 'PTD AI' }, { value: 'emoji', label: t('Emoji') }]}
+              value={S.icons === 'emoji' ? 'emoji' : 'opengym'}
+              onChange={v => update(s => { if (v === 'emoji') s.icons = 'emoji'; else delete s.icons })} />
+          </Row>
+          {/* Your own streak flame and freeze, over either choice above (components/StreakIconPicker.jsx). */}
+          {on('motivation') && <StreakIconRows />}
+          {/* How forgiving the streak is (components/StreakRule.jsx), from the moment it is saved. */}
+          {on('motivation') && <StreakRuleRow />}
+          {on('motivation') && <StreakExcuseRow />}
+          {/* Sauna, ice bath, massage (lib/recovery-sessions.js): off, they leave the streak alone. */}
+          {on('motivation') && <Row icon="sparkles" iconTint="var(--teal)" title={t('Recovery counts for the streak')}
+            subtitle={t('A week with only a sauna or an ice bath keeps the streak going.')}>
+            <Switch aria-label={t('Recovery counts for the streak')} checked={S.recoveryStreak === true}
+              onChange={v => update(s => { if (v) s.recoveryStreak = true; else delete s.recoveryStreak })} />
+          </Row>}
+          {/* Runs, rides, matches (lib/activities.js): off, they leave the streak alone. */}
+          {on('motivation') && <Row icon="figureRun" iconTint="var(--blue)" title={t('Sport counts for the streak')}
+            subtitle={t('A week with only a run or a padel match keeps the streak going.')}>
+            <Switch aria-label={t('Sport counts for the streak')} checked={S.activityStreak === true}
+              onChange={v => update(s => { if (v) s.activityStreak = true; else delete s.activityStreak })} />
+          </Row>}
+        </>}
         {/* Motion and text size (lib/display-prefs.js): this device only, like the app icon. */}
         <DisplayRows />
         {/* The home-screen icon: the phone's own, not synced; in the phone app only. */}
@@ -1149,11 +1157,11 @@ export default function Settings({ page = null, find = null, via = null, entryKe
         </Row>
       </Section>
       {/* Halloween and whatever comes after it (lib/seasonal.js), on a page of their own. */}
-      {on('seasonal') && <Section>
+      {!ctx.member && on('seasonal') && <Section>
         <Row icon="pumpkin" iconTint="var(--orange)" title={t('Seasonal themes')} subtitle={t('Little extras for the time of year.')}
           value={activeSeasonTitle(S)} accessory="chevron" onClick={() => open('themes')} />
       </Section>}
-      <Section title={t('On Home')}>
+      {!ctx.member && <Section title={t('On Home')}>
         {/* The gym check-in's own switch moved to Settings → Modules (1.4.4, lib/modules.js). */}
         {/* NFC stickers (components/Nfc.jsx): only where the phone or the browser can write one. */}
         {nfcOK && on('checkin') && <Row icon="nfc" iconTint="var(--blue)" title={t('Set up an NFC sticker')}
@@ -1195,7 +1203,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
           subtitle={t('Off: the bar at the top is hidden. A dot on Home still warns when syncing is stuck.')}>
           <Switch checked={S.connStatus !== false} onChange={v => update(s => { s.connStatus = v; if (v) s.connLocal = true })} />
         </Row>}
-      </Section>
+      </Section>}
     </>,
 
     // One section per seasonal theme (lib/seasonal.js). Auto shows it in its weeks; On keeps it
@@ -1325,8 +1333,17 @@ export default function Settings({ page = null, find = null, via = null, entryKe
         })}
       </Section>
       <Section title="PTD AI Coach" footer={t('Built on open-source foundations (AGPL v3) with MIT-licensed exercise media.')}>
+        {/* On the iPhone, app=ios: my.ptdcoach.ai then shows no sign-up, checkout or price (App Store 3.1.1). */}
         <Row icon="globe" iconTint="var(--acc)" title={member ? t('Technical support') : t('Website & support')} subtitle={member ? undefined : 'ptdcoach.ai'} accessory="chevron"
-          onClick={() => window.open(member ? resolveBrainUrl(config) + '/support' : 'https://ptdcoach.ai', '_blank', 'noopener')} />
+          onClick={() => (member
+            ? openInAppBrowser(MOBILE && platformNow() === 'ios' ? withIosAppFlag(resolveBrainUrl(config) + '/support') : resolveBrainUrl(config) + '/support').catch(() => {})
+            : window.open('https://ptdcoach.ai', '_blank', 'noopener'))} />
+        {ptdCoachApp(config) && <>
+          <Row icon="shield" iconTint="var(--green)" title={t('Privacy Policy')} accessory="chevron"
+            onClick={() => openInAppBrowser(PTD_PRIVACY_URL).catch(() => {})} />
+          <Row icon="note" iconTint="var(--grey)" title={t('Terms of Use')} accessory="chevron"
+            onClick={() => openInAppBrowser(PTD_TERMS_URL).catch(() => {})} />
+        </>}
       </Section>
       {/* "Add to Home screen": not inside the phone app, and not once it is installed. Safari's
           Share menu only on Apple (an iPad says Macintosh too); Windows and Linux get Chrome's
@@ -1472,13 +1489,16 @@ function SettingsRoot({ ctx, preview, open, user, sync, home, go, entryKey }) {
   // The face: one's own picture (components/Avatar.jsx), else the name's first letter, else the icon.
   const faceName = user && !DEMO ? (String(user.name || '').trim() || '?') : null
   const nav = useNavigate()
+  const loc = useLocation()
+  const backPath = resolveBackPath({ loc, fallback: '/home' })
+  const backLabel = ctx.member ? backLabelFor(backPath, t) : t('Home')
   // Only while the server offers the Coach (the flag every Coach screen reads): on a box without
   // it the admin dashboard has no Coach card to land on.
   const config = useStore(s => s.config)
   const adminCoach = !ctx.member && !MOBILE && !DEMO && !!user?.admin && coachAvailable(config, user) && (!ctx.mod || ctx.mod('coach'))
   return <div className="narrow">
     <div className="sp-nav">
-      <button className="sp-back" data-back="/home" onClick={home} aria-label={t('Home')}><Icon name="chevronLeft" /><span>{t('Home')}</span></button>
+      <button className="sp-back" data-back={backPath} onClick={() => (ctx.member ? goBack(nav, { loc, fallback: '/home' }) : home())} aria-label={backLabel}><Icon name="chevronLeft" /><span>{backLabel}</span></button>
     </div>
     <h1 className="sp-root-title">{t('Settings')}</h1>
     <div className="sp-search">
@@ -1906,7 +1926,7 @@ function AccentSwatches({ S, update }) {
   // The input is not controlled (React would put the saved colour back after every drag step);
   // a colour changed elsewhere (sync, another tab) is put in by hand.
   useEffect(() => {
-    if (!pending.current && inputRef.current) inputRef.current.value = own || '#1d42d8'
+    if (!pending.current && inputRef.current) inputRef.current.value = own || '#5233db'
   }, [own])
   const ownLabel = t('Your own color')
   const grey = own && isGrey(own)
@@ -1924,7 +1944,7 @@ function AccentSwatches({ S, update }) {
         ? <button className="swatch swatch-own" style={{ background: own }} onClick={() => pickOwn(own)} aria-label={ownLabel} />
         : <span className={'swatch swatch-own' + (own ? ' on' : ' unset')} style={own ? { background: own, color: inkOn(own) } : undefined}>
           {own ? <Icon name="pencil" /> : <Icon name="plus" />}
-          <input ref={inputRef} type="color" className="swatch-input" defaultValue={own || '#1d42d8'}
+          <input ref={inputRef} type="color" className="swatch-input" defaultValue={own || '#5233db'}
             onChange={e => preview(e.target.value)}
             aria-label={own ? t('Change your own color') : t('Pick your own color')} />
         </span>}

@@ -79,3 +79,17 @@ test('the rest push names the next set when the app sent one, as one clean line'
   assert.equal(cleanNext('Plank,\n45 s\u202e'), 'Plank, 45 s');
   assert.equal(cleanNext('x'.repeat(300)).length, 120);
 });
+
+test('on a PTD members instance the test push and a nameless nudge say PTD AI Coach', async () => {
+  const { testPush, nudgePush } = await import('../push-messages.js');
+  const before = process.env.PTD_COACH_MODE;
+  process.env.PTD_COACH_MODE = '1';
+  try {
+    assert.equal(testPush('en').title, 'PTD AI Coach');
+    const n = nudgePush('en', 'friendly', null, '2026-12-01');
+    assert.doesNotMatch(n.title + n.body, /openGym/);
+  } finally {
+    if (before === undefined) delete process.env.PTD_COACH_MODE; else process.env.PTD_COACH_MODE = before;
+  }
+  assert.equal(testPush('en').title, 'openGym');
+});

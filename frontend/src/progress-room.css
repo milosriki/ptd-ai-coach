@@ -1,0 +1,128 @@
+/* Room 4, Progress (components/progress/ProgressRoom.jsx). The canvas comes from index.css. */
+.progress-room{display:flex;flex-direction:column;gap:12px;margin-bottom:14px}
+.progress-eye{font-size:var(--fs-caption);font-weight:700;letter-spacing:.08em;color:var(--acc-ink)}
+.progress-deep-toggle{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;margin:0 0 14px;text-align:start;color:var(--label)}
+.progress-deep-toggle .icn:first-child{color:var(--acc-ink);font-size:1.25rem;flex:none}
+.progress-deep-toggle .grow{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+.progress-deep-toggle strong{font-size:var(--fs-callout);font-weight:600;color:var(--label)}
+.progress-deep-toggle small{font-size:var(--fs-footnote);color:var(--label-2);line-height:1.35}
+.progress-deep-toggle .chev{color:var(--label-2);flex:none}
+.progress-big{font-size:var(--fs-title2);font-weight:700;letter-spacing:var(--ls-title);font-variant-numeric:tabular-nums;margin-top:2px}
+.progress-big.sm{font-size:var(--fs-title3)}
+.progress-sub{font-size:var(--fs-callout);color:var(--label-2);margin-top:2px}
+.progress-note{font-size:var(--fs-callout);color:var(--label-2);line-height:var(--lh-small);margin-top:10px}
+.progress-streak-top,.progress-grid-top,.progress-nutr-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.progress-streak-top .ptd-pill,.progress-nutr-top .ptd-pill{flex:none}
+.progress-pills{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;flex:none}
+.progress-streak-num{display:inline-flex;align-items:center;gap:8px}
+.progress-flame-ic{color:var(--ptd-streak-flame);font-size:1.25rem;flex:none}
+.progress-bars{display:grid;grid-template-columns:repeat(7,1fr);gap:10px;align-items:end;height:112px;margin-top:14px;padding:0 4px}
+.progress-bar-col{display:flex;flex-direction:column;align-items:center;gap:6px;height:100%}
+.progress-bar-track{flex:1;width:100%;max-width:24px;display:flex;align-items:flex-end;background:var(--surface-2);border-radius:8px;overflow:hidden}
+.progress-bar-fill{width:100%;border-radius:8px;overflow:hidden;display:flex;flex-direction:column}
+.progress-bar-fill.empty{background:var(--surface-3)}
+.progress-bar-fill i{display:block;width:100%}
+.progress-bar-fill i.p,.progress-dot.p{background:var(--ptd-protein-coral)}
+.progress-bar-fill i.c,.progress-dot.c{background:var(--ptd-carb-amber)}
+.progress-bar-fill i.f,.progress-dot.f{background:var(--ptd-fat-sky)}
+.progress-bar-lbl{font-size:var(--fs-caption);font-weight:600;color:var(--label-2)}
+.progress-dot{display:inline-block;width:10px;height:10px;border-radius:50%}
+.progress-flex{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px;padding-top:12px;border-top:var(--hair) solid var(--sep);flex-wrap:wrap}
+.progress-flex-l{font-size:var(--fs-callout);font-weight:600}
+.progress-flex .seg{min-width:220px;flex:1;max-width:320px}
+.progress-flex .seg button{min-height:44px}
+
+/* the 12-week grid: twelve columns of seven days, oldest on the left */
+.progress-grid{display:grid;grid-template-columns:repeat(12,1fr);gap:4px;margin-top:14px}
+.progress-week{display:grid;grid-template-rows:repeat(7,1fr);gap:4px}
+.progress-cell{display:block;aspect-ratio:1;border-radius:5px;background:var(--surface-3)}
+.progress-cell.l1{background:rgba(109,74,255,.34)}
+.progress-cell.l2{background:#6d4aff}
+.progress-cell.l3{background:#24aa6a}
+.progress-cell.l4{background:#2b9ad8}
+.progress-cell.today{box-shadow:0 0 0 2px var(--surface),0 0 0 3.5px var(--label)}
+.progress-legend{display:flex;flex-wrap:wrap;gap:14px;margin-top:12px;font-size:var(--fs-footnote);color:var(--label-2)}
+.progress-legend span{display:inline-flex;align-items:center;gap:6px}
+.progress-legend .progress-cell{width:12px;height:12px;border-radius:4px}
+.progress-grid-card .today-ring-in b{font-size:var(--fs-subhead);font-weight:700;font-variant-numeric:tabular-nums}
+
+/* the twelve badges */
+.progress-badge-list{list-style:none;display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:12px}
+@media (min-width:560px){.progress-badge-list{grid-template-columns:repeat(3,1fr)}}
+/* A flex row with one text column: Safari kept a nested grid's row heights from the wider layout
+   after a rotate or resize, and the caption ran out of its tile into the one below. */
+.progress-badge{display:flex;align-items:center;gap:10px;padding:10px;border-radius:16px;background:var(--surface-2);min-height:64px}
+.progress-badge-i{flex:none;width:40px;height:40px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:var(--surface-3);color:var(--label-2);font-size:1.25rem}
+.progress-badge-x{display:flex;flex-direction:column;min-width:0;flex:1}
+.progress-badge-t{font-size:var(--fs-subhead);font-weight:600;color:var(--label-2);overflow-wrap:break-word}
+.progress-badge-s{font-size:var(--fs-caption);color:var(--label-2);overflow-wrap:break-word}
+/* Two columns on a phone leave the text too little room beside the icon: the icon goes on top,
+   so a title like "Iron consistency" keeps its words whole. */
+@media (max-width:420px){
+  .progress-badge,.progress-badge-btn{flex-direction:column;align-items:flex-start;gap:8px}
+  .progress-badge-i{width:34px;height:34px;border-radius:10px;font-size:1.1rem}
+  .progress-badge-share{position:absolute;top:10px;right:10px}
+  .progress-badge-btn{position:relative}
+}
+.progress-badge.on .progress-badge-i{background:linear-gradient(145deg,#ffd26e,#f5a623);color:#1e1a24}
+.progress-badge.on .progress-badge-t{color:var(--label)}
+.progress-badge.fresh{animation:ptd-badge-in 520ms cubic-bezier(.34,1.56,.64,1) both}
+@keyframes ptd-badge-in{from{transform:scale(.9);opacity:.4}to{transform:none;opacity:1}}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media (prefers-reduced-motion: reduce){.progress-badge.fresh{animation:none}}
+
+/* the weekly check-in */
+.progress-checkin-n{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+.progress-checkin-n div{background:var(--surface-2);border-radius:14px;padding:10px 8px;text-align:center;min-width:0}
+.progress-checkin-n dt{font-size:var(--fs-caption);color:var(--label-2)}
+.progress-checkin-n dd{font-size:var(--fs-callout);font-weight:700;font-variant-numeric:tabular-nums;margin-top:2px}
+.progress-checkin-go{width:100%;min-height:48px;margin-top:12px}
+
+/* the day after: a shield used, or a streak to restore (components/progress/StreakNotice.jsx) */
+.progress-notice{display:flex;flex-direction:column;gap:6px;padding:18px}
+.progress-notice-top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:4px}
+.progress-notice-i{flex:none;width:40px;height:40px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:1.25rem;background:var(--surface-2);color:var(--label)}
+.progress-notice-i.ice{background:rgba(43,154,216,.14);color:var(--teal-ink,#0e7490)}
+.progress-notice-i.violet{background:rgba(109,74,255,.12);color:var(--acc-ink)}
+.progress-notice-i.mint{background:rgba(36,170,106,.14);color:var(--ptd-mint-ink)}
+:root:not([data-theme="light"]) .progress-notice-i.ice{color:#8ce0ff}
+.progress-notice-t{font-size:var(--fs-title3);font-weight:700;letter-spacing:var(--ls-title);line-height:1.22;margin:0}
+.progress-notice-p{font-size:var(--fs-callout);line-height:var(--lh-small);color:var(--label-2);margin:0}
+.progress-notice-meta{font-size:var(--fs-subhead);font-weight:600;line-height:var(--lh-small);color:var(--label);margin:4px 0 0;font-variant-numeric:tabular-nums}
+.progress-restore-bar{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}
+.progress-restore-bar span{height:8px;border-radius:4px;background:var(--surface-3);transition:background var(--fast,160ms)}
+.progress-restore-bar span.on{background:#6d4aff}
+.progress-restore-n{font-size:var(--fs-footnote);font-weight:600;color:var(--label-2);font-variant-numeric:tabular-nums}
+.progress-notice-go{width:100%;min-height:52px;margin-top:10px}
+.progress-notice-link{display:block;width:100%;min-height:44px;padding:10px 12px;background:none;border:0;border-radius:12px;
+  font:inherit;font-size:var(--fs-callout);font-weight:600;color:var(--acc-ink);cursor:pointer;text-align:center}
+.progress-notice-link:focus-visible{outline:2px solid var(--acc-ink);outline-offset:2px}
+.progress-restore.done{border-color:rgba(36,170,106,.32)}
+
+/* an unlocked badge is a button that shares it */
+.progress-badge.on{padding:0}
+.progress-badge-btn{display:flex;align-items:center;gap:10px;width:100%;min-height:64px;padding:10px;margin:0;border:0;border-radius:16px;
+  background:none;color:inherit;font:inherit;text-align:start;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.progress-badge-btn:active{transform:scale(var(--press-scale,.97))}
+.progress-badge-btn:focus-visible{outline:2px solid var(--acc-ink);outline-offset:2px}
+.progress-badge-share{flex:none;align-self:flex-start;font-size:.8125rem;color:var(--label-2);opacity:.8}
+
+/* a milestone (components/progress/MilestoneSheet.jsx), in the centred sheet */
+.progress-ms{display:flex;flex-direction:column;align-items:center;text-align:center;padding:10px 4px 2px}
+.progress-ms-medal{width:132px;height:132px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+  background:linear-gradient(150deg,#7b5cff 0%,#5233db 100%);color:#fff;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 18px 40px -18px rgba(82,51,219,.75)}
+.progress-ms-medal .icn{font-size:1.75rem}
+.progress-ms-medal b{font-size:2.75rem;font-weight:800;letter-spacing:-.03em;line-height:1;font-variant-numeric:tabular-nums}
+.progress-ms-t{font-size:var(--fs-title2);font-weight:700;letter-spacing:var(--ls-title);line-height:1.15;margin:20px 0 0}
+.progress-ms-p{font-size:var(--fs-callout);line-height:var(--lh-small);color:var(--label-2);margin:8px 0 0;max-width:30ch}
+.progress-ms-marks{list-style:none;display:grid;grid-template-columns:repeat(5,1fr);gap:4px;width:100%;margin:22px 0 18px;padding:0}
+.progress-ms-mark{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0}
+.progress-ms-dot{width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:1.125rem;
+  border:2px solid var(--sep);color:var(--label-3)}
+.progress-ms-mark.on .progress-ms-dot{background:#6d4aff;border-color:#6d4aff;color:#fff}
+.progress-ms-n{font-size:var(--fs-footnote);font-weight:700;color:var(--label-2);font-variant-numeric:tabular-nums}
+.progress-ms-mark.on .progress-ms-n{color:var(--label)}
+.progress-ms-go{width:100%;min-height:52px}
+.progress-ms .progress-notice-link{margin-top:6px}
+@media (prefers-reduced-motion: reduce){.progress-badge-btn:active{transform:none}}

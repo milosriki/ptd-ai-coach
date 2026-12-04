@@ -10,12 +10,28 @@
 //      completing Zone A OIDC sign-in.
 //   4. Inactive Android member stays strictly sign-in-only (zero external checkout URLs or prices).
 import { nativeFetch } from './capacitor-fetch.js'
+import { trialFromPackage, trialEligibility, rememberTrial } from './ptd-trial.js'
 import { secureGet, secureSet, secureRemove } from './coach-secrets.js'
 
 export const DEFAULT_BRAIN_URL = 'https://my.ptdcoach.ai'
 export const DEFAULT_SERVER_URL = 'https://ptdcoach.ai'
 export const FALLBACK_IOS_PRICE = 'App Store price unavailable'
 export const BRAIN_SESSION_KEY = 'ptd_zone_b_session_v1'
+export const PTD_TERMS_URL = 'https://my.ptdcoach.ai/terms'
+export const PTD_PRIVACY_URL = 'https://my.ptdcoach.ai/privacy'
+
+/**
+ * Adds `app=ios` to a my.ptdcoach.ai path or URL (query and fragment kept). With it the site
+ * leaves out sign-up, checkout, prices and web-purchase wording (App Store rule 3.1.1).
+ */
+export function withIosAppFlag(pathOrUrl) {
+  const s = String(pathOrUrl || '')
+  const cut = s.indexOf('#')
+  const head = cut === -1 ? s : s.slice(0, cut)
+  const hash = cut === -1 ? '' : s.slice(cut)
+  if (/[?&]app=ios(&|$)/.test(head)) return s
+  return head + (head.includes('?') ? '&' : '?') + 'app=ios' + hash
+}
 
 export const resolveBrainUrl = config =>
   String(config?.brainUrl || import.meta.env?.VITE_PTD_BRAIN_URL || DEFAULT_BRAIN_URL).trim().replace(/\/+$/, '')
@@ -144,6 +160,33 @@ export async function checkMobileMembership(brainUrl, sessionToken, { fetchFn = 
   }
 }
 
+/**
+ * Deletes the signed-in Zone B account (`POST /api/auth/mobile-session/delete-account`) with the
+ * mobile Bearer session token, then forgets that token. Works before any membership exists
+ * (App Store rule 5.1.1(v)). Throws `{ status, code }` and keeps the session when refused.
+ */
+export async function deleteMobileAccount(brainUrl, sessionToken, { fetchFn = defaultFetch } = {}) {
+  const base = String(brainUrl || DEFAULT_BRAIN_URL).replace(/\/+$/, '')
+  if (!sessionToken) throw Object.assign(new Error('Sign in again, then delete the account.'), { code: 'no_session', status: 401 })
+  let res
+  try {
+    res = await fetchFn(`${base}/api/auth/mobile-session/delete-account`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json', Authorization: `Bearer ${sessionToken}` },
+      body: JSON.stringify({ confirm: 'delete-account' }),
+      signal: AbortSignal.timeout?.(12_000),
+    })
+  } catch {
+    throw Object.assign(new Error('Could not reach PTD AI Coach. Check your connection and try again.'), { code: 'network', status: 0 })
+  }
+  const data = await parseJson(res)
+  if (!res.ok || data?.ok !== true) {
+    throw Object.assign(new Error(data?.error || 'Could not delete the account.'), { code: data?.code || 'delete_failed', status: res.status })
+  }
+  await clearBrainSession()
+  return { deleted: true }
+}
+
 /* ----------------------------- RevenueCat 14.2.0 (iOS) ----------------------------- */
 
 let rcConfigured = false
@@ -200,7 +243,10 @@ export async function loadIosOffering({ Purchases: injected } = {}) {
   const pkg = current?.monthly || available.find(p => p?.packageType === 'MONTHLY') || null
   const rawPrice = pkg?.product?.priceString || ''
   const priceLabel = rawPrice ? (rawPrice.includes('/') ? rawPrice : `${rawPrice}/month`) : FALLBACK_IOS_PRICE
-  return { pkg: rawPrice ? pkg : null, priceLabel, offering: current }
+  // The free trial only when the App Store gives it to this Apple ID (lib/ptd-trial.js).
+  const trial = rawPrice ? trialFromPackage(pkg, await trialEligibility(Purchases, pkg)) : null
+  rememberTrial(trial)
+  return { pkg: rawPrice ? pkg : null, priceLabel, offering: current, trial }
 }
 
 /** Purchase an iOS StoreKit package via RevenueCat 14.2.0. Cancelled purchase returns `{ cancelled: true }` calmly. */
@@ -302,19 +348,35 @@ export async function createBrainWebHandoffUrl(brainUrl, sessionToken, next = '/
 export async function openBrainWebSurface(brainUrl, next = '/?tab=nutrition', { fetchFn = defaultFetch } = {}) {
   const base = String(brainUrl || DEFAULT_BRAIN_URL).replace(/\/+$/, '')
   const saved = await loadBrainSession()
-  const targetUrl = await createBrainWebHandoffUrl(saved?.brainUrl || base, saved?.sessionToken || '', next, { fetchFn })
+  const page = (await nativeIos()) ? withIosAppFlag(next) : next
+  const targetUrl = await createBrainWebHandoffUrl(saved?.brainUrl || base, saved?.sessionToken || '', page, { fetchFn })
+  return openInAppBrowser(targetUrl)
+}
+
+async function nativeIos() {
+  try {
+    const { Capacitor } = await import('@capacitor/core')
+    return !!(Capacitor?.isNativePlatform?.() && Capacitor.getPlatform?.() === 'ios')
+  } catch { return false }
+}
+
+/**
+ * Opens a web page in the iOS in-app SFSafariViewController sheet (`OidcBrowser.openSheet`), so
+ * tapping Done returns straight to the app; a browser window anywhere else.
+ */
+export async function openInAppBrowser(url) {
   try {
     const { Capacitor, registerPlugin } = await import('@capacitor/core')
     if (Capacitor?.isNativePlatform?.() && Capacitor.getPlatform?.() === 'ios') {
       const OidcBrowser = registerPlugin('OidcBrowser')
       if (OidcBrowser && typeof OidcBrowser.openSheet === 'function') {
-        await OidcBrowser.openSheet({ url: targetUrl })
-        return { usedSheet: true, url: targetUrl }
+        await OidcBrowser.openSheet({ url })
+        return { usedSheet: true, url }
       }
     }
   } catch { /* fall through to standard browser window */ }
   if (typeof window !== 'undefined' && typeof window.open === 'function') {
-    window.open(targetUrl, '_blank', 'noopener,noreferrer')
+    window.open(url, '_blank', 'noopener,noreferrer')
   }
-  return { usedSheet: false, url: targetUrl }
+  return { usedSheet: false, url }
 }

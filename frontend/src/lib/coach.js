@@ -437,6 +437,26 @@ export function profileLines(p) {
 /* ============================ applying a created plan ============================ */
 
 /**
+ * The member's first plan, applied for them (PTD best flow, 2 Dec 2026): the onboarding asked
+ * the Coach for it, so it goes in without an "Import this plan" tap, and the toast offers Undo.
+ * Only on the device that asked (`s.coach.firstPlan.device`), only for that job's proposal, and
+ * once: two phones syncing the same account cannot both import it, and a proposal already
+ * imported (a log entry for it) is never imported again. Returns the apply result, or null when
+ * this proposal is not the first plan this device is waiting for.
+ */
+export function applyFirstPlan(s, pending, device) {
+  const fp = s.coach?.firstPlan
+  if (!fp || !pending || pending.kind !== 'create' || pending.id !== fp.job) return null
+  if (fp.device !== device || fp.applied) return null
+  if (s.coach?.log?.some(e => e.kind === 'create' && e.proposalId === pending.id && !e.dismissed)) return null
+  const weekDays = Object.keys(pending.bundle?.week || {}).length
+  const schedule = scheduleModeOf(s) === 'rotation' || weekDays > 0
+  const res = applyCreatedPlan(s, pending, { schedule })
+  s.coach.firstPlan = { ...fp, applied: pending.id, appliedAt: Date.now() }
+  return res
+}
+
+/**
  * Accepting a created plan is exactly importing a plan file (FR-18): routines arrive as new
  * ones with fresh ids, existing routines and history are never touched, and the week schedule
  * only moves if you asked it to.

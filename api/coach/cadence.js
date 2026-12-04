@@ -11,7 +11,7 @@
  */
 import * as jobs from './jobs.js';
 import * as cfgStore from './config.js';
-import { isDue, reviewedAtOf, retryWaiting } from './core/due.js';
+import { cadenceOf, isDue, reviewedAtOf, retryWaiting } from './core/due.js';
 
 // Re-exported so nothing that reached it through this module has to move.
 export { isDue };
@@ -46,7 +46,7 @@ export function startCadence(deps) {
         const history = jobs.readUser(user.id).history;
         const reviewedAt = reviewedAtOf(history);
         if (retryWaiting(history)) continue;
-        const tz = coach.cadence?.weekly ? (S.reminder?.tz || 'UTC') : null;
+        const tz = cadenceOf(coach.cadence)?.weekly ? (S.reminder?.tz || 'UTC') : null;
         const now = tz ? deps.userNow(tz) : null;
         if (!isDue(coach, S, now, reviewedAt, tz)) continue;
         jobs.enqueue(user.id, { kind: 'review', trigger: 'scheduled' });

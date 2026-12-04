@@ -238,6 +238,27 @@ describe('the root', () => {
     type('zzzz')
     expect(host.querySelector('.sp-empty').textContent).toBe('No setting matches “zzzz”.')
   })
+
+  it('hides DIY openGym settings pages for PTD members while keeping accessibility, equipment, and core member settings', () => {
+    mocks.config = { ptdMode: true, coach: { enabled: true } }
+    mocks.user = { id: 'u_ptd', name: 'Alex' }
+    mount()
+    const shown = titles()
+    for (const hidden of ['Plan & schedule', 'Modules', 'Integrations', 'Zepp OS watch']) {
+      expect(shown, hidden).not.toContain(hidden)
+    }
+    for (const kept of ['Workout', 'Timer alerts', 'Reminders', 'Units & language', 'Equipment', 'Look & Home', 'AI Coach', 'Data & backup', 'About & updates']) {
+      expect(shown, kept).toContain(kept)
+    }
+    mount('units')
+    expect(titles()).toContain('Week starts on')
+    mount('look')
+    expect(titles()).toContain('Theme')
+    expect(titles()).toContain('Text size')
+    expect(titles()).toContain('Body diagram')
+    expect(titles()).not.toContain('Accent color')
+    expect(titles()).not.toContain('Icons')
+  })
 })
 
 // Each search hit is a row on its page, on the device and profile it was offered for. The ctx is
@@ -303,6 +324,7 @@ describe('the search lands on a row', () => {
     'zepp: Install the watch app', // a link to the install guide
     'integrations: Strava', 'integrations: openNutrition', // brand names, not translated: the Integrations page's own words find them
     'live: Effort', // reads "Effort (RIR)" once effort is on; "Effort per set" answers the word
+    'themes: Advent calendar', // a door to the calendar, there in December only; "Christmas" answers the words advent and calendar
   ])
   // The other way round (#1105): every row a page shows can be found, so a new row cannot slip
   // past the search. A row that opens a page (a sub-page, or Zepp inside Watches) counts through

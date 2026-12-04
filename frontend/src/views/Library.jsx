@@ -3,6 +3,9 @@ import { useDeferredValue, useMemo, useRef, useState } from 'react'
 import { useUI } from '../store/useUI.js'
 import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store/useStore.js'
+import { ptdMember } from '../lib/ptd-member.js'
+import { useSafeLocation } from '../lib/nav.js'
+import { resolveBackPath, backLabelFor, goBack } from '../lib/back-target.js'
 import { EXDB, BODYPARTS, allExercises, equipmentOf, byCategory, searchExercises, similarExercises } from '../lib/exercises.js'
 import { MUSCLE_NAME } from '../lib/muscles.js'
 import { activeProfile, exAvailable } from '../lib/equipment.js'
@@ -26,7 +29,10 @@ import { isOn } from '../lib/modules.js'
 
 export default function Library() {
   const nav = useNavigate()
+  const loc = useSafeLocation()
   const S = useStore(s => s.S)
+  const member = useStore(s => ptdMember(s.config, s.user))
+  const backPath = member ? resolveBackPath({ loc, fallback: '/plan' }) : null
   // The server's community library (views/Community.jsx), where it has one.
   const community = useStore(s => libraryOn(s.config, s.user)) && isOn(S, 'community')
   const [q, setQ] = useState('')
@@ -96,12 +102,16 @@ export default function Library() {
 
   return <>
     {/* in season, a string of lights or a few bats along the header (components/Seasonal.jsx) */}
-    <div className="hdr lib-hdr"><SeasonDeco spot="header-bats" /><div><h1>{t('Exercises')}</h1></div>
+    <div className="hdr lib-hdr"><SeasonDeco spot="header-bats" />
+      <div className="row" style={{ gap: 8, alignItems: 'center', minWidth: 0 }}>
+        {member && <button type="button" className="iconbtn" style={{ width: 44, height: 44 }} data-back={backPath} onClick={() => goBack(nav, { loc, fallback: '/plan' })} aria-label={backLabelFor(backPath, t)}><Icon name="chevronLeft" /></button>}
+        <h1>{t('Exercises')}</h1>
+      </div>
       <div className="row lib-hdr-btns" style={{ gap: 6 }}>
-        {community && <Button size="sm" variant="tinted" icon="globe" onClick={() => nav('/community')}>{t('Community')}</Button>}
-        <Button size="sm" variant="tinted" icon="figureStrength" onClick={() => nav('/muscles')}>{t('By muscle')}</Button>
+        {community && <Button size="sm" variant="tinted" icon="globe" style={{ minHeight: 44 }} onClick={() => nav('/community')}>{t('Community')}</Button>}
+        <Button size="sm" variant="tinted" icon="figureStrength" style={{ minHeight: 44 }} onClick={() => nav('/muscles')}>{t('By muscle')}</Button>
         {/* Bodyweight skill chains, easiest to hardest (components/Ladders.jsx). */}
-        <Button size="sm" variant="tinted" icon="stairs" onClick={laddersSheet} data-ladders>{t('Ladders')}</Button>
+        <Button size="sm" variant="tinted" icon="stairs" style={{ minHeight: 44 }} onClick={laddersSheet} data-ladders>{t('Ladders')}</Button>
       </div>
       <div className="sub lib-count">{ownCount
         ? tn('{1} animated exercises + 1 of your own', '{1} animated exercises + {0} of your own', ownCount, EXDB.length)

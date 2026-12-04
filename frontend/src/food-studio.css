@@ -1,0 +1,239 @@
+/* ============================================================================
+   The Food Studio (views/FoodStudio.jsx, components/food/) — room 2
+   ----------------------------------------------------------------------------
+   Lilac porcelain and plum ink by day, deep plum in the evening: the surfaces and the ink come
+   from the room's own tokens (index.css, data-room="food"), so nothing here names a page colour.
+   The macro colours are fills (rings, dots); as words they use their -ink shade. Going over a
+   target is amber, never red. Every moving thing here has a still form under Reduce Motion.
+   ========================================================================== */
+.fs{--fs-ring-ink:var(--label);--fs-track:rgba(30,26,36,.08)}
+:root:not([data-theme="light"]) .fs{--fs-track:rgba(255,255,255,.12)}
+
+.fs-eyebrow{font-size:var(--fs-caption);font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:var(--ptd-mint-ink)}
+.fs-coach{display:flex;flex-direction:column;gap:12px;margin-bottom:12px}
+.fs-coach-top{display:flex;align-items:flex-start;gap:12px}
+.fs-coach-copy{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.fs-coach-copy .ttl{font-weight:700;font-size:var(--fs-body);color:var(--label)}
+.fs-coach-copy p{font-size:var(--fs-subhead);line-height:1.4;margin:0}
+.fs-coach-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.fs-coach-actions .btn{width:100%;min-height:44px;white-space:nowrap}
+.fs .hdr .fs-eyebrow{color:#a61b34}
+:root:not([data-theme="light"]) .fs .hdr .fs-eyebrow{color:var(--ptd-protein-ink)}
+.fs-hdr-pill{min-height:44px;padding:8px 14px;background:var(--surface);border:1px solid var(--sep-op);cursor:pointer;font-size:var(--fs-subhead)}
+.fs-glyph{width:1em;height:1em;flex:none}
+
+/* --- the seven days --- */
+.fs-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin-bottom:14px}
+.fs-day{
+  display:flex;flex-direction:column;align-items:center;gap:2px;min-height:64px;padding:8px 0 6px;border-radius:18px;
+  background:var(--surface);border:1px solid var(--sep-op);color:var(--label);
+  transition:transform var(--fast) var(--ease),background var(--fast);
+}
+.fs-day:active{transform:scale(var(--press-scale))}
+.fs-day-w{font-size:var(--fs-caption);color:var(--label-2)}
+.fs-day-n{font-size:var(--fs-body);font-weight:600;font-variant-numeric:tabular-nums}
+.fs-day-dot{width:6px;height:6px;border-radius:50%;background:transparent}
+.fs-day-dot.logged{background:var(--ptd-mint-success)}
+.fs-day-dot.today{background:var(--ptd-streak-flame)}
+.fs-day.on{background:var(--ptd-plum-ink);border-color:var(--ptd-plum-ink);color:#ffffff}
+.fs-day.on .fs-day-w{color:rgba(255,255,255,.82)}
+:root:not([data-theme="light"]) .fs-day.on{background:#f8f8fd;border-color:#f8f8fd;color:#1e1a24}
+:root:not([data-theme="light"]) .fs-day.on .fs-day-w{color:rgba(30,26,36,.74)}
+
+/* --- states: loading, not connected, unavailable, nothing yet --- */
+.fs-state{display:flex;flex-direction:column;gap:8px;align-items:flex-start;margin-bottom:12px;font-size:1rem;line-height:1.45}
+.fs-state .ttl{font-weight:600;font-size:var(--fs-body)}
+
+/* --- the hero: one number and its ring --- */
+.fs-hero{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;align-items:center;margin-bottom:12px;padding:18px}
+.fs-hero-main{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-height:76px;text-align:start;color:var(--label)}
+.fs-hero-num{font-size:3.25rem;line-height:1;font-weight:700;letter-spacing:-.035em;font-variant-numeric:tabular-nums}
+.fs-hero-lbl{display:inline-flex;align-items:center;gap:6px;font-size:var(--fs-body);color:var(--label-2)}
+.fs-hero-lbl .icn{font-size:1rem}
+.fs-hero-pills{grid-column:1 / -1;display:flex;flex-wrap:wrap;gap:8px}
+.fs-hero-pills .ptd-pill{min-height:32px}
+.fs-hero-pills button.ptd-pill{min-height:44px;cursor:pointer}
+.fs-hero-note{grid-column:1 / -1;font-size:1rem;line-height:1.4}
+.fs-link{grid-column:1 / -1;justify-self:start;min-height:44px;color:var(--acc-ink);font-weight:600;font-size:var(--fs-subhead)}
+.fs-flame{display:flex;color:var(--ptd-streak-flame);font-size:1.75rem}
+.fs-count{font-variant-numeric:tabular-nums}
+
+/* --- rings: drawn from empty on a curve that settles a touch past its mark --- */
+.fs-ring{position:relative;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.fs-ring svg{display:block}
+.fs-ring-track{stroke:var(--fs-track)}
+.fs-ring-arc{transition:stroke-dashoffset 900ms cubic-bezier(.34,1.4,.64,1)}
+.fs-ring.over .fs-ring-arc{stroke:var(--ptd-streak-flame)!important}
+.fs-ring-in{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+
+/* --- three macro cards --- */
+.fs-macros{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.fs-macro{display:flex;flex-direction:column;gap:2px;padding:14px 12px;min-width:0}
+.fs-macro-num{font-size:var(--fs-title2);font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.fs-macro-lbl{font-size:var(--fs-footnote);color:var(--label-2);margin-bottom:8px;overflow-wrap:anywhere}
+.fs-macro .fs-ring{align-self:center}
+.fs-macro-glyph{display:flex;font-size:1.25rem}
+
+/* --- the weekly bank: calm either way --- */
+.fs-bank{display:flex;gap:12px;align-items:flex-start;margin-bottom:12px}
+.fs-bank-ic{display:flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:50%;flex:none;
+  background:rgba(36,170,106,.14);color:var(--ptd-mint-ink);font-size:1.4rem}
+.fs-bank.over .fs-bank-ic{background:rgba(236,152,56,.16);color:var(--ptd-flame-ink)}
+.fs-bank.over .fs-eyebrow{color:var(--ptd-flame-ink)}
+.fs-bank-body{min-width:0;flex:1}
+.fs-bank .ttl{font-weight:600;font-size:var(--fs-body);font-variant-numeric:tabular-nums}
+.fs-sub{font-size:1rem;line-height:1.4}
+.fs-bar{height:6px;border-radius:99px;background:var(--fs-track);margin-top:10px;overflow:hidden}
+.fs-bar i{display:block;height:100%;border-radius:99px;background:var(--ptd-mint-success);transition:width 600ms var(--ease)}
+.fs-bank.over .fs-bar i{background:var(--ptd-streak-flame)}
+
+/* --- water and fasting --- */
+.fs-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:18px}
+@media (max-width:420px){.fs-pair{grid-template-columns:minmax(0,1fr)}}
+.fs-water,.fs-fast{display:flex;align-items:center;gap:10px;padding:12px 14px;min-height:68px;color:var(--label);text-align:start}
+.fs-fast{cursor:pointer;transition:transform var(--fast) var(--ease)}
+.fs-fast:active{transform:scale(var(--press-scale-card))}
+.fs-pair-body{display:flex;flex-direction:column;min-width:0;flex:1}
+.fs-pair-body .ttl{font-weight:600;font-variant-numeric:tabular-nums}
+.fs-water-ic{display:flex;color:var(--ptd-fat-sky);font-size:1.5rem}
+.fs-fast-ic{display:flex;color:var(--acc-ink);font-size:1.5rem}
+.fs-add{min-width:60px;min-height:44px;padding:0 12px;border-radius:99px;background:var(--ptd-fat-sky);color:#1e1a24;font-weight:600;font-variant-numeric:tabular-nums}
+.fs-round{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:50%;flex:none;color:var(--label-2)}
+.fs-round:active,.fs-add:active{transform:scale(var(--press-scale-sm))}
+
+/* --- the meals of the day --- */
+.fs-feed-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+.fs-feed-head h2{font-size:var(--fs-title3);font-weight:600;letter-spacing:var(--ls-title)}
+.fs-feed-head .btn{width:auto;flex:none;min-height:44px}
+.fs-feed{list-style:none;display:flex;flex-direction:column;gap:10px}
+.fs-meal{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:start;padding:12px}
+.fs-meal-main{display:flex;gap:12px;align-items:flex-start;text-align:start;color:var(--label);min-width:0}
+.fs-meal-main img,.fs-meal-noimg{width:72px;height:72px;border-radius:16px;object-fit:cover;flex:none}
+.fs-meal-noimg{display:flex;align-items:center;justify-content:center;background:var(--surface-2);color:var(--label-2);font-size:1.6rem}
+.fs-meal-body{display:flex;flex-direction:column;gap:4px;min-width:0;align-items:flex-start}
+.fs-meal-body .ttl{font-weight:600;overflow-wrap:anywhere}
+.fs-meal-kcal{display:inline-flex;align-items:center;gap:5px;font-weight:600;font-variant-numeric:tabular-nums}
+.fs-meal-kcal .icn{color:var(--ptd-streak-flame)}
+.fs-meal-kcal em{font-style:normal;font-weight:500;color:var(--ptd-mint-ink)}
+.fs-meal-macros,.fs-totals-macros{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:var(--fs-subhead);color:var(--label-2);font-variant-numeric:tabular-nums}
+.fs-totals-macros b{color:var(--label);font-weight:600}
+.fs-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-inline-end:5px}
+.fs-dot.p{background:var(--ptd-protein-coral)} .fs-dot.c{background:var(--ptd-carb-amber)} .fs-dot.f{background:var(--ptd-fat-sky)}
+.fs-del{color:var(--label-2)}
+.fs-meal .fs-chips{grid-column:1 / -1}
+.fs-foot{margin:14px 2px 0;font-size:var(--fs-footnote)}
+
+/* --- cooking fat chips --- */
+.fs-chips{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:6px}
+.fs-chip{
+  min-height:44px;padding:0 14px;border-radius:99px;background:var(--surface-2);color:var(--label);
+  font-weight:600;font-size:var(--fs-subhead);font-variant-numeric:tabular-nums;white-space:nowrap;
+  transition:transform var(--fast) var(--ease),background var(--fast);
+}
+.fs-chip:active{transform:scale(var(--press-scale));background:var(--surface-3)}
+
+/* --- sheets: lead lines, notes, fields --- */
+.fs-lead{font-size:1rem;line-height:1.45;margin-bottom:12px}
+.fs-section{margin:16px 0 6px}
+.fs-quick{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+/* The one-time ask before a photo is read by AI (components/food/PhotoConsent.jsx). */
+.fs-consent-ic{display:inline-flex;align-items:center;justify-content:center;width:48px;height:48px;border-radius:14px;background:var(--surface-2);color:var(--acc-ink);font-size:1.5rem;margin-bottom:12px}
+.fs-consent .fs-lead{margin-bottom:4px}
+.fs-consent-later{align-self:center;padding:0 16px}
+.fs-note{display:flex;gap:8px;align-items:flex-start;padding:10px 12px;border-radius:14px;background:var(--surface-2);font-size:1rem;line-height:1.4;margin:10px 0}
+.fs-note .icn{flex:none;margin-top:2px;color:var(--acc-ink)}
+.fs-note.warn{background:rgba(236,152,56,.14)}
+.fs-note.warn .icn{color:var(--ptd-flame-ink)}
+.fs-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}
+.fs-field-in{display:flex;align-items:center;gap:6px}
+.fs-field-in .field,.fs-field-in input{min-height:48px;font-size:1rem;font-variant-numeric:tabular-nums;min-width:0;flex:1}
+.fs-field-in span{color:var(--label-2);flex:none}
+.fs-found{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:12px}
+
+/* --- the confirm sheet --- */
+.fs-confirm-head{display:flex;gap:12px;align-items:flex-start;margin-bottom:12px}
+.fs-confirm-photo{width:84px;height:84px;border-radius:18px;object-fit:cover;flex:none}
+.fs-confirm-title{display:flex;flex-direction:column;gap:6px;min-width:0;flex:1;align-items:flex-start}
+.fs-confirm-title .field{min-height:48px;font-size:1rem;width:100%}
+.fs-totals{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 14px;border-radius:18px;background:var(--surface-2)}
+.fs-totals-kcal{display:flex;align-items:baseline;gap:6px;font-size:2.5rem;font-weight:700;letter-spacing:-.03em;line-height:1;font-variant-numeric:tabular-nums}
+.fs-totals-kcal span:last-child{font-size:var(--fs-body);font-weight:500;color:var(--label-2);letter-spacing:0}
+.fs-rows{list-style:none;display:flex;flex-direction:column}
+.fs-rows li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:var(--hair) solid var(--sep)}
+.fs-rows li:last-child{border-bottom:0}
+.fs-rows li.off .fs-row-name{opacity:.55}
+.fs-row-name{display:flex;flex-direction:column;min-width:0;font-size:1rem}
+.fs-row-name>span:first-child{overflow-wrap:anywhere}
+.fs-row-kcal{font-variant-numeric:tabular-nums;white-space:nowrap}
+.fs-rows.read{margin:12px 0}
+.fs-stepper{display:flex;align-items:center;gap:2px;flex:none;border-radius:99px;background:var(--surface-2);padding:0 2px}
+.fs-stepper button{display:flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:50%;color:var(--label)}
+.fs-stepper button:disabled{opacity:.35}
+.fs-stepper button:active{transform:scale(var(--press-scale-sm))}
+.fs-stepper input{width:3.4em;min-height:44px;background:none;border:0;text-align:center;font-size:1rem;font-weight:600;font-variant-numeric:tabular-nums;color:var(--label)}
+.fs-unit{font-size:var(--fs-footnote);color:var(--label-2);margin-inline-end:2px}
+.fs-health{display:flex;gap:14px;align-items:flex-start;margin-top:16px;padding:12px 14px;border-radius:18px;background:var(--surface-2)}
+.fs-health-score{display:flex;align-items:baseline;flex:none;color:var(--ptd-mint-ink);font-variant-numeric:tabular-nums}
+.fs-health-score b{font-size:2.25rem;font-weight:700;letter-spacing:-.03em;line-height:1}
+.fs-health-body{flex:1;min-width:0}
+.fs-health-body .ttl{font-weight:600;margin-bottom:4px}
+.fs-factors{list-style:none;font-size:var(--fs-subhead)}
+.fs-factors li{display:flex;justify-content:space-between;gap:10px;padding:3px 0;font-variant-numeric:tabular-nums}
+.fs-factors li span:last-child{color:var(--label-2);white-space:nowrap}
+.fs-factors li.good span:last-child{color:var(--ptd-mint-ink)}
+.fs-factors li.watch span:last-child{color:var(--ptd-flame-ink)}
+.fs-tips{list-style:none;margin-top:8px;font-size:1rem;line-height:1.4}
+.fs-tips li{display:flex;gap:8px;align-items:flex-start;padding:3px 0}
+.fs-tips .icn{flex:none;margin-top:3px;color:var(--ptd-gold-ink)}
+.fs-facts{margin-top:12px;border-top:var(--hair) solid var(--sep)}
+.fs-facts summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:pointer}
+.fs-facts table{width:100%;border-collapse:collapse;font-size:1rem;font-variant-numeric:tabular-nums;margin-bottom:8px}
+.fs-facts th{text-align:start;font-weight:500;padding:6px 0}
+.fs-facts td{text-align:end;padding:6px 0}
+.fs-facts tr{border-bottom:var(--hair) solid var(--sep)}
+.fs-facts tr.sub th{padding-inline-start:14px;font-weight:400;color:var(--label-2)}
+.fs-fix{margin:14px 0}
+.fs-fix-row{display:flex;gap:8px;align-items:center;margin-top:4px}
+.fs-fix-row .field{min-height:48px;font-size:1rem;flex:1;min-width:0}
+.fs-fix-row .btn{width:auto;flex:none;min-height:44px}
+
+/* --- recipes --- */
+.fs-recipes{list-style:none;display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
+.fs-recipe{display:flex;gap:12px;align-items:center;width:100%;min-height:72px;padding:8px;border-radius:18px;background:var(--surface-2);color:var(--label);text-align:start}
+.fs-recipe img{width:64px;height:64px;border-radius:14px;object-fit:cover;flex:none}
+.fs-recipe-body{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1;align-items:flex-start}
+.fs-recipe-body .ttl{font-weight:600}
+.fs-recipe-open{padding:10px 6px 4px}
+.fs-recipe-open ol{margin:0 0 10px 20px;font-size:1rem;line-height:1.45}
+.fs-recipe-open .btn{width:auto}
+
+/* --- reading a photo: viewfinder corners and a line of light --- */
+.fs-scan{display:flex;flex-direction:column;align-items:center;gap:10px;margin:6px 0 14px}
+.fs-scan-frame{position:relative;width:min(100%,280px);aspect-ratio:1;border-radius:22px;overflow:hidden;background:var(--surface-2)}
+.fs-scan-frame img{width:100%;height:100%;object-fit:cover;display:block}
+.fs-scan-blank{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:3rem;color:var(--label-3)}
+.fs-corner{position:absolute;width:26px;height:26px;border:3px solid #ffffff;filter:drop-shadow(0 1px 2px rgba(30,26,36,.45))}
+.fs-corner.tl{top:12px;inset-inline-start:12px;border-inline-end:0;border-bottom:0;border-start-start-radius:10px}
+.fs-corner.tr{top:12px;inset-inline-end:12px;border-inline-start:0;border-bottom:0;border-start-end-radius:10px}
+.fs-corner.bl{bottom:12px;inset-inline-start:12px;border-inline-end:0;border-top:0;border-end-start-radius:10px}
+.fs-corner.br{bottom:12px;inset-inline-end:12px;border-inline-start:0;border-top:0;border-end-end-radius:10px}
+.fs-laser{
+  position:absolute;inset-inline:10px;top:0;height:3px;border-radius:3px;
+  background:linear-gradient(90deg,#de6969 0%,#ec9838 45%,#34e0a1 100%);
+  box-shadow:0 0 14px 3px rgba(222,105,105,.55),0 0 26px 8px rgba(52,224,161,.35);
+  animation:fs-laser 2.2s cubic-bezier(.45,0,.55,1) infinite alternate;
+}
+@keyframes fs-laser{from{top:8%}to{top:90%}}
+.fs-scan-title{font-weight:600;font-size:var(--fs-body)}
+.fs-stages{list-style:none;display:flex;flex-direction:column;gap:4px;font-size:1rem;color:var(--label-2)}
+.fs-stages li{display:flex;align-items:center;gap:8px;min-height:28px}
+.fs-stages li.on{color:var(--label);font-weight:600}
+.fs-stages li.on .icn{color:var(--ptd-streak-flame);animation:fs-pulse 1s ease-in-out infinite}
+.fs-stages li.done .icn{color:var(--ptd-mint-success)}
+@keyframes fs-pulse{0%,100%{opacity:.45}50%{opacity:1}}
+
+@media (prefers-reduced-motion: reduce){
+  .fs-ring-arc,.fs-bar i{transition:none}
+  .fs-laser{animation:none;top:50%}
+  .fs-stages li.on .icn{animation:none}
+}

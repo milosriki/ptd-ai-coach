@@ -99,14 +99,12 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
-	<key>NSLocalNetworkUsageDescription</key>
-	<string>Used to reach your own PTD AI Coach server or AI model on your home network, when you connect one.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Used to scan your gym membership QR code, to take progress photos and photos or videos of exercises you add yourself, and to film a set so you can check your form.</string>
+	<string>Used to take meal photos for AI nutrition analysis, scan food and gym membership barcodes, take progress photos and exercise clips, and film sets to check your form.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Used to save the pictures you make in PTD AI Coach, like your workout card or a progress comparison, to Photos. PTD AI Coach can only add pictures, never see your library.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Used to record the sound of a video you take of an exercise you add yourself or of a set you film, and the voice clips you record for the rest timer.</string>
+	<string>Used for hands-free voice conversations with your AI Coach, voice meal logging, recording audio on exercise clips, and rest timer voice cues.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Used to transcribe your spoken coaching messages into text when you tap the microphone in PTD AI Coach.</string>
 	<key>BAAppGroupID</key>

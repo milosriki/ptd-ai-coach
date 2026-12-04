@@ -343,3 +343,71 @@ export function jobErrorText(cls, detail, serverText) {
   const why = own && detail ? String(detail).trim().slice(0, 300) : ''
   return why ? `${base}\n${why}` : base
 }
+
+/* ------------------------------ the first plan, applied for them ------------------------------
+   PTD best flow (2 Dec 2026): the plan the onboarding asks for goes in by itself when it is ready,
+   with Undo in the toast and in the Coach menu, instead of waiting for an "Import this plan" tap.
+   The job id and this device are saved with the request, so only the phone that asked applies it,
+   once (lib/coach.js applyFirstPlan), and the answer to the server names that proposal. */
+const DEVICE_KEY = 'ptd_device_id_v1'
+export function deviceId() {
+  try {
+    let id = localStorage.getItem(DEVICE_KEY)
+    if (!id) { id = 'd_' + Math.random().toString(36).slice(2, 12) + Date.now().toString(36); localStorage.setItem(DEVICE_KEY, id) }
+    return id
+  } catch { return 'd_nostore' }
+}
+
+/** Remembers the onboarding's plan request so it can be applied when ready. */
+export function markFirstPlan(r) {
+  const job = r?.job?.id
+  if (!job) return
+  useStore.getState().update(s => {
+    s.coach = s.coach || {}
+    s.coach.firstPlan = { job, device: deviceId(), at: Date.now() }
+  })
+}
+
+/** Watches for the first plan while one is awaited on this device, then applies it once. */
+export function useFirstPlanAutoApply() {
+  const fp = useStore(s => s.S?.coach?.firstPlan)
+  const member = useStore(s => ptdMember(s.config, s.user))
+  const waiting = !!(member && fp?.job && !fp.applied && !fp.failed && fp.device === deviceId())
+  const st = useCoachStatus(waiting)
+  const done = useRef(null)
+  useEffect(() => {
+    if (!waiting) return
+    const p = st.pending
+    if (p?.kind === 'create' && p.id === fp.job && done.current !== p.id) {
+      done.current = p.id
+      applyFirstPlanNow(p).catch(e => {
+        // A plan the app cannot read stays in the Coach screen, where it can be imported by hand.
+        console.error('[coach] first plan not applied:', e?.message || e)
+        useStore.getState().update(s => { if (s.coach?.firstPlan) s.coach.firstPlan.failed = true })
+      })
+    } else if (st.last?.id === fp.job && st.last?.outcome === 'failed' && !st.job) {
+      // The build failed: stop watching. The Coach screen offers to build it again.
+      useStore.getState().update(s => { if (s.coach?.firstPlan) s.coach.firstPlan.failed = true })
+    }
+  }, [waiting, st.pending, st.last, st.job, fp?.job])
+}
+
+async function applyFirstPlanNow(p) {
+  const { applyFirstPlan, appendChat, revertLast } = await import('./coach.js')
+  const { coachOf } = await import('./ptd-coaches.js')
+  let res = null
+  const st = useStore.getState()
+  st.update(s => {
+    res = applyFirstPlan(s, p, deviceId())
+    if (res) appendChat(s, { role: 'coach', kind: 'applied', ref: res.logId, text: t('Your plan is set up. Ask me to change anything, or undo it from the Coach menu.') })
+  })
+  if (!res) return
+  resolvePending({ accepted: ['plan'], proposalId: p.id }).catch(() => {})
+  const name = coachOf(st.S?.ptdCoach).name
+  useUI.getState().toast(t('{0} set up your plan', name), {
+    action: t('Undo'),
+    onAction: () => useStore.getState().update(s => {
+      if (revertLast(s)) appendChat(s, { role: 'coach', kind: 'reverted', text: t('Done! Your plan is back to how it was before my last changes.') })
+    })
+  })
+}

@@ -38,6 +38,8 @@ watch.add_file_references(core)
 group.new_file('Info.plist')
 # The icon, from the iPhone app's (Watch/Assets.xcassets/AppIcon), and the strings in every language.
 watch.add_resources([group.new_file('Assets.xcassets')])
+# Its privacy manifest (its own and the App Group defaults), copied into OpenGymWatch.app.
+watch.add_resources([group.new_file('PrivacyInfo.xcprivacy')])
 Dir.children(File.join(dir, DIR)).select { |f| f.end_with?('.lproj') }.sort.each do |lproj|
   ref = group.new_file(lproj)
   ref.last_known_file_type = 'folder'
@@ -86,6 +88,8 @@ wsources = Dir.children(File.join(dir, WIDGET_DIR)).select { |f| f.end_with?('.s
 shared = group.files.find { |f| f.path == 'WidgetState.swift' }
 widget.add_file_references(wsources + [shared].compact)
 wgroup.new_file('Info.plist')
+# Its privacy manifest (the App Group defaults), copied into OpenGymWatchWidgets.appex.
+widget.add_resources([wgroup.new_file('PrivacyInfo.xcprivacy')])
 Dir.children(File.join(dir, WIDGET_DIR)).select { |f| f.end_with?('.lproj') }.sort.each do |lproj|
   ref = wgroup.new_file(lproj)
   ref.last_known_file_type = 'folder'
