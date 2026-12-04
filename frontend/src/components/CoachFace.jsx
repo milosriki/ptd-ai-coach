@@ -12,6 +12,6 @@ export default function CoachFace({ coach, size = 40, named = false, className =
   return (
     <img className={'coach-face ' + className} src={coachPortrait(coach)} width={size} height={size}
       alt={named ? coach.name : ''} aria-hidden={named ? undefined : 'true'} draggable="false"
-      onError={() => setBroken(true)} style={{ width: size, height: size }} />
+      onError={() => setBroken(true)} style={{ width: size, height: size, objectFit: 'cover', objectPosition: 'center 18%', background: '#eee8fc' }} />
   )
 }

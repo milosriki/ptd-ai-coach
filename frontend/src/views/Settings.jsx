@@ -1092,8 +1092,8 @@ export default function Settings({ page = null, find = null, via = null, entryKe
               { value: 'light', icon: 'sun', label: t('Light') },
               { value: 'system', icon: 'gear', label: t('System') },
             ]}
-            value={S.theme || 'dark'}
-            onChange={v => update(s => { s.theme = v })}
+            value={ctx.member && !S.ptdThemeChosen ? 'light' : (S.theme || 'dark')}
+            onChange={v => update(s => { s.theme = v; if (ctx.member) s.ptdThemeChosen = true })}
           />
         </Row>
         {!ctx.member && <>

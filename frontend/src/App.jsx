@@ -1,7 +1,7 @@
 import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { DEMO } from './lib/demo.js'
 import { useDailyWebdav } from './lib/use-daily-webdav.js'
-import { offerMemberIntake, ptdMember } from './lib/ptd-member.js'
+import { offerMemberIntake, ptdCoachApp, ptdMember } from './lib/ptd-member.js'
 import { offlineBuild } from './lib/build-caps.js'
 import { hideBoot } from './lib/boot.js'
 import { HashRouter, Routes, Route, Navigate, useNavigate, useLocation, useNavigationType } from 'react-router-dom'
@@ -226,9 +226,12 @@ function Shell() {
   // A preset key, or the user's own colour as '#rrggbb' (lib/accent.js), already checked. A
   // seasonal theme's colours stand in for it while that theme shows, and only when chosen
   // (Settings → Look & Home → Seasonal themes); the saved accent itself is never touched.
-  const accent = seasonAccent(S) || accentValue(S)
+  const config = useStore(s => s.config)
+  const isPtd = ptdCoachApp(config)
+  const effectiveTheme = isPtd && !S.ptdThemeChosen ? 'light' : S.theme
+  const accent = seasonAccent(S) || (isPtd && !S.accentCustom && (!S.accent || S.accent === 'lime') ? 'brand' : accentValue(S))
   const room = roomOf(loc.pathname, { live: liveSession(S.active) })
-  useEffect(() => { applyPrefs(S.theme, accent, room, S.ptdFlavor) }, [S.theme, accent, room, S.ptdFlavor])
+  useEffect(() => { applyPrefs(effectiveTheme, accent, room, S.ptdFlavor) }, [effectiveTheme, accent, room, S.ptdFlavor])
   // Settings → Icons: openGym's own or the emoji (components/Glyph.jsx, index.css .glyph).
   useEffect(() => { document.documentElement.dataset.icons = S.icons === 'emoji' ? 'emoji' : 'opengym' }, [S.icons])
   // Settings → Icons → your own streak flame and freeze: the tints around them come from their
@@ -251,15 +254,14 @@ function Shell() {
   // the next mount — a fixed 'dark'/'light' choice never re-fires this since matchMedia
   // isn't consulted for those.
   useEffect(() => {
-    if (S.theme !== 'system' || !window.matchMedia) return
+    if (effectiveTheme !== 'system' || !window.matchMedia) return
     const mql = window.matchMedia('(prefers-color-scheme: dark)')
-    const onChange = () => applyPrefs(S.theme, accent, room, S.ptdFlavor)
+    const onChange = () => applyPrefs(effectiveTheme, accent, room, S.ptdFlavor)
     mql.addEventListener('change', onChange)
     return () => mql.removeEventListener('change', onChange)
-  }, [S.theme, accent, room, S.ptdFlavor])
+  }, [effectiveTheme, accent, room, S.ptdFlavor])
   // A profile that never picked a language follows the instance default or the browser (#303) —
   // worked out here, on this device, and never written into the synced state (lib/default-lang.js).
-  const config = useStore(s => s.config)
   const lang = effectiveLang(S, config)
   useEffect(() => { setLang(lang, S.enParens?.[baseLang(lang)] ?? true, S.enOnly?.[baseLang(lang)] === true) }, [lang, S.enParens, S.enOnly])
   // Same shape as the language: a module-level display setting, pushed when it changes (#139).

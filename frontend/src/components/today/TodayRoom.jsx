@@ -103,7 +103,7 @@ export default function TodayRoom({ fuel, tally, session, restDay, done, onStart
 
   const cycleFlavor = () => {
     const n = nextFlavor(flavor)
-    update(s => { s.theme = n.theme; if (n.flavor) s.ptdFlavor = n.flavor })
+    update(s => { s.theme = n.theme; s.ptdThemeChosen = true; if (n.flavor) s.ptdFlavor = n.flavor })
   }
   const setReadiness = v => update(s => { s.ptdReadiness = { d: today, v } })
   // Sync plan: the session length the readiness asks for becomes the member's tier, which the
@@ -115,16 +115,32 @@ export default function TodayRoom({ fuel, tally, session, restDay, done, onStart
     nav('/plan')
   }
 
+  const weekStrip = useMemo(() => {
+    const activeSet = new Set(activeDays)
+    const shieldSet = new Set(habit.shieldDays || [])
+    const anchor = new Date(today + 'T12:00:00')
+    const out = []
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(anchor)
+      d.setDate(anchor.getDate() - i)
+      const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+      const wd = new Intl.DateTimeFormat(dateLocale(), { weekday: 'narrow' }).format(d)
+      out.push({ iso, wd, dayNum: d.getDate(), done: activeSet.has(iso), shield: shieldSet.has(iso), isToday: iso === today })
+    }
+    return out
+  }, [activeDays, habit.shieldDays, today])
+
   return (
     <div className={'today-room flavor-' + flavor}>
       <div className="today-top">
         <span className="today-eyebrow">PTD AI COACH<span className="today-eyebrow-place"> · DUBAI</span></span>
         <span className="today-top-r">
-          <span className="ptd-pill flame" aria-label={tn('{0} day streak', '{0} day streak', habit.streak) + ', ' + tn('{0} shield', '{0} shields', habit.shields)}>
+          <button type="button" className="ptd-pill flame today-streak-btn" onClick={() => nav('/stats')}
+            aria-label={tn('{0} day streak', '{0} day streak', habit.streak) + ', ' + tn('{0} shield', '{0} shields', habit.shields)}>
             <Icon name="flame" /><span>{t('{0}d', String(habit.streak))}</span>
             <span className="today-pill-sep" aria-hidden="true" />
             <Icon name="snowflake" /><span>{habit.shields}</span>
-          </span>
+          </button>
           <button type="button" className="iconbtn today-flavor" onClick={cycleFlavor}
             aria-label={t('Atmosphere: {0}. Change', t(FLAVOR_NAME[flavor]))}>
             <Icon name={flavor === 'teal' ? 'moon' : flavor === 'apricot' ? 'sunrise' : 'sun'} />
@@ -155,6 +171,17 @@ export default function TodayRoom({ fuel, tally, session, restDay, done, onStart
         <h1>{flavor === 'apricot' && habit.streak > 0 ? t('Great momentum, {0}', first) : t(GREETING[dayPart(new Date().getHours())], first)}</h1>
         <div className="sub">{flavor === 'apricot' ? t('Your daily coaching') : new Date().toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long' })}</div>
       </div></div>
+
+      <button type="button" className="today-week" onClick={() => nav('/stats')} aria-label={t('Last 7 days activity')}>
+        {weekStrip.map(d => (
+          <span key={d.iso} className={'today-wday' + (d.done ? ' done' : d.shield ? ' shield' : '') + (d.isToday ? ' now' : '')}>
+            <span className="today-wday-l">{d.wd}</span>
+            <span className="today-wday-c" aria-hidden="true">
+              {d.done ? <Icon name="check" /> : d.shield ? <Icon name="snowflake" /> : d.dayNum}
+            </span>
+          </span>
+        ))}
+      </button>
 
       {showComeback && <section className="ptd-card today-comeback" data-comeback aria-labelledby="today-comeback-h">
         <button type="button" className="today-card-x" onClick={hideComeback} aria-label={t('Hide for today')}><Icon name="xmark" /></button>

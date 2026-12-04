@@ -94,7 +94,7 @@ export default function TrainHub() {
   const search = loc?.search || (typeof window !== 'undefined' ? (window.location.hash.split('?')[1] || '') : '')
   const wantAdapt = new URLSearchParams(search).get('adapt') === '1'
   const adapted = adaptedToday(S, today)
-  const [adaptOpen, setAdaptOpen] = useState(() => wantAdapt || adapted)
+  const [adaptOpen, setAdaptOpen] = useState(true)
   useEffect(() => { if (wantAdapt || adapted) setAdaptOpen(true) }, [wantAdapt, adapted])
 
   // Yesterday's adaptation was for yesterday.

@@ -189,7 +189,7 @@
   box-shadow: 0 18px 40px -26px rgba(30, 26, 36, .45); touch-action: pan-y; user-select: none; -webkit-user-select: none;
 }
 .ob2-coach-top { display: flex; align-items: center; gap: 14px; }
-.ob2-coach-pic { width: 96px; height: 96px; flex: none; border-radius: 22px; object-fit: cover; border: 3px solid #ffffff; box-shadow: 0 6px 16px -8px rgba(30, 26, 36, .4); }
+.ob2-coach-pic { width: 112px; height: 124px; flex: none; border-radius: 24px; object-fit: cover; object-position: center 18%; border: 3px solid #ffffff; background: #eee8fc; box-shadow: 0 10px 24px -10px rgba(30, 26, 36, .32); }
 .ob2-coach-who { display: grid; gap: 3px; min-width: 0; }
 .ob2-coach-who b { font-size: 1.375rem; font-weight: 700; letter-spacing: -.02em; }
 .ob2-coach-role { font-size: 1rem; font-weight: 600; color: var(--ob2-ink); }
@@ -211,7 +211,7 @@
   display: grid; justify-items: center; align-content: start; gap: 6px; min-width: 64px; min-height: 44px; padding: 4px;
   border-radius: 14px; color: var(--label-2); font-size: var(--fs-footnote); text-align: center;
 }
-.ob2-face img { width: 56px; height: 56px; border-radius: 50%; object-fit: cover; border: 3px solid transparent; transition: transform var(--med) var(--ease), border-color var(--med); }
+.ob2-face img { width: 60px; height: 60px; border-radius: 50%; object-fit: cover; object-position: center 18%; background: #eee8fc; border: 3px solid transparent; transition: transform var(--med) var(--ease), border-color var(--med); }
 .ob2-face.on { color: var(--label); font-weight: 600; }
 .ob2-face.on img { border-color: var(--ob2-ink); transform: scale(1.08); }
 .ob2-coach-row.small .ob2-face img { width: 44px; height: 44px; }
@@ -267,7 +267,7 @@
 .ob2-checks li.done { color: var(--label); }
 .ob2-checks li.done .icn { color: var(--ptd-mint-ink); }
 .ob2-founder { display: flex; align-items: center; gap: 14px; margin: 0; padding: 14px; border-radius: 22px; background: var(--surface); border: 1px solid var(--sep-op); }
-.ob2-founder img { width: 72px; height: 92px; flex: none; border-radius: 16px; object-fit: cover; }
+.ob2-founder img { width: 80px; height: 80px; flex: none; border-radius: 20px; object-fit: cover; object-position: center 18%; background: #eee8fc; border: 2px solid #ffffff; box-shadow: 0 8px 18px -10px rgba(30, 26, 36, .3); }
 .ob2-founder figcaption { display: grid; gap: 4px; min-width: 0; }
 .ob2-founder b { font-size: 1rem; font-weight: 600; }
 .ob2-rating { display: inline-flex; align-items: center; gap: 5px; font-size: var(--fs-subhead); font-weight: 600; color: var(--ptd-gold-ink); }

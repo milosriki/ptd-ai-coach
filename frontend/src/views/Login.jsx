@@ -135,32 +135,44 @@ export default function Login() {
     </div>
   )
 
-  if (ptdDoor) return (
-    <div className="narrow" style={wrap}>
-      {head}
-      <div className="muted" style={{ marginBottom: 28 }}>{t('Your AI strength coach & nutritionist.')}</div>
-      {ssoNote}
-      {ssoButton}
-      <div className="dim small" style={{ marginTop: 14, lineHeight: 1.5 }}>
-        {t('Use your PTD Coach account to sync workouts, meals, and daily coaching.')}
+  if (ptdDoor) {
+    const heroBase = (import.meta.env?.BASE_URL || '/').replace(/\/?$/, '/')
+    return (
+      <div className="narrow" style={{ ...wrap, minHeight: '84vh', paddingTop: 12, paddingBottom: 24 }}>
+        {head}
+        <div style={{ margin: '10px auto 18px', width: '100%', maxWidth: 360, borderRadius: 26, overflow: 'hidden', boxShadow: '0 20px 44px -26px rgba(30,26,36,.35)', border: '1px solid var(--sep-op)', background: 'var(--surface)' }}>
+          <img src={heroBase + 'brand/ptd_high_five.jpg'} width="1200" height="900" fetchPriority="high" decoding="async"
+            alt={t('PTD AI Coach personal trainers')} style={{ display: 'block', width: '100%', height: 'auto', aspectRatio: '4 / 3', objectFit: 'cover', objectPosition: 'center 20%' }} />
+        </div>
+        <div style={{ fontFamily: 'var(--font-greeting)', fontSize: 'clamp(1.5rem, 5.6vw, 1.95rem)', fontWeight: 600, letterSpacing: '-.02em', lineHeight: 1.15, marginBottom: 8, color: 'var(--label)' }}>
+          {t('Your AI strength coach & nutritionist.')}
+        </div>
+        <div className="muted" style={{ marginBottom: 22, fontSize: '1rem', lineHeight: 1.45 }}>
+          {t('Snap meals in seconds, adapt workouts to any gym, and train with your personal AI coach.')}
+        </div>
+        {ssoNote}
+        {ssoButton}
+        <div className="dim small" style={{ marginTop: 10, lineHeight: 1.5 }}>
+          {t('11,732+ Dubai clients coached since 2018')}
+        </div>
+        <div style={{ marginTop: 18 }}>
+          <Button variant="ghost" className="dim" aria-expanded={moreWays} onClick={() => setMoreWays(v => !v)}>
+            {moreWays ? t('Hide other sign-in options') : t('More sign-in options')}
+          </Button>
+        </div>
+        {moreWays && <div style={{ marginTop: 10 }}>
+          {webauthnOK() && <>
+            <Button icon="fingerprint" onClick={signIn}>{t('Sign in with passkey')}</Button>
+            <div style={{ height: 10 }} />
+          </>}
+          {pwOn && <><Button icon="key" onClick={() => openPasswordSignIn()}>{t('Sign in with password')}</Button><div style={{ height: 10 }} /></>}
+          {webauthnOK() && <Button variant="ghost" className="dim" icon="qr" onClick={openDeviceLinkRedeem}>{t('Use a code from your other device')}</Button>}
+          <Button variant="ghost" className="dim" onClick={openLostAccess}>{t('Lost access?')}</Button>
+          {canGuest && <Button variant="ghost" className="dim" onClick={() => setGuest(true)}>{t('Continue without account')}</Button>}
+        </div>}
       </div>
-      <div style={{ marginTop: 22 }}>
-        <Button variant="ghost" className="dim" aria-expanded={moreWays} onClick={() => setMoreWays(v => !v)}>
-          {moreWays ? t('Hide other sign-in options') : t('More sign-in options')}
-        </Button>
-      </div>
-      {moreWays && <div style={{ marginTop: 10 }}>
-        {webauthnOK() && <>
-          <Button icon="fingerprint" onClick={signIn}>{t('Sign in with passkey')}</Button>
-          <div style={{ height: 10 }} />
-        </>}
-        {pwOn && <><Button icon="key" onClick={() => openPasswordSignIn()}>{t('Sign in with password')}</Button><div style={{ height: 10 }} /></>}
-        {webauthnOK() && <Button variant="ghost" className="dim" icon="qr" onClick={openDeviceLinkRedeem}>{t('Use a code from your other device')}</Button>}
-        <Button variant="ghost" className="dim" onClick={openLostAccess}>{t('Lost access?')}</Button>
-        {canGuest && <Button variant="ghost" className="dim" onClick={() => setGuest(true)}>{t('Continue without account')}</Button>}
-      </div>}
-    </div>
-  )
+    )
+  }
 
   return (
     <div className="narrow" style={wrap}>

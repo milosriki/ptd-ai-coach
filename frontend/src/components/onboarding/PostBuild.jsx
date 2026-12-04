@@ -95,7 +95,7 @@ export default function PostBuild({ m, saveM, profile, config, onDone, guest = f
       </div>
 
       <div className="ob-body" ref={body}>
-        {key === 'calibrate' && <Calibration tier={m.tier} onReady={() => setReady(true)} />}
+        {key === 'calibrate' && <Calibration tier={m.tier} coach={coach} onReady={() => setReady(true)} />}
         {key === 'blueprint' && <Blueprint name={m.name} coach={coach} bp={bp} onEdit={edit} tier={m.tier}
           onCoach={id => saveM({ coach: id })} onTier={min => saveM({ tier: min })} />}
         {key === 'aha' && <AhaSandbox />}
@@ -112,7 +112,7 @@ export default function PostBuild({ m, saveM, profile, config, onDone, guest = f
 
 /* ------------------------------------------------------------------ 8: the calibration -- */
 
-function Calibration({ tier, onReady }) {
+function Calibration({ tier, coach, onReady }) {
   const [p, setP] = useState(() => (reduceMotion() ? 1 : 0))
   useEffect(() => {
     if (p >= 1 || typeof requestAnimationFrame !== 'function') { setP(1); onReady(); return }
@@ -143,11 +143,10 @@ function Calibration({ tier, onReady }) {
       {CHECKPOINTS.map((c, i) => <li key={c} className={i < done ? 'done' : ''}><Icon name={i < done ? 'checkCircle' : 'clock'} /><span>{lines[c]}</span></li>)}
     </ul>
     <figure className="ob2-founder">
-      <img src={brandAsset('ptd_founder_milos.jpg')} width="72" height="92" alt="" />
+      <img src={coachPortrait(coach)} width="80" height="80" alt="" style={{ objectPosition: 'center 20%' }} />
       <figcaption>
-        <b>{t('Milos, PTD founder')}</b>
+        <b>{coach.name}</b>
         <span className="ob2-rating"><Icon name="starFill" />{t('5.0 Google rating, Dubai')}</span>
-        {/* The proof line as the owner approved it. Not a quotation: nothing here is put in his mouth. */}
         <span className="ob2-founder-line">{t('11,732+ Dubai clients coached since 2018')}</span>
       </figcaption>
     </figure>

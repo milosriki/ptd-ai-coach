@@ -40,6 +40,7 @@ const BADGE_ICON = {
   'fasting-discipline': 'hourglass', 'monthly-standard': 'crown', 'century-club': 'trophy',
 }
 const LEVEL_NAME = ['Nothing logged', 'Partly logged', 'Logged', 'Peak day', 'Shield used']
+const streakTier = days => (days >= 100 ? 'Top 1%' : days >= 30 ? 'Top 5%' : days >= 10 ? 'Top 15%' : days >= 3 ? 'On a roll' : null)
 
 export default function ProgressRoom() {
   const S = useStore(s => s.S)
@@ -124,10 +125,24 @@ export default function ProgressRoom() {
     return () => clearTimeout(id)
   }, [member, freshIds]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  const foodWeek = useMemo(() => {
+    const raw = Array.isArray(foodDay?.week) ? foodDay.week : []
+    if (!raw.length) return null
+    const recent = raw.slice(-7)
+    const logged = recent.filter(d => Number(d?.kcal) > 0)
+    if (!logged.length) return null
+    const totalKcal = Math.round(logged.reduce((s, d) => s + Number(d.kcal || 0), 0))
+    const avgKcal = Math.round(totalKcal / logged.length)
+    const targetKcal = Number(foodDay?.targets?.kcal) || 2200
+    const maxKcal = Math.max(targetKcal, ...recent.map(d => Number(d?.kcal || 0)), 1)
+    return { days: recent, totalKcal, avgKcal, maxKcal, targetKcal }
+  }, [foodDay])
+
   if (!member) return null
   // twelve columns of seven days, oldest week first
   const weeks = Array.from({ length: 12 }, (_, w) => grid.slice(w * 7, w * 7 + 7))
   const freshSet = new Set(fresh.map(b => b.id))
+  const tierBadge = streakTier(habit.streak)
 
   return (
     <div className="progress-room">
@@ -137,33 +152,82 @@ export default function ProgressRoom() {
         <div className="progress-streak-top">
           <div>
             <div className="progress-eye">{t('DAILY HABIT')}</div>
-            <div className="progress-big">{tn('{0} day in a row', '{0} days in a row', habit.streak)}</div>
-            <div className="progress-sub">{habit.best > habit.streak ? t('Best run: {0} days', String(habit.best)) : habit.todayDone ? t('Today is logged.') : t('Log a meal or a workout to count today.')}</div>
+            <div className="progress-big progress-streak-num">
+              <Icon name="flame" className="progress-flame-ic" />
+              {tn('{0} day in a row', '{0} days in a row', habit.streak)}
+            </div>
+            <div className="progress-sub">{habit.best > habit.streak ? t('Best run: {0} days', String(habit.best)) : habit.todayDone ? t('Today is logged.') : t('Log 1 meal or workout today.')}</div>
           </div>
-          <span className="ptd-pill ice"><Icon name="snowflake" />{tn('{0} shield', '{0} shields', habit.shields)}</span>
+          <div className="progress-pills">
+            {tierBadge && <span className="ptd-pill flame">{t(tierBadge)}</span>}
+            <span className="ptd-pill ice"><Icon name="snowflake" />{tn('{0} shield', '{0} shields', habit.shields)}</span>
+          </div>
         </div>
-        <p className="progress-note">
-          {habit.shields > 0
-            ? t('A missed day uses a shield, so your run carries on. Shields are free and you earn one every 7 active days.')
-            : tn('No shields left. {0} more active day earns one.', 'No shields left. {0} more active days earn one.', habit.toNextShield)}
-        </p>
         <div className="progress-flex">
           <span id="ptd-flex-l" className="progress-flex-l">{t('Weekly flex day')}</span>
           <Segmented ariaLabelledby="ptd-flex-l" value={flex == null ? 'off' : String(flex)}
             options={[{ value: 'off', label: t('None') }, { value: '5', label: dayShort(5) }, { value: '6', label: dayShort(6) }, { value: '0', label: dayShort(0) }]}
             onChange={v => update(s => { s.ptdFlexDay = v === 'off' ? null : Number(v) })} />
         </div>
-        <p className="progress-note">{t('A flex day off never uses a shield and never breaks your run. Brunch included.')}</p>
+        <p className="progress-note">
+          {habit.shields > 0
+            ? t('Free shield earned every 7 active days. Flex day never breaks your run.')
+            : tn('{0} more active day earns a free shield.', '{0} more active days earn a free shield.', habit.toNextShield)}
+        </p>
       </section>
 
       <CheckInCard day={foodDay} applied={S.ptdCheckIn} today={today} onApply={applyCheckIn} />
+
+      {foodWeek && (
+        <section className="ptd-card progress-nutr" aria-label={t('Weekly calories')}>
+          <div className="progress-nutr-top">
+            <div>
+              <div className="progress-eye">{t('THIS WEEK’S FUEL')}</div>
+              <div className="progress-big sm">{foodWeek.avgKcal.toLocaleString()} {t('kcal/day avg')}</div>
+            </div>
+            <span className="ptd-pill mint">{foodWeek.totalKcal.toLocaleString()} {t('kcal total')}</span>
+          </div>
+          <div className="progress-bars" role="img" aria-label={t('Daily calories over the last 7 days')}>
+            {foodWeek.days.map(d => {
+              const kcal = Math.round(Number(d?.kcal || 0))
+              const hPct = Math.max(kcal > 0 ? 10 : 4, Math.min(100, Math.round((kcal / foodWeek.maxKcal) * 100)))
+              const pK = Number(d?.protein_g || d?.protein || 0) * 4
+              const cK = Number(d?.carbs_g || d?.carbs || 0) * 4
+              const fK = Number(d?.fat_g || d?.fat || 0) * 9
+              const sum = pK + cK + fK
+              const pShare = sum > 0 ? Math.round((pK / sum) * 100) : 34
+              const cShare = sum > 0 ? Math.round((cK / sum) * 100) : 38
+              const wd = d?.date ? dayShort(new Date(d.date + 'T12:00:00').getDay()).slice(0, 1) : ''
+              return (
+                <div key={d.date} className="progress-bar-col">
+                  <div className="progress-bar-track">
+                    <div className={'progress-bar-fill' + (kcal === 0 ? ' empty' : '')} style={{ height: hPct + '%' }}>
+                      {kcal > 0 && <>
+                        <i className="p" style={{ flex: pShare }} />
+                        <i className="c" style={{ flex: cShare }} />
+                        <i className="f" style={{ flex: Math.max(10, 100 - pShare - cShare) }} />
+                      </>}
+                    </div>
+                  </div>
+                  <span className="progress-bar-lbl">{wd}</span>
+                </div>
+              )
+            })}
+          </div>
+          <div className="progress-legend" aria-hidden="true">
+            <span><i className="progress-dot p" />{t('Protein')}</span>
+            <span><i className="progress-dot c" />{t('Carbs')}</span>
+            <span><i className="progress-dot f" />{t('Fats')}</span>
+          </div>
+        </section>
+      )}
 
       <section className="ptd-card progress-grid-card" aria-label={t('The last 12 weeks')}>
         <div className="progress-grid-top">
           <div>
             <div className="progress-eye">{t('THE LAST 12 WEEKS')}</div>
             <div className="progress-big sm">{t('{0} of {1} active days', String(Math.min(HABIT_DAYS, active)), String(HABIT_DAYS))}</div>
-            <div className="progress-sub">{t('A habit takes about 66 days to stick. Missing one day does not set you back.')}</div>
+            <div className="progress-sub">{t('66 active days builds a lasting routine.')}</div>
           </div>
           <Ring progress={pct / 100} color="#6d4aff" size={72} stroke={8}><b>{pct}%</b></Ring>
         </div>
