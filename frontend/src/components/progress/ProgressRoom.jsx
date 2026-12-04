@@ -172,7 +172,7 @@ export default function ProgressRoom() {
         <p className="progress-note">
           {habit.shields > 0
             ? t('Free shield earned every 7 active days. Flex day never breaks your run.')
-            : tn('{0} more active day earns a free shield.', '{0} more active days earn a free shield.', habit.toNextShield)}
+            : tn('No shields left. {0} more active day earns one.', 'No shields left. {0} more active days earn one.', habit.toNextShield)}
         </p>
       </section>
 
